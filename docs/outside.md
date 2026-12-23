@@ -54,8 +54,9 @@ The best run drives along as a car that one can look through. `game.ghost` is it
 - It is the coarse shape of the outside (45,000 triangles) in the main picture only: no mirror, no shadow, no spray, no tracks. Wheels steer and roll, flaps hang in the wind. The tape has no travel of the springs, so the body does not move on its wheels.
 - Two draws, both after everything that is not transparent. The first writes depth and a mark, the second light only where the depth is the same. So only its nearest surface is seen, not the far side through the doors.
 - The mark is the alpha of the picture: up to .5 is the own car, .875 the ghost, 1 the world. The anti-aliasing takes the movement of the ghost from `ghostStep` for it, otherwise a car that drives along would leave a trail. Below 40 % it counts as world.
+- Two thirds of what lies behind a body panel are hidden, one third behind a pane. It is lit half by its place and half evenly from above, and never darker than three quarters of the air around it: against the low sun it would be a dark spot otherwise. Its lamps are off, so that nobody takes it for a car that is really there.
 - In front of the lens it dissolves between 5 and 1.5 m.
-- It costs .15 to .4 ms of a picture of 8 to 10 ms (12 m ahead, 1920 x 1080, preset high, RTX 4060 of a laptop).
+- It costs .15 to .4 ms of a picture of 8 to 10 ms (12 m ahead, 1920 x 1080, preset high, RTX 4060 of a laptop, before it was lit by the air). On an Apple chip nothing could be measured: 0 ± .15 ms of 12.8.
 - Known limit: the mist is put on by depth, and the depth is that of the ghost. What shines through it in thick mist is a little too clear.
 
 ## Chase camera
