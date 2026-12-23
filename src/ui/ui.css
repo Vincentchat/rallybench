@@ -100,6 +100,9 @@
 .side > header h1 { font-size: 1.04rem; line-height: 1; }
 .side > header p { margin-top: .14rem; color: var(--dim); }
 .side > header .touch { display: none; color: var(--sign); }
+.side > header .online { display: flex; align-items: center; gap: .1rem; color: var(--bone); }
+.side > header .online::before { content: ''; width: .11rem; height: .11rem; border-radius: 50%; background: var(--green); }
+.side > header .online:empty { display: none; }
 .side > .hints { position: absolute; left: 1.36rem; bottom: .66rem; }
 
 /* the browser draws with the slow one of two graphics cards */
@@ -411,6 +414,8 @@
 .short .side > .hints { display: none; }
 .short .side > header { margin-bottom: .3rem; }
 .short .side > header h1 { font-size: .8rem; }
+/* a line more would push the menu off the screen of a phone */
+.short .side > header .online { position: absolute; top: .5rem; right: .62rem; margin: 0; }
 .short .card { zoom: .86; }
 .short[data-page=finish] .made { right: 7.85rem; }
 /* .slim: less than 19.2rem wide, the name of the author has less space beside the table */

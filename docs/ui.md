@@ -1,6 +1,6 @@
 # Interface
 
-`src/ui/`: loading screen, menu, entry form, settings, instruments, pause, time card, best times, error pages, the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)). 190 kB of source including the typeface, plus `public/assets/ui/still.avif` (95 kB).
+`src/ui/`: loading screen, menu, entry form, settings, instruments, pause, time card, best times, error pages, the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). 190 kB of source including the typeface, plus `public/assets/ui/still.avif` (95 kB).
 
 ## Use
 
@@ -26,6 +26,10 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 * Runs of the computer (`result.driver`) get into no list. With `test: true`, or in a browser that is steered by a program, there is no entry form and nothing is sent.
 * Penalties are explained when `hud.penalties` grows: "Back on the road" when the car stands, "Corner cut" below the clock when it drives on.
 * `result.time` contains the penalties, `hud.time` and `splits[].time` do not.
+
+## How many are online
+
+Menu and pause say under the title, in low windows in the corner, how many have the game open right now. `src/net/online.ts` tells the server every 30 s that this page can still be seen and gets the number back; a page that is hidden or closed says goodbye, and after 75 s without a sign the server forgets it. What is sent is a random number of this one visit, nothing else. `tools/online.ts` counts, in memory: in `npm run dev`, `npm run preview` and `tools/serve.ts`, not at Cloudflare Pages. Without an answer there is no line, and after a 404 nobody asks again. Tests and browsers that are steered by a program are not counted. Test: `node test/online.test.ts`.
 
 ## The first start, and phones
 

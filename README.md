@@ -108,7 +108,7 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 | `src/world` | the road as numbers |
 | `functions` | the board of times (Cloudflare Pages) |
 | `pipeline` | turns the film scene into `public/assets` |
-| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts` |
+| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts` |
 | `tools` | pictures, measurements, a robot that plays, the check before a release |
 
 TypeScript and WGSL. The only package inside the game is [meshoptimizer](https://github.com/zeux/meshoptimizer) (it unpacks the triangles).
@@ -126,5 +126,5 @@ blender -b --factory-startup --python pipeline/light/bake_ground.py -- …      
 
 ## Your data
 
-The game has no cookies, no analytics and loads nothing from other servers. Your settings and your best run stay in your browser. The link to X is only a link: nothing goes there before you click it.
+The game has no cookies, no analytics and loads nothing from other servers. Your settings and your best run stay in your browser. While the page can be seen it says so to the server every half minute, with a random number made up for this one visit, so that the menu can show how many are online; the server forgets it after a minute and writes nothing down. The link to X is only a link: nothing goes there before you click it.
 When you reach the finish, your best run goes to the board of times, which everybody can read. The server keeps the **nickname** you typed, the **time** with splits, penalties, top speed, gearbox and steering help, the **day**, for the best hundred also a **recording of wheel and pedals** (it proves the time), and a **random number** that your browser made up, so that your next run replaces the last one. Your internet address is not stored: a one-way number made of it and a secret counts how much one address sends, and is deleted soon after the hour. Nothing says who you are, so better do not take your real name. Menu, *Driver*, "Remove my times from the world table" deletes all of it.

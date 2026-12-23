@@ -67,6 +67,7 @@ Without the board the folder can also be dropped into the dashboard by hand (at 
 * In front of it belongs something with HTTPS, WebGPU does not work without: a proxy like Caddy or nginx. The brake against spam needs the address of the visitor from it, in the header `CF-Connecting-IP` or in the one that you name with `--address`.
 * The cache in front must keep `/assets/*` and `/code/*`, else every visitor pulls 220 MB from your server. Cloudflare knows the `.pack` files only after *Caching > Cache Rules*: these two folders "Eligible for cache". The program says itself what may be kept and for how long.
 * Cloudflare may limit a site on the small plans that sends mostly large files through its cache instead of a product made for them, such as Pages ([terms](https://www.cloudflare.com/service-specific-terms-application-services/)). For a rush Pages is the safe way.
+* The number of people online comes from this server only (`/api/online`, in memory, two short calls a minute for every open page). At Cloudflare Pages the menu goes without: there every sign of life would be a paid call and a written row.
 * Every run is driven again before it counts, in worker threads (`--workers 5`). At most 200 runs wait; what does not fit is sent later by the game.
 * Once a minute it prints requests, MB, runs and errors, never an address. The secret for the brake is made up at the first start and lies next to the database.
 
