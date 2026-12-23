@@ -2,7 +2,7 @@
 import { loadTrack } from './physics.lib.ts';
 import { Game } from '../src/game/game.ts';
 import { Input } from '../src/game/input.ts';
-import { channels, readWheel, saveWheel, travel, valid, Wheel, type Profile } from '../src/game/wheel.ts';
+import { channels, isWheel, readWheel, saveWheel, travel, valid, Wheel, type Profile } from '../src/game/wheel.ts';
 
 function check(ok: boolean, what: string) { if (!ok) throw Error(what); }
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
@@ -55,6 +55,11 @@ axes.splice(0, 3, .02, 1, -1); buttons[1].pressed = buttons[4].pressed = false;
 frame(); buttons[5].pressed = true; frame(); check(input.drive.shiftDown, 'down paddle');
 const ordinary = { ...g, id: 'pad', index: 1, axes: [-.95, 0, 0, 0], buttons: [], mapping: 'standard' } as Gamepad;
 pads.push(ordinary); frame(); check(input.drive.steer < -.9, 'simultaneous gamepad');
+// A wheel that nobody has set up drives as before, and a gamepad with a sporty name stays a gamepad.
+const stranger = { ...g, id: 'G29 Driving Force Racing Wheel', index: 2, axes: [.8, 1, 1], buttons: [], mapping: '' } as unknown as Gamepad;
+pads.length = 0; pads.push(stranger); frame(); frame(); check(isWheel(stranger) && input.drive.steer > .7, 'wheel without calibration still steers');
+check(!isWheel({ ...ordinary, id: 'Racing Wheel Pad' }) && !isWheel({ ...ordinary, id: 'Racing controller', mapping: '' }), 'gamepad with a sporty name');
+pads.length = 0; pads.push(g, ordinary);
 input.enabled = false; frame(); check(!input.drive.steer && !input.drive.shiftDown, 'menu suppresses driving');
 // Exercise the same polling, countdown and pause path as the production game.
 pads.pop(); buttons[5].pressed = false;

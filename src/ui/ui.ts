@@ -182,7 +182,7 @@ export class UI {
   private pointer = () => { this.moved = performance.now(); this.hud.touch(); };
 
   private buttons(): Set<Nav> {
-    const down = new Set<Nav>(); for (const g of navigator.getGamepads?.() ?? []) { if (!g || isWheel(g)) continue; for (const i in PAD) if (g.buttons[+i]?.pressed) down.add(PAD[i]); const x = g.axes[0] ?? 0, y = g.axes[1] ?? 0; if (Math.abs(y) > .6 && Math.abs(y) > Math.abs(x)) down.add(y < 0 ? 'up' : 'down'); else if (Math.abs(x) > .6) down.add(x < 0 ? 'left' : 'right'); } return down;
+    const down = new Set<Nav>(); for (const g of navigator.getGamepads?.() ?? []) { if (!g) continue; for (const i in PAD) if (g.buttons[+i]?.pressed) down.add(PAD[i]); if (isWheel(g)) continue; const x = g.axes[0] ?? 0, y = g.axes[1] ?? 0; if (Math.abs(y) > .6 && Math.abs(y) > Math.abs(x)) down.add(y < 0 ? 'up' : 'down'); else if (Math.abs(x) > .6) down.add(x < 0 ? 'left' : 'right'); } return down;
   }
   /** Gamepad: buttons and left stick, directions repeat. */
   private pad() {

@@ -52,8 +52,10 @@ export function saveWheel(p: Profile | null) {
   if (typeof window === 'undefined') return false;
   try { if (p) localStorage.setItem(key, JSON.stringify(p)); else localStorage.removeItem(key); return true; } catch { return false; }
 }
-/** A pedal at rest can be -1 or +1. Don't let it scroll the menu or steer like a stick. */
-export const isWheel = (g: Gamepad) => wheelProfile()?.id === g.id || /wheel|racing|driving force|g(?:25|27|29|920|923)\b|t(?:150|248|300|500)\b|fanatec|moza/i.test(g.id);
+/** This very device has been set up here: Wheel reads it, nobody else may. */
+export const calibrated = (g: Gamepad) => { const p = wheelProfile(); return !!p && matches(p, g); };
+/** Something that is or looks like a wheel. A pedal at rest can be -1 or +1, so its axes must not scroll the menu. The name alone proves nothing: what the browser knows as a gamepad (mapping "standard") is one, whatever it is called. */
+export const isWheel = (g: Gamepad) => calibrated(g) || (g.mapping !== 'standard' && /wheel|driving force|g(?:25|27|29|920|923)\b|t(?:150|248|300|500)\b|fanatec|moza/i.test(g.id));
 const fraction = (g: Gamepad, t: Travel, dead: number) => {
   const x = (value(g, t.channel) - t.rest) / (t.end - t.rest);
   return Math.max(0, Math.min(1, (x - dead) / (1 - dead)));
