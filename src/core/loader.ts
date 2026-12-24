@@ -1,18 +1,21 @@
 /** Downloads with one common progress and a lasting cache, so that the second visit starts fast. */
-import { fetchBytes, parsePack, Pack } from './pack';
+import { fetchBytes, parsePack, Pack } from './pack.ts';
 
 export interface FileInfo { path: string; bytes: number; hash?: string }
 
 export class Loader {
   private loaded = new Map<string, number>(); private sizes = new Map<string, number>(); private running = new Map<string, Promise<Uint8Array>>(); private cache: Cache | null = null; private hashes = new Map<string, string>();
   onProgress: (part: number, file: string) => void = () => {};
-  constructor(readonly base = 'assets/') {}
+  readonly base: string;
+  constructor(base = 'assets/') { this.base = base; }
 
   /** The list of files is written by tools/manifest.mjs. Without it everything works, only the progress is rough. */
   async init() {
     try { const m = await (await fetch(this.base + 'manifest.json', { cache: 'no-cache' })).json() as { files: FileInfo[] }; for (const f of m.files) { this.sizes.set(f.path, f.bytes); if (f.hash) this.hashes.set(f.path, f.hash); } } catch { /* development without a list */ }
     try { if (this.hashes.size && 'caches' in self) this.cache = await caches.open('trollvei-84'); } catch { this.cache = null; }
   }
+  /** Fingerprint of a file, null = there is no list. */
+  hash(path: string): string | null { return this.hashes.get(path) ?? null; }
   get total() { let t = 0; for (const v of this.sizes.values()) t += v; return t; }
 
   bytes(path: string): Promise<Uint8Array> {

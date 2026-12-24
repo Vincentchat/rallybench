@@ -6,5 +6,5 @@ export function isHandheld(n: any = navigator, media = (q: string) => matchMedia
   const ua: string = n.userAgent ?? '', touch: number = n.maxTouchPoints ?? 0; if (/Windows NT|CrOS/.test(ua)) return false; if (n.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Windows Phone|Mobile Safari/.test(ua)) return true;
   if (/Macintosh/.test(ua)) return touch > 1; return touch > 0 && media('(pointer: coarse)') && !media('(any-pointer: fine)');
 }
-/** ?pc=1 loads the game in any case, and so do the addresses of tests and pictures (src/app/params.ts). */
-export const forced = (search = location.search) => /[?&](pc=1(&|$)|film=|shot=|s=|auto=|keys=|test=)/.test(search);
+/** ?pc=1 loads the game in any case, and so do the addresses of tests and pictures (src/app/params.ts), which a release does not know. */
+export const forced = (search = location.search) => /[?&]pc=1(&|$)/.test(search) || !import.meta.env.RELEASE && /[?&](film|shot|s|auto|keys|test)=/.test(search);

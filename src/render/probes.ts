@@ -6,7 +6,7 @@ import type { Loader } from '../core/loader';
 import { shader, target } from '../core/gpu';
 import { halton, mat4, transformPoint, type Mat4 } from '../core/math';
 import { DEPTH, HDR, VIEW_BYTES, entry, layoutOf } from './layouts';
-import type { FrameInput, WorldView } from './parts';
+import type { FrameInput, Piece, WorldView } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED } from './shared';
 import type { Track } from '../world/track';
@@ -42,7 +42,7 @@ export function lobeTaps(rough: number, texel: number, bias = .5): Float32Array 
   return o;
 }
 
-export class Probes {
+export class Probes implements Piece {
   /** the world around the car, world axes, level = roughness * 6, alpha = 1 / distance */ readonly cube: GPUTexture;
   /** 24 x radiance + brightness, 24 x direction, 24 x sun, 24 x radiance again, where the lowest eight see only what lies above the horizon; car space */ readonly lobes: GPUBuffer;
   /** the cabin seen from its middle, level = roughness * 7.5 - .6, alpha = window */ readonly pano: GPUTexture;
@@ -50,7 +50,7 @@ export class Probes {
   /** 0 = no mirror (weak graphics cards) */ readonly options = { mirror: true, cube: true, pano: true, mirrorScale: .5, free: FREE, /** plants get simpler this many times nearer than in the main picture */ lodMirror: 4, lodCube: 2 };
 
   private faces: [WorldView, WorldView]; private view: WorldView; private raw: GPUTexture; private chain: GPUTexture; private faceColor: GPUTexture; private faceDepth: GPUTexture; private mirrorColor: GPUTexture | null = null; private mirrorDepth!: GPUTexture; private tiny: GPUTexture;
-  private pipes: Record<string, GPUComputePipeline> = {}; private facePipe: GPURenderPipeline; private mirrorPipe: GPURenderPipeline; private finishLayout: GPUBindGroupLayout; private cubeLayout: GPUBindGroupLayout; private lobeLayout: GPUBindGroupLayout; private panoLayout: GPUBindGroupLayout; private blurLayout: GPUBindGroupLayout;
+  private pipes: Record<string, GPUComputePipeline> = {}; private facePipe!: GPURenderPipeline; private mirrorPipe!: GPURenderPipeline; /** programs on their way */ private making: Promise<void>[] = []; private finishLayout: GPUBindGroupLayout; private cubeLayout: GPUBindGroupLayout; private lobeLayout: GPUBindGroupLayout; private panoLayout: GPUBindGroupLayout; private blurLayout: GPUBindGroupLayout;
   private cubeUni: GPUBuffer[]; private lobeUni: GPUBuffer; private panoUni: GPUBuffer[]; private faceGroup: GPUBindGroup; private cubeGroups: GPUBindGroup[] = []; private lobeGroup: GPUBindGroup; private panoGroups: GPUBindGroup[] = []; private mirrorGroup!: GPUBindGroup; private blurGroups: GPUBindGroup[] = [];
   private around!: GPUBindGroup; private aroundCube: GPUBindGroup; private shot: number[][] = FACES.map(() => [0, 0, 0, 0]); private centre = [0, 0, 0]; private before: number[] | null = null; private wait = [0, 0, 0, 0, 0, 0]; private drawn: number[] = []; private count = 0; private cubeData = new Float32Array(28); private lobeData = new Float32Array(36); private mirrored = false;
 
@@ -61,9 +61,9 @@ export class Probes {
     const face = () => R.addView({ name: 'cube', target: 'cube', mirrored: true, far: 160, scatter: { lodMin: 2, lodMax: 3, small: 4, maxDist: 120, minSize: .03, classes: PLANTS } }); this.faces = [face(), face()]; this.view = R.addView({ name: 'mirror', target: 'mirror', mirrored: true, far: 400, scatter: { lodMin: 1, lodMax: 3, maxDist: 200, minSize: .025, classes: PLANTS } });
     // ---- cube: fog on the faces, all six put together, blurred levels
     const pl = (l: GPUBindGroupLayout) => d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, l] }), F2 = 2; this.finishLayout = layoutOf(R.gpu, 'finish', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2)]);
-    const cm = shader(d, SHARED + cubeCode, 'probe cube'), mm = shader(d, SHARED + mirrorCode, 'probe mirror'), lm = shader(d, SHARED + lightCode, 'probe light'), full = (label: string, module: GPUShaderModule, entryPoint: string) => d.createRenderPipeline({ label, layout: pl(this.finishLayout), vertex: { module, entryPoint: 'full_vertex' }, fragment: { module, entryPoint, targets: [{ format: HDR }] } });
-    this.facePipe = full('face', cm, 'face_finish'); this.mirrorPipe = full('mirror', mm, 'mirror_finish'); this.faceGroup = d.createBindGroup({ layout: this.finishLayout, entries: [{ binding: 0, resource: this.faceColor.createView() }, { binding: 1, resource: this.faceDepth.createView() }] });
-    this.cubeLayout = layoutOf(R.gpu, 'probe cube', [uni(0, false, C), tex(1, 'float', 'cube', C), tex(2, 'float', 'cube', C), stoTex(3, '2d-array'), tex(4, 'float', '2d-array', C)]); const comp = (name: string, module: GPUShaderModule, l: GPUBindGroupLayout) => this.pipes[name] = d.createComputePipeline({ label: name, layout: pl(l), compute: { module, entryPoint: name } });
+    const cm = shader(d, SHARED + cubeCode, 'probe cube'), mm = shader(d, SHARED + mirrorCode, 'probe mirror'), lm = shader(d, SHARED + lightCode, 'probe light'), full = (label: string, module: GPUShaderModule, entryPoint: string) => d.createRenderPipelineAsync({ label, layout: pl(this.finishLayout), vertex: { module, entryPoint: 'full_vertex' }, fragment: { module, entryPoint, targets: [{ format: HDR }] } });
+    this.making.push(full('face', cm, 'face_finish').then(p => { this.facePipe = p; }), full('mirror', mm, 'mirror_finish').then(p => { this.mirrorPipe = p; })); this.faceGroup = d.createBindGroup({ layout: this.finishLayout, entries: [{ binding: 0, resource: this.faceColor.createView() }, { binding: 1, resource: this.faceDepth.createView() }] });
+    this.cubeLayout = layoutOf(R.gpu, 'probe cube', [uni(0, false, C), tex(1, 'float', 'cube', C), tex(2, 'float', 'cube', C), stoTex(3, '2d-array'), tex(4, 'float', '2d-array', C)]); const comp = (name: string, module: GPUShaderModule, l: GPUBindGroupLayout) => this.making.push(d.createComputePipelineAsync({ label: name, layout: pl(l), compute: { module, entryPoint: name } }).then(p => { this.pipes[name] = p; }));
     for (const n of ['resolve', 'shrink', 'prefilter']) comp(n, cm, this.cubeLayout); this.cubeUni = Array.from({ length: LEVELS }, () => d.createBuffer({ size: 28 * 4 + TAPS * 16, usage: 72 })); const texel = 4 * Math.PI / (6 * CUBE * CUBE); for (let m = 1; m < LEVELS; m++) d.queue.writeBuffer(this.cubeUni[m], 28 * 4, lobeTaps(m / 6, texel));
     const group = (u: number, a: GPUTextureView, b: GPUTextureView, out: GPUTextureView, src: GPUTextureView) => d.createBindGroup({ layout: this.cubeLayout, entries: [{ binding: 0, resource: { buffer: this.cubeUni[u] } }, { binding: 1, resource: a }, { binding: 2, resource: b }, { binding: 3, resource: out }, { binding: 4, resource: src }] });
     const rawCube = this.raw.createView({ dimension: 'cube' }), chainCube = this.chain.createView({ dimension: 'cube' }), rawArray = level(this.raw, 0, '2d-array');
@@ -75,9 +75,9 @@ export class Probes {
     const pt = 2 * Math.PI / PANO_W * Math.PI / PANO_H; for (let m = 1; m < PANO_LEVELS; m++) d.queue.writeBuffer(this.panoUni[m], 24 * 4, lobeTaps(Math.min(1, (m + .6) / 7.5), pt)); this.standIn();
     // ---- mirror
     this.blurLayout = layoutOf(R.gpu, 'mirror blur', [tex(2, 'float', '2d', C), stoTex(3, '2d')]); comp('mirror_blur', mm, this.blurLayout);
-    this.aroundCube = R.aroundGroup(this.tiny, this.cube); this.view.around = this.faces[0].around = this.faces[1].around = this.aroundCube; R.main.around = this.aroundCube;
-    R.before.push((enc, i) => { this.prepare(i); this.encode(enc, i); });
+    this.aroundCube = R.aroundGroup(this.tiny, this.cube); this.view.around = this.faces[0].around = this.faces[1].around = this.aroundCube;
   }
+  attach() { const R = this.R; R.main.around = this.aroundCube; R.car.setLight(this.cube, this.lobes, this.pano); R.before.push((enc, i) => { this.prepare(i); this.encode(enc, i); }); }
 
   // ---------------------------------------------------------------- cabin panorama
   private panoChain!: GPUTexture;
@@ -94,8 +94,8 @@ export class Probes {
   }
 
   async load(loader: Loader) {
-    const R = this.R, d = R.gpu.device; (R as { car?: { setLight?(c: GPUTexture, l: GPUBuffer, p: GPUTexture): void } }).car?.setLight?.(this.cube, this.lobes, this.pano);
-    const p = await loader.pack('car/pano.pack').catch(() => null); if (!p) { console.warn('no picture of the cabin yet, reflections inside use a stand-in'); return; }
+    await Promise.all(this.making);
+    const d = this.R.gpu.device, p = await loader.pack('car/pano.pack').catch(() => null); if (!p) { console.warn('no picture of the cabin yet, reflections inside use a stand-in'); return; }
     const [n, h, w] = p.shape('lobes'), a = await p.get<Uint8Array>('lobes'), mask = await p.get<Uint8Array>('mask'), tint = await p.get<Uint8Array>('tint'), t = new Uint8Array(w * h * 24), c = new Uint8Array(w * h * 4), k = w * h;
     for (let i = 0; i < n; i++) { const o = (i >> 2) * k * 4 + (i & 3), s = i * k; for (let q = 0; q < k; q++) t[o + q * 4] = a[s + q]; } for (let q = 0; q < k; q++) { c[q * 4] = tint[q * 3]; c[q * 4 + 1] = tint[q * 3 + 1]; c[q * 4 + 2] = tint[q * 3 + 2]; c[q * 4 + 3] = mask[q]; }
     const T = d.createTexture({ size: [w, h, 6], format: 'rgba8unorm', usage: 6, label: 'light in the cabin panorama' }), C = d.createTexture({ size: [w, h], format: 'rgba8unorm', usage: 6, label: 'colour of the cabin panorama' }); d.queue.writeTexture({ texture: T }, t, { bytesPerRow: w * 4, rowsPerImage: h }, [w, h, 6]); d.queue.writeTexture({ texture: C }, c, { bytesPerRow: w * 4 }, [w, h]); this.panoBind(T, C, p.meta.scale ?? new Float32Array(24).fill(1));

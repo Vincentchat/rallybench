@@ -5,10 +5,9 @@
  *
  *  Parts: engine brakes corners slides over stage apart */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
-import { loadTrack, plane, f, deg } from './physics.lib.ts';
+import { NORMAL, loadTrack, plane, f, deg } from './physics.lib.ts';
 import { SIM_STYLES, planFor } from './physics.drivers.ts';
 import { playGame } from './physics.replay.ts';
-import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { Car, newControls } from '../src/physics/car.ts';
 import { Driver, newInput } from '../src/physics/driver.ts';
 import { CAR, DT, G, HANDS, HZ, SIM, SIM_CAR } from '../src/physics/params.ts';
@@ -22,7 +21,7 @@ const only = process.argv.slice(2), track = await loadTrack(); let bad = 0, coun
 const ok = (name: string, good: boolean, info: any = '') => { count++; if (!good) bad++; console.log(`${good ? '  ok  ' : ' FAIL '} ${name.padEnd(66)} ${info}`); };
 const range = (name: string, x: number, a: number, b: number, unit = '', n = 2) => ok(name, x >= a && x <= b, `${f(x, n, 8)} ${unit.padEnd(5)} (${a} … ${b})`);
 const part = async (name: string, what: string, fn: () => void | Promise<void>) => { if (only.length && !only.some(o => name.startsWith(o))) return; console.log(`\n${name}: ${what}`); await fn(); };
-const PAD = { analogSteer: true, analogPedals: true, help: 0, gearbox: 'auto' as const, sim: true }, NORMAL = { ...PAD, help: .5, sim: false }, V = (c: Car) => Math.hypot(c.vel[0], c.vel[1]), way = (c: Car) => Math.atan2(c.vel[0], c.vel[1]), slide = (c: Car) => deg(Math.atan2(-c.sideSpeed, Math.max(c.speed, .5)));
+const PAD = { analogSteer: true, analogPedals: true, help: 0, gearbox: 'auto' as const, sim: true }, PLAIN = { ...PAD, help: .5, sim: false }, V = (c: Car) => Math.hypot(c.vel[0], c.vel[1]), way = (c: Car) => Math.atan2(c.vel[0], c.vel[1]), slide = (c: Car) => deg(Math.atan2(-c.sideSpeed, Math.max(c.speed, .5)));
 const make = (kmh: number, m = PAD, T = plane()) => { const c = new Car(T, structuredClone(m.sim ? SIM_CAR : CAR)), d = new Driver(c), i = newInput(); c.place(0, 0, 0, kmh / 3.6); d.reset(); return { c, d, i, step: () => { c.step(d.step(i, m)); c.events.length = 0; } }; };
 /** One axle turns more than 30 % slower than the road goes past. */
 const locked = (c: Car, axle: number) => Math.min(c.spinV[axle], c.spinV[axle + 1]) * c.p.tyreR < .7 * c.speed;
@@ -66,16 +65,16 @@ await part('stage', 'people drive the whole stage, and the runs can be checked',
   }
   const r = fast.r, post = { board: fingerprint(track, 'simulation'), id: '1'.repeat(32), name: 'Moose', record: r.record, time: cut(r.time), splits: r.splits.map(cut), pen: r.penalties, top: r.topSpeed, gear: 'auto', help: 0, sim: true }; ok('it may go to the table of the world', (checkPost(post) as any).run?.sim === true, JSON.stringify((checkPost(post) as any).error ?? '')); ok('180 km/h only there', 'run' in checkPost({ ...post, top: 50 }) && 'error' in checkPost({ ...post, top: 50, sim: undefined }));
   { const b = Buffer.from(r.record.replace(/-/g, '+').replace(/_/g, '/'), 'base64'); let done = false; for (let k = 3; k < 9 && !done; k++) { const x = Buffer.from(b); x[k] ^= 8; const q = read(x.toString('base64url')); if (q && !q.mode.sim && q.countdown === read(r.record)!.countdown) { done = true; } } ok('a run cannot change the car on the way', !done); }
-  { const g = new Game(track, null, { ...DEFAULT_SETTINGS, ...MODE }); g.counts = false; g.demo(); let t = 0; while (g.phase !== 'finish' && t < 120) { g.update(1 / 60); t += 1 / 60; } ok('the computer can drive this car too', g.phase === 'finish' && g.hud.penalties === 0, `${g.hud.result?.time.toFixed(2)} s`); }
+  { const g = new Game(track, null, { ...NORMAL, ...MODE }); g.counts = false; g.demo(); let t = 0; while (g.phase !== 'finish' && t < 120) { g.update(1 / 60); t += 1 / 60; } ok('the computer can drive this car too', g.phase === 'finish' && g.hud.penalties === 0, `${g.hud.result?.time.toFixed(2)} s`); }
 });
 
 await part('apart', 'the normal game does not notice', () => {
   const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b), run = (g: Game) => { const p: number[] = []; g.input.poll = () => {}; g.restart(); g.input.drive.throttle = 1; for (let k = 0; k < 60 * 9; k++) { g.input.drive.steer = k > 300 ? Math.sin(k / 20) * .5 : 0; g.update(1 / 60); } p.push(...g.body.pos, ...g.body.vel, g.body.drive.w); return p; };
   ok('two cars, two numbers', fingerprint(track) !== fingerprint(track, 'simulation'), `${fingerprint(track)}, ${fingerprint(track, 'simulation')}`);
-  const plain = new Game(track), other = new Game(track), first = run(plain); other.setSettings({ ...DEFAULT_SETTINGS, ...MODE }); const p = other.body.p; ok('behind the menu the setting counts at once', other.driving === 'simulation' && same(p, SIM_CAR)); const wild = run(other); ok('  it is another car', !same(first, wild));
-  other.setSettings({ ...DEFAULT_SETTINGS }); ok('on the stage only from the next start on', other.driving === 'simulation' && same(p, SIM_CAR)); const back = run(other); ok('back again: the normal car to the last digit', other.driving === 'normal' && other.body.p === p && same(p, CAR) && same(other.driver.hands, HANDS) && same(first, back));
+  const plain = new Game(track, null, NORMAL), other = new Game(track, null, NORMAL), first = run(plain); other.setSettings({ ...NORMAL, ...MODE }); const p = other.body.p; ok('behind the menu the setting counts at once', other.driving === 'simulation' && same(p, SIM_CAR)); const wild = run(other); ok('  it is another car', !same(first, wild));
+  other.setSettings(NORMAL); ok('on the stage only from the next start on', other.driving === 'simulation' && same(p, SIM_CAR)); const back = run(other); ok('back again: the normal car to the last digit', other.driving === 'normal' && other.body.p === p && same(p, CAR) && same(other.driver.hands, HANDS) && same(first, back));
   store.clear(); const finish = (g: Game) => { playEnd(g); return g.hud.result!; }, playEnd = (g: Game) => { g.input.poll = () => {}; g.restart(); g.body.place(1470, 0); g.input.drive.throttle = 1; for (let k = 0; k < 900 && g.phase !== 'finish'; k++) g.update(1 / 60); };
-  const g = new Game(track), a = finish(g), keys = [...store.keys()]; g.toMenu(); g.setSettings({ ...DEFAULT_SETTINGS, ...MODE }); const none = g.hud.best; const r = finish(g); ok('best runs are kept apart', a.best && keys.join() === 'trollvei84.best' && none === null && r.sim && r.best && r.previousBest === null && store.has('trollvei84.best.sim'), [...store.keys()].join(', ')); g.toMenu(); g.setSettings({ ...DEFAULT_SETTINGS }); ok('  and come back with the setting', g.hud.best === a.time && JSON.parse(store.get('trollvei84.best')).time === a.time && JSON.parse(store.get('trollvei84.best.sim')).time === r.time);
+  const g = new Game(track, null, NORMAL), a = finish(g), keys = [...store.keys()]; g.toMenu(); g.setSettings({ ...NORMAL, ...MODE }); const none = g.hud.best; const r = finish(g); ok('best runs are kept apart', a.best && keys.join() === 'trollvei84.best' && none === null && r.sim && r.best && r.previousBest === null && store.has('trollvei84.best.sim'), [...store.keys()].join(', ')); g.toMenu(); g.setSettings(NORMAL); ok('  and come back with the setting', g.hud.best === a.time && JSON.parse(store.get('trollvei84.best')).time === a.time && JSON.parse(store.get('trollvei84.best.sim')).time === r.time);
 });
 
 console.log(`\n${count - bad} of ${count} fine`); if (bad) process.exit(1);

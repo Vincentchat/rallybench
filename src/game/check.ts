@@ -6,7 +6,7 @@ import { DT } from '../physics/params.ts';
 import { Game } from './game.ts';
 import { carOf, fingerprint, read, type Recorded } from './record.ts';
 
-export type Checked = { ok: true; result: RunResult; /** the game in front of its time card: game.replay() shows the run, game.tape has the car 60 times a second */ game: Game } | { ok: false; why: 'unreadable' | 'other physics' | 'countdown' | 'no finish' };
+export type Checked = { ok: true; result: RunResult; /** the game in front of its results: game.replay() shows the run, game.tape has the car 60 times a second */ game: Game } | { ok: false; why: 'unreadable' | 'other physics' | 'countdown' | 'no finish' };
 
 /** Two countdowns exist, in steps. */
 const COUNTDOWNS = [5, 3].map(s => Math.round(s / DT));

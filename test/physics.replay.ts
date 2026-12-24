@@ -1,7 +1,7 @@
 /** A person plays the whole game, and a pair of eyes looks at every picture of the replay afterwards. Used by the tests. */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
 import type { Track } from '../src/world/track.ts';
-import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { NORMAL } from './physics.lib.ts';
 import { Game } from '../src/game/game.ts';
 import { keys, type Style } from './physics.drivers.ts';
 import type { Plan } from '../src/physics/ai.ts';
@@ -10,7 +10,7 @@ const FPS = 60;
 
 /** From the countdown to the time card, with every automatic reset. `seed` changes the reflexes and the courage a little, `more` = other settings. */
 export function playGame(track: Track, plan: Plan, style: Style, help = .5, seed = 0, more = {}) {
-  const g: any = new Game(track, null, { ...DEFAULT_SETTINGS, steeringHelp: help, ...more }), I = g.input, B = g.body;
+  const g: any = new Game(track, null, { ...NORMAL, steeringHelp: help, ...more }), I = g.input, B = g.body;
   const look = keys(B, plan, { ...style, delay: style.delay * (1 + .1 * Math.sin(seed * 7)), pace: style.pace * (1 + .02 * Math.sin(seed * 3)), sight: style.sight * (1 + .06 * Math.cos(seed * 5)) });
   let driving = false, back = 0, still = 0, tried = false, lit = false, push = 0;
   I.poll = () => {

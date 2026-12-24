@@ -1,10 +1,9 @@
 /** Keyboard and gamepad without a browser: pretended events go into the real input, the real game drives with it.
  *    node test/feel.input.ts */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
-import { loadTrack } from './physics.lib.ts';
+import { NORMAL, loadTrack } from './physics.lib.ts';
 import { Game } from '../src/game/game.ts';
 import { Input } from '../src/game/input.ts';
-import { DEFAULT_SETTINGS } from '../src/types.ts';
 
 let bad = 0, n = 0; const ok = (what: string, is: boolean, more: any = '') => { n++; if (!is) bad++; console.log(`${is ? '  ok  ' : ' FAIL '} ${what.padEnd(88)} ${more}`); };
 class Win extends EventTarget {
@@ -31,7 +30,7 @@ console.log('from the key to the car');
 const track = await loadTrack();
 for (const fps of [30, 60, 144]) {
   // two games, one of them gets a key: whatever differs comes from the key
-  const [a, b] = [0, 1].map(() => { const g: any = new Game(track, null, { ...DEFAULT_SETTINGS }), w = new Win(); g.input.attach(w); g.phase = 'drive'; g.count = 0; g.auto = false; g.put(590, 0, 25); for (let i = 0; i < fps; i++) g.update(1 / fps); return { g, w }; });
+  const [a, b] = [0, 1].map(() => { const g: any = new Game(track, null, NORMAL), w = new Win(); g.input.attach(w); g.phase = 'drive'; g.count = 0; g.auto = false; g.put(590, 0, 25); for (let i = 0; i < fps; i++) g.update(1 / fps); return { g, w }; });
   b.w.key('keydown', 'ArrowRight'); let first = 0, turns = 0; for (let i = 1; i <= fps && !(first && turns); i++) { a.g.update(1 / fps); b.g.update(1 / fps); if (!first && b.g.driver.out.steer - a.g.driver.out.steer > 1e-4) first = i; if (!turns && b.g.car.yawRate - a.g.car.yawRate > .035) turns = i; }
   ok(`${String(fps).padStart(3)} pictures per second: the front wheels move in the first picture after the key`, first === 1, `the car turns by 2°/s after ${(turns / fps * 1000).toFixed(0)} ms`);
 }

@@ -1,4 +1,4 @@
-/** The name field of the entry form: one box for every letter, as on forms that somebody else has to read. A real text field lies on top of the boxes, invisible, so that every keyboard and clipboard works. */
+/** The field for the name of the driver: one box for every letter, as on forms that somebody else has to read. A real text field lies on top of the boxes, invisible, so that every keyboard and clipboard works. */
 import { NAME_MAX, places, typed } from '../net/name';
 import { h, markup } from './dom';
 import type { Nav } from './widgets';
@@ -10,7 +10,7 @@ export class Letters {
   readonly el = h('div', 'letters'); readonly input = h('input'); private boxes: HTMLElement[] = []; private wheel = h('span', 'wheel', markup('<svg class="up" viewBox="0 0 16 10"><path d="M8 0L16 10H0Z"/></svg>'), markup('<svg class="down" viewBox="0 0 16 10"><path d="M8 10L0 0H16Z"/></svg>')); private at = 0; private on = false;
   /** changed: after every change; neutral = the name that counts when nothing is written */
   constructor(value: string, private neutral: string, private changed: () => void) {
-    const f = this.input; f.type = 'text'; f.value = value; f.maxLength = 60; f.autocomplete = 'off'; f.spellcheck = false; f.setAttribute('autocapitalize', 'words'); f.setAttribute('autocorrect', 'off'); f.setAttribute('enterkeyhint', 'go'); f.setAttribute('aria-label', 'Name on the time card'); f.name = 'nickname'; f.dataset.lpignore = f.dataset['1pIgnore'] = 'true';   // no help from programs that keep passwords
+    const f = this.input; f.type = 'text'; f.value = value; f.maxLength = 60; f.autocomplete = 'off'; f.spellcheck = false; f.setAttribute('autocapitalize', 'words'); f.setAttribute('autocorrect', 'off'); f.setAttribute('enterkeyhint', 'go'); f.setAttribute('aria-label', 'Name of the driver'); f.name = 'nickname'; f.dataset.lpignore = f.dataset['1pIgnore'] = 'true';   // no help from programs that keep passwords
     for (let i = 0; i < NAME_MAX; i++) { const b = h('span', 'fig'); this.boxes.push(b); this.el.append(b); } this.el.append(f, this.wheel);
     f.addEventListener('input', e => { if (!(e as InputEvent).isComposing) this.tidy(); this.paint(); }); f.addEventListener('compositionend', () => { this.tidy(); this.paint(); }); for (const e of ['focus', 'blur', 'select', 'keyup']) f.addEventListener(e, () => this.paint());
     f.addEventListener('pointerdown', e => { e.preventDefault(); const r = this.el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; this.go(Math.round(x * NAME_MAX - .2)); f.focus({ preventScroll: true }); }); document.addEventListener('selectionchange', this.moved); this.go(99);

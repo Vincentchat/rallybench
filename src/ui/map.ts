@@ -1,6 +1,6 @@
 /** The stage as a drawing: the real centre line, turned so that the start is on the left and the finish on the right. */
-import { FINISH, SPLITS, START } from '../game/stage';
-import { clamp } from './format';
+import type { Stage } from '../world/stages.ts';
+import { clamp } from './format.ts';
 
 /** A corner found in the centre line. grade 1 = hairpin … 6 = nearly flat out, side −1 left / +1 right; s = entry, apex, exit in metres. */
 export interface Corner { s0: number; apex: number; s1: number; grade: number; side: number; radius: number; angle: number }
@@ -25,8 +25,8 @@ export class StageMap {
   /** Sharpest crest, metres from the beginning; 0 = none that lifts a car. */
   readonly jump: number;
 
-  constructor(x: ArrayLike<number>, y: ArrayLike<number>, z: ArrayLike<number>, length: number) {
-    this.length = length; this.start = Math.min(START, length); this.finish = Math.min(FINISH, length); this.splits = SPLITS.map(p => p * length); const n = x.length, ax = new Float64Array(N), ay = new Float64Array(N);
+  constructor(q: Stage, x: ArrayLike<number>, y: ArrayLike<number>, z: ArrayLike<number>, length: number) {
+    this.length = length; this.start = Math.min(q.start, length); this.finish = Math.min(q.finish, length); this.splits = q.splits.map(p => p * length); const n = x.length, ax = new Float64Array(N), ay = new Float64Array(N);
     for (let i = 0; i < N; i++) { const t = i / (N - 1) * (n - 1), k = Math.min(n - 2, Math.floor(t)), f = t - k; ax[i] = x[k] + (x[k + 1] - x[k]) * f; ay[i] = y[k] + (y[k + 1] - y[k]) * f; this.z[i] = z[k] + (z[k + 1] - z[k]) * f; }
     // the orientation with the smallest height, start left of the finish
     const at = (a: number) => { const c = Math.cos(a), s = Math.sin(a); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < N; i += 4) { const u = ax[i] * c + ay[i] * s, v = ax[i] * s - ay[i] * c; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); } return { x0, x1, y0, y1 }; };

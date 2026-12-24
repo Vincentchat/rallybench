@@ -12,7 +12,7 @@ node test/physics.test.ts            # 140 measurements of car, clock and replay
 node test/track.test.ts              # the road against the numbers of the film
 node test/scores.test.ts             # the board of times: names, rules, server
 node test/wheel.test.ts              # steering wheel and pedals, without a device
-node test/handling.test.ts           # the sliders of the handling menu (F10)
+node test/handling.test.ts           # the sliders of the F10 menu
 node test/online.test.ts             # how many are online: browser and server
 node tools/shot.mjs "/?film=150" shots/a.png        # a picture from an installed Chrome without a window
 node tools/drive.mjs                 # a robot plays from the menu to the finish and tries to break things
@@ -24,7 +24,7 @@ A computer with a stronger graphics card can take the pictures too: see the head
 
 * The numbers of the car: `src/physics/params.ts`. Drive, then run the tests.
 * Look of the picture: `src/render/post/looks.ts`.
-* Your own version of the game: put your name into `src/ui/author.ts`.
+* A new page, setting or cup: [docs/ui.md](docs/ui.md#a-new-page-or-row).
 * A page for one part: every part has one in `test/`, so that nobody has to load the whole game to look at a puddle.
 * Phones: the page sends them away, because there are no buttons on the screen and 220 MB are a lot of a data plan. Both can be changed.
 

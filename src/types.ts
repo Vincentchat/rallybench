@@ -105,10 +105,24 @@ export const drivingOf = (r: Marks): Driving => r.ultra ? 'ultra' : r.arcade ? r
 export const marksOf = (d: Driving): { sim?: true; arcade?: true; boost?: true; ultra?: true } => d === 'ultra' ? { ultra: true } : d === 'boost' ? { arcade: true, boost: true } : d === 'arcade' ? { arcade: true } : d === 'simulation' ? { sim: true } : {};
 /** The car that the settings ask for. */
 export const carFor = (s: { driving: Driving; exitBoost: boolean }): Driving => s.driving === 'arcade' && s.exitBoost ? 'boost' : s.driving;
-export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+/** … and the settings that ask for a car. */
+export const askFor = (d: Driving): Pick<Settings, 'driving' | 'exitBoost'> => ({ driving: d === 'boost' ? 'arcade' : d, exitBoost: d === 'boost' });
+/** The key for the nitro means something only in these. */
+export const hasNitro = (d: Driving) => d === 'boost' || d === 'ultra';
+/** Only these know hands on a steering wheel, so only here the speed of the stick counts. */
+export const hasHands = (d: Driving) => d === 'normal' || d === 'simulation';
+export type Quality = 'low' | 'medium' | 'high' | 'very' | 'ultra';
 
 export interface Settings {
   quality: Quality;
+  /** single parts that shall be finer or coarser than `quality` says; null = as it says */
+  forest: Quality | null; shadows: Quality | null; reflections: Quality | null; beams: Quality | null;
+  /** size of the world picture against the output, .5 ... 1; 0 = as fine as the machine allows, from place to place */
+  renderScale: number;
+  /** pictures per second in the corner */
+  fps: boolean;
+  /** best runs go to the table of the world */
+  share: boolean;
   /** output pixels per CSS pixel is limited so that the longer side stays below this */
   maxPixels: number;
   /** 0 = off, 1 = shutter of the film */
@@ -116,7 +130,7 @@ export interface Settings {
   grain: number;
   fov: number;
   cameraShake: number;
-  /** which car, and how it is driven; from the next start on */
+  /** Which car, and how it is driven; from the next start on. Players have Arcade. The others are chosen in the F10 menu (src/dev), which a release does not have, and none of it is kept between visits. */
   driving: Driving;
   /** only in the arcade mode: a push out of the bend for whoever has braked into it */
   exitBoost: boolean;
@@ -135,7 +149,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, driving: 'normal', exitBoost: false, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, pedals: true, volume: .8, engineVolume: 1, effectsVolume: 1,
+  quality: 'high', forest: null, shadows: null, reflections: null, beams: null, renderScale: 0, fps: false, share: true, maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, driving: 'arcade', exitBoost: false, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, pedals: true, volume: .8, engineVolume: 1, effectsVolume: 1,
 };
 
 /** Times of a run, seconds. */

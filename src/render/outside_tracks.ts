@@ -3,7 +3,7 @@ import { shader } from '../core/gpu';
 import type { Gpu } from '../core/gpu';
 import type { FrameInput } from './parts';
 import type { Renderer } from './renderer';
-import { Track } from '../world/track';
+import type { Track } from '../world/track';
 import code from './wgsl/outside_tracks_draw.wgsl?raw';
 
 const W = 384, H = 1024, LONG = 102.4, AHEAD = 8, FORMAT: GPUTextureFormat = 'rgba16float';
@@ -14,18 +14,19 @@ export function trackTexture(gpu: Pick<Gpu, 'device'>): GPUTexture { let t = str
 const sst = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Tracks {
-  private data = new Float32Array(32); private uniform: GPUBuffer; private group: GPUBindGroup; private fade: GPURenderPipeline; private clear: GPURenderPipeline; private add: GPURenderPipeline; private old: { s: number; d: number; on: boolean }[] = [0, 1, 2, 3].map(() => ({ s: 0, d: 0, on: false })); private head = NaN; private p = { s: 0, d: 0 }; private view: GPUTextureView;
+  private data = new Float32Array(32); private uniform: GPUBuffer; private group: GPUBindGroup; private fade!: GPURenderPipeline; private clear!: GPURenderPipeline; private add!: GPURenderPipeline; private made: Promise<void>; private old: { s: number; d: number; on: boolean }[] = [0, 1, 2, 3].map(() => ({ s: 0, d: 0, on: false })); private head = NaN; private on: Track | null = null; private p = { s: 0, d: 0 }; private view: GPUTextureView;
 
-  constructor(private R: Renderer) {
+  static async create(R: Renderer) { const t = new Tracks(R); await t.made; return t; }
+  private constructor(private R: Renderer) {
     const d = R.gpu.device, module = shader(d, code, 'tyre tracks'), one = (srcFactor: GPUBlendFactor, dstFactor: GPUBlendFactor, operation: GPUBlendOperation = 'add') => ({ color: { srcFactor, dstFactor, operation }, alpha: { srcFactor, dstFactor, operation } }), layout = d.createBindGroupLayout({ label: 'tyre tracks', entries: [{ binding: 0, visibility: 3, buffer: {} }] }), pl = d.createPipelineLayout({ bindGroupLayouts: [layout] });
-    const pipe = (label: string, vs: string, fs: string, blend?: GPUBlendState, topology: GPUPrimitiveTopology = 'triangle-list') => d.createRenderPipeline({ label, layout: pl, vertex: { module, entryPoint: vs }, fragment: { module, entryPoint: fs, targets: [{ format: FORMAT, ...(blend ? { blend } : {}) }] }, primitive: { topology } });
-    this.fade = pipe('tracks fade', 'whole', 'nothing', one('zero', 'constant')); this.clear = pipe('tracks end', 'whole', 'nothing'); this.add = pipe('tracks', 'piece', 'press', one('one', 'one', 'max'), 'triangle-strip');
+    const pipe = (label: string, vs: string, fs: string, blend?: GPUBlendState, topology: GPUPrimitiveTopology = 'triangle-list') => d.createRenderPipelineAsync({ label, layout: pl, vertex: { module, entryPoint: vs }, fragment: { module, entryPoint: fs, targets: [{ format: FORMAT, ...(blend ? { blend } : {}) }] }, primitive: { topology } });
+    this.made = Promise.all([pipe('tracks fade', 'whole', 'nothing', one('zero', 'constant')), pipe('tracks end', 'whole', 'nothing'), pipe('tracks', 'piece', 'press', one('one', 'one', 'max'), 'triangle-strip')]).then(([a, b, c]) => { this.fade = a; this.clear = b; this.add = c; });
     this.uniform = d.createBuffer({ size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'tyre tracks' }); this.group = d.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: this.uniform } }] }); this.view = trackTexture(R.gpu).createView();
   }
 
   /** Before the world is drawn. */
   encode(enc: GPUCommandEncoder, i: FrameInput) {
-    const T = Track.last, st = i.state, u = this.data, s = i.sd[0]; if (!T || !st || i.dt <= 0) return; const jump = !(Math.abs(s - this.head) < 30), v = Math.abs(i.speed); if (jump) for (const o of this.old) o.on = false; let any = false;
+    const T = i.track, st = i.state, u = this.data, s = i.sd[0]; if (!T || !st || i.dt <= 0) return; if (this.on !== T) { this.on = T; this.head = NaN; } const jump = !(Math.abs(s - this.head) < 30), v = Math.abs(i.speed); if (jump) for (const o of this.old) o.on = false; let any = false;
     for (let k = 0; k < 4; k++) {
       const w = st.wheels[k], o = this.old[k], q = T.project(w.x, w.y, s, this.p), run = Math.hypot(q.s - o.s, q.d - o.d), way = o.on && w.contact && run < 6, angle = way && run > .01 ? Math.abs(Math.atan2(q.d - o.d, q.s - o.s)) : 0, slip = Math.hypot(w.slipLat, w.slipLong), load = Math.min(1.4, w.load / 3000);
       // a tyre that goes sideways leaves a wider mark

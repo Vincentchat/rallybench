@@ -4,7 +4,7 @@ import type { Loader } from '../core/loader';
 import { mat4, type Mat4 } from '../core/math';
 import type { CarSet } from './car';
 import { HDR, depthState, entry, layoutOf } from './layouts';
-import type { FrameInput, WorldPart, WorldView } from './parts';
+import type { FrameInput, Piece, WorldPart, WorldView } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED } from './shared';
 import code from './wgsl/ghost.wgsl?raw';
@@ -23,14 +23,14 @@ interface Run { first: number; count: number; id: number }
 interface Joint { wheel: number; rolls: boolean; flap: boolean }
 const WHEELS = ['fl', 'fr', 'rl', 'rr'], jointOf = (name: string): Joint => { const [what, where] = name.split('_'); return { wheel: what === 'wheel' || what === 'hub' ? WHEELS.indexOf(where) : -1, rolls: what === 'wheel', flap: what === 'flap' }; };
 
-export class Ghost implements WorldPart {
+export class Ghost implements WorldPart, Piece {
   readonly name = 'ghost'; private set: CarSet | null = null; private runs: Run[] = []; private joints: Joint[] = []; private uniform!: GPUBuffer; private buffer!: GPUBuffer; private group!: GPUBindGroup; private tagPipe!: GPURenderPipeline; private lightPipe!: GPURenderPipeline;
   private data = new Float32Array(20); private parts!: Float32Array; private turn: Mat4 = mat4.create(); private spin: Mat4 = mat4.create(); private show = 0;
 
   constructor(private R: Renderer) {}
 
   async load(_: Loader) {
-    const set = this.R.car.car.sets.get('exterior'), d = this.R.gpu.device, U = GPUBufferUsage; if (!set) return; const nodes = set.nodes; this.parts = new Float32Array(nodes.length * PART); this.joints = nodes.map(n => jointOf(n.meta.name));
+    await this.R.car.loaded; const set = this.R.car.car.sets.get('exterior'), d = this.R.gpu.device, U = GPUBufferUsage; if (!set) return; const nodes = set.nodes; this.parts = new Float32Array(nodes.length * PART); this.joints = nodes.map(n => jointOf(n.meta.name));
     // the coarse car, neighbours in the list of triangles as one draw; stickers lie on the panes and would only fight with them
     nodes.forEach((n, k) => { for (const x of n.meta.draws) { if (x.lod !== 1 || x.name?.startsWith('stickers')) continue; const id = k + (x.kind === 'glass' ? 256 : 0), last = this.runs[this.runs.length - 1]; if (last && last.id === id && last.first + last.count === x.first) last.count += x.count; else this.runs.push({ first: x.first, count: x.count, id }); } });
     this.uniform = d.createBuffer({ size: this.data.byteLength, usage: U.UNIFORM | U.COPY_DST, label: 'ghost' }); this.buffer = d.createBuffer({ size: this.parts.byteLength, usage: U.STORAGE | U.COPY_DST, label: 'ghost, parts' });

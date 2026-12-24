@@ -1,0 +1,4 @@
+refs: menus/drawn/garage.png
+A sheet of exactly four separate photos in a strict grid, two columns and two rows, every photo exactly half as wide and half as high as the picture, separated by one straight black line of 10 pixels. In every photo the subject is in the upper two thirds and the lower third is calm and dark. REFERENCE 3 shows three of the motifs in small at its lower edge.
+Upper left: gloved hands on the steering wheel, instruments behind it. Upper right: the door of the white car with the number 84, water drops, and a spray gun that has just painted a part of the panel in fresh blue. Lower left: three rally cars under grey covers in a dark tent with warm lamps. Lower right: a stack of rally tyres and a torque wrench on a wet floor.
+No text except the number on the door.

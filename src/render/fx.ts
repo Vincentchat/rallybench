@@ -21,10 +21,10 @@ import flameCode from '../fx/flame.wgsl?raw';
 import rainCode from '../fx/rain.wgsl?raw';
 import sheetCode from '../fx/sheet.wgsl?raw';
 import steamCode from '../fx/steam.wgsl?raw';
-import { centrePoint, Track } from '../world/track';
+import { centrePoint } from '../world/track';
 import type { Bits } from './bits';
 import { DEPTH, HDR, VIEW_BYTES, entry, layoutOf } from './layouts';
-import type { FrameInput } from './parts';
+import type { FrameInput, Piece } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED } from './shared';
 
@@ -42,7 +42,7 @@ class Ring {
   }
 }
 
-export class Effects {
+export class Effects implements Piece {
   readonly emit = new Emitter(); /** for measurements, what is left out: 1 drops, 2 parcels of mist, 4 rain, 8 sheets, 16 everything that is computed, 32 picture of the mist, 64 all that is drawn over the world, 128 the mist over it, 256 clouds after a blow */ skip = 0; private drops = new Ring(DROPS, DROP_LIFE); private puffs = new Ring(PUFFS, PUFF_LIFE); private f = new Float32Array(72); private u = new Uint32Array(this.f.buffer);
   private uniform!: GPUBuffer; private jobs!: GPUBuffer; private args!: GPUBuffer; private compute!: GPUBindGroup; private birthLayout!: GPUBindGroupLayout; private drawLayout!: GPUBindGroupLayout; private streaks!: GPUBuffer; private blobs!: GPUBuffer; private birth!: GPUBindGroup;
   private pipe!: Record<'birthDrops' | 'birthPuffs' | 'moveDrops' | 'movePuffs' | 'moveClouds' | 'settle', GPUComputePipeline>; private blobPipe!: GPURenderPipeline; private mistPipe!: GPURenderPipeline; private streakPipe!: GPURenderPipeline; private sheetPipe!: GPURenderPipeline; private rainPipe!: GPURenderPipeline; private flamePipe!: GPURenderPipeline; private veilPipe!: GPURenderPipeline; private steamPipe!: GPURenderPipeline; private pattern!: GPUTexture; private smeared!: GPUTexture; private folds!: GPUTexture; private wrap!: GPUSampler; private slots!: GPUBuffer; private strips!: GPUBuffer; private none!: GPUTexture; private light: GPUTexture | null = null; private where!: GPUTexture; private groups = new Map<string, GPUBindGroup>(); private bound: unknown[] = [];
@@ -54,30 +54,30 @@ export class Effects {
   constructor(private R: Renderer) {}
 
   async load(_loader: Loader) {
-    const R = this.R; this.bits = R.parts.find(p => p.name === 'bits') as Bits | undefined; const d = R.gpu.device, U = GPUBufferUsage, { tex, uni, sto, rw } = entry, buf = (label: string, size: number, usage: number) => d.createBuffer({ label, size, usage });
+    const R = this.R, d = R.gpu.device, U = GPUBufferUsage, { tex, uni, sto, rw } = entry, buf = (label: string, size: number, usage: number) => d.createBuffer({ label, size, usage });
     this.uniform = buf('fx', 288, U.UNIFORM | U.COPY_DST); this.jobs = buf('fx jobs', this.emit.f.byteLength, U.STORAGE | U.COPY_DST); this.args = buf('fx draws', 32, U.STORAGE | U.INDIRECT | U.COPY_DST);
     const drops = buf('fx drops', DROPS * 64, U.STORAGE), puffs = buf('fx mist', PUFFS * 64, U.STORAGE); this.streaks = buf('fx streaks', STREAKS * 48, U.STORAGE); this.blobs = buf('fx blobs', PUFFS * 48, U.STORAGE); this.slots = buf('fx wheels', SLOTS * SLOT * 4, U.STORAGE | U.COPY_DST); this.strips = buf('fx sheets', STRIPS * 4, U.STORAGE | U.COPY_DST); this.none = target(d, { w: 1, h: 1, format: DEPTH, label: 'fx no bonnet' }); this.cloudList = buf('fx clouds', CLOUDS * CLOUD * 4, U.STORAGE | U.COPY_DST);
     this.birthLayout = layoutOf(R.gpu, 'fx birth', [uni(0, false, 4), sto(1, 4), rw(2), rw(3)]); const moveLayout = layoutOf(R.gpu, 'fx move', [uni(0, false, 4), sto(1, 4), rw(2), rw(3), rw(4), rw(5), rw(6)]); this.drawLayout = layoutOf(R.gpu, 'fx draw', [uni(0, false, 3), sto(1, 1), sto(2, 1), tex(3, 'depth', '2d', 2), tex(4, 'depth', '2d', 2), tex(5, 'float', '2d', 3), tex(6, 'float', '2d', 3), tex(7, 'float', '2d', 2), entry.smp(8), sto(9, 1), sto(10, 1), tex(11, 'float', '2d', 2), tex(12, 'float', '2d', 2)]);
     const b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } }); this.birth = d.createBindGroup({ label: 'fx birth', layout: this.birthLayout, entries: [b(0, this.uniform), b(1, this.jobs), b(2, drops), b(3, puffs)] }); this.compute = d.createBindGroup({ label: 'fx move', layout: moveLayout, entries: [b(0, this.uniform), b(1, this.cloudList), b(2, drops), b(3, puffs), b(4, this.streaks), b(5, this.blobs), b(6, this.args)] });
-    const head = `${SHARED}\n${commonCode}\n`, mb = shader(d, head + birthCode, 'fx birth'), mm = shader(d, `${head}${lightCode}\n${moveCode}\n${cloudCode}`, 'fx move'), md = shader(d, `${head}${lightCode}\n${drawCode}\n${sheetCode}\n${rainCode}\n${flameCode}\n${steamCode}`, 'fx draw'), lay = (l: GPUBindGroupLayout) => d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, l] });
+    const head = `${SHARED}\n${commonCode}\n`, flow = R.gpu.flow, mb = await flow.alone(() => shader(d, head + birthCode, 'fx birth')), mm = await flow.alone(() => shader(d, `${head}${lightCode}\n${moveCode}\n${cloudCode}`, 'fx move')), md = await flow.alone(() => shader(d, `${head}${lightCode}\n${drawCode}\n${sheetCode}\n${rainCode}\n${flameCode}\n${steamCode}`, 'fx draw')), lay = (l: GPUBindGroupLayout) => d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, l] });
     const c = (module: GPUShaderModule, entryPoint: string, l: GPUBindGroupLayout) => d.createComputePipelineAsync({ label: entryPoint, layout: lay(l), compute: { module, entryPoint } }), one = (dstFactor: GPUBlendFactor): GPUBlendComponent => ({ srcFactor: 'one', dstFactor });
     const draw = (vertex: string, fragment: string, targets: GPUColorTargetState[], topology: GPUPrimitiveTopology) => d.createRenderPipelineAsync({ label: fragment, layout: lay(this.drawLayout), vertex: { module: md, entryPoint: vertex }, fragment: { module: md, entryPoint: fragment, targets }, primitive: { topology } }), sum = { color: one('one'), alpha: one('one') };
     const over = (color: GPUBlendFactor): GPUColorTargetState => ({ format: HDR, writeMask: 7, blend: { color: one(color), alpha: one('one') } });
     const [birthDrops, birthPuffs, moveDrops, movePuffs, moveClouds, settle, blob, mist, streak, sheet, rain, flame, veil, steam] = await Promise.all([c(mb, 'birth_drops', this.birthLayout), c(mb, 'birth_puffs', this.birthLayout), c(mm, 'move_drops', moveLayout), c(mm, 'move_puffs', moveLayout), c(mm, 'move_clouds', moveLayout), c(mm, 'settle', moveLayout), draw('blob_vertex', 'blob_fragment', [{ format: HDR, blend: sum }, { format: WHERE, blend: sum }], 'triangle-strip'),
       draw('over_vertex', 'mist_over', [over('src-alpha')], 'triangle-list'), draw('streak_vertex', 'streak_fragment', [over('one-minus-src-alpha')], 'triangle-strip'), draw('sheet_vertex', 'sheet_fragment', [over('one-minus-src-alpha')], 'triangle-strip'), draw('rain_vertex', 'rain_fragment', [over('one-minus-src-alpha')], 'triangle-strip'), draw('flame_vertex', 'flame_fragment', [over('one')], 'triangle-strip'), draw('over_vertex', 'veil_fragment', [{ format: HDR, blend: sum }, { format: WHERE, blend: sum }], 'triangle-list'), draw('steam_vertex', 'steam_fragment', [over('one-minus-src-alpha')], 'triangle-strip'), this.tear()]);
-    this.pipe = { birthDrops, birthPuffs, moveDrops, movePuffs, moveClouds, settle }; this.blobPipe = blob; this.mistPipe = mist; this.streakPipe = streak; this.sheetPipe = sheet; this.rainPipe = rain; this.flamePipe = flame; this.veilPipe = veil; this.steamPipe = steam; this.hook();
+    this.pipe = { birthDrops, birthPuffs, moveDrops, movePuffs, moveClouds, settle }; this.blobPipe = blob; this.mistPipe = mist; this.streakPipe = streak; this.sheetPipe = sheet; this.rainPipe = rain; this.flamePipe = flame; this.veilPipe = veil; this.steamPipe = steam;
   }
 
   /** The pattern in which the sheets tear and the folds of the steam, with all their smaller levels. */
   private async tear() {
-    const d = this.R.gpu.device, m = shader(d, makeCode, 'fx pattern'), mips = 8, make = (w: number, label: string, h = PATTERN) => d.createTexture({ label, size: [w, h], format: 'rgba8unorm', mipLevelCount: mips, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }), v = (t: GPUTexture, k: number) => t.createView({ baseMipLevel: k, mipLevelCount: 1 });
+    const d = this.R.gpu.device, m = await this.R.gpu.flow.alone(() => shader(d, makeCode, 'fx pattern')), mips = 8, make = (w: number, label: string, h = PATTERN) => d.createTexture({ label, size: [w, h], format: 'rgba8unorm', mipLevelCount: mips, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }), v = (t: GPUTexture, k: number) => t.createView({ baseMipLevel: k, mipLevelCount: 1 });
     this.pattern = make(PATTERN, 'fx pattern'); this.smeared = make(PATTERN / 4, 'fx pattern, smeared'); this.folds = make(FOLDS, 'fx folds', FOLDS); this.wrap = d.createSampler({ label: 'fx wrap', addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 12 });
     const pipes = await Promise.all(['make', 'smear', 'half', 'folds'].map(entryPoint => d.createComputePipelineAsync({ label: `fx ${entryPoint}`, layout: 'auto', compute: { module: m, entryPoint } }))), enc = d.createCommandEncoder({ label: 'fx pattern' });
     const run = (q: GPUComputePipeline, to: GPUTextureView, w: number, h: number, from?: GPUTextureView) => { const p = enc.beginComputePass(); p.setPipeline(q); p.setBindGroup(0, d.createBindGroup({ layout: q.getBindGroupLayout(0), entries: [{ binding: 0, resource: to }, ...(from ? [{ binding: 1, resource: from }] : [])] })); p.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); p.end(); };
     run(pipes[0], v(this.pattern, 0), PATTERN, PATTERN); run(pipes[1], v(this.smeared, 0), PATTERN / 4, PATTERN, v(this.pattern, 0)); run(pipes[3], v(this.folds, 0), FOLDS, FOLDS); for (const t of [this.pattern, this.smeared, this.folds]) for (let k = 1; k < mips; k++) run(pipes[2], v(t, k), t.width >> k, t.height >> k, v(t, k - 1)); d.queue.submit([enc.finish()]);
   }
 
-  private hook() { this.R.before.push((enc, i) => this.early(enc, i)); const b = this.bits; if (b) b.held = true; this.R.over.push((enc, i, picture, front) => { if (!this.late(enc, i, picture, front)) b?.over(enc, picture, front); }); }
+  attach() { this.R.before.push((enc, i) => this.early(enc, i)); const b = this.bits = this.R.parts.find(p => p.name === 'bits') as Bits | undefined; if (b) b.held = true; this.R.over.push((enc, i, picture, front) => { if (!this.late(enc, i, picture, front)) b?.over(enc, picture, front); }); }
 
   /** A new run: nothing is in the air. */
   reset() { this.emit.reset(); this.drops.clear(); this.puffs.clear(); }
@@ -96,7 +96,7 @@ export class Effects {
 
   /** Dust and steam of a damaged car: how many parcels of dust there are now. */
   private smoke(i: FrameInput): number {
-    const D = i.damage, s = i.state!; if (this.clouds) this.clouds.steam.n = 0; if (!D || !D.state.bursts.length || !Track.last || this.skip & 256) return 0; const C = this.clouds ??= new Clouds(Track.last); C.list(D, i.rain, i.camera, Math.hypot(s.vx, s.vy));
+    const D = i.damage, s = i.state!; if (this.clouds) this.clouds.steam.n = 0; if (!D || !D.state.bursts.length || !i.track || this.skip & 256) return 0; if (this.clouds?.track !== i.track) this.clouds = new Clouds(i.track); const C = this.clouds; C.list(D, i.rain, i.camera, Math.hypot(s.vx, s.vy));
     if (C.length) this.R.gpu.queue.writeBuffer(this.cloudList, 0, C.f, 0, C.length * CLOUD); return C.parcels;
   }
 
@@ -118,7 +118,7 @@ export class Effects {
     const R = this.R, f = this.f, u = this.u, v = R.main.data, s = i.state!, e = this.emit, c = i.car, W = picture.width, H = picture.height, moving = i.dt > 0 && !v.jumped && !i.cut;
     // while the game stands still the drops keep the streaks of their own movement
     if (moving) { f.set(v.f.subarray(32, 48), 0); f.set(v.f.subarray(68, 71), 16); this.back = i.dt; this.gain = i.shutter / Math.max(i.dt, 1 / 240); } else { f.set(v.f.subarray(16, 32), 0); f[16] = f[17] = f[18] = 0; this.back = Math.max(i.shutter, 1e-4); this.gain = i.shutter > 0 ? 1 : 0; }
-    f[19] = e.now; const T = Track.last, a = T ? T.sample(i.sd[0], this.at).heading : s.yaw, fx = Math.sin(a), fy = Math.cos(a); f[20] = fx; f[21] = fy; f[22] = this.back; f[23] = this.gain; f.set([W, H, 1 / W, 1 / H, R.t.depth.width, R.t.depth.height, i.near ?? .08, .04, s.vx, s.vy, s.vz, 0], 24);
+    f[19] = e.now; const T = i.track, a = T ? T.sample(i.sd[0], this.at).heading : s.yaw, fx = Math.sin(a), fy = Math.cos(a); f[20] = fx; f[21] = fy; f[22] = this.back; f[23] = this.gain; f.set([W, H, 1 / W, 1 / H, R.t.depth.width, R.t.depth.height, i.near ?? .08, .04, s.vx, s.vy, s.vz, 0], 24);
     u.set([e.drops, D[0], D[1], D[2], e.puffs, P[0], P[1], P[2], e.dropJobs, e.puffJobs, DROP_JOBS, this.clouds?.length ?? 0], 36); f.set([this.light!.width, this.light!.height, 1 / this.light!.width, 1 / this.light!.height], 48); const m = i.camera, far = i.cockpit ? 30 : Math.max(Math.hypot(m[12] - c[12], m[13] - c[13], m[14] - c[14]) - 1, 2); const near = Math.max(Math.hypot(m[12] - c[12], m[13] - c[13], m[14] - c[14]), 1); if (e.fresh || i.cut) this.pops.length = 0; for (const q of i.events ?? []) if (q.type === 'backfire') this.pops.push(q.side === 1 ? { t: e.now, size: .45 + .85 * q.strength, blue: 1 } : { t: e.now, size: .26 + .50 * q.strength, blue: 0 }); this.pops = this.pops.filter(q => e.now >= q.t && e.now - q.t < .14); this.length = this.flame = 0; let blue = 0; for (const q of this.pops) { blue = Math.max(blue, q.blue); const a = (e.now - q.t) / .14, b = (e.now - q.t) / .045; this.length = Math.max(this.length, q.size * (1 - a * a)); this.flame = Math.max(this.flame, q.size * .36 * (1 - b * b)); } f.set([.0024 / i.tanX, 1 / far, i.cockpit ? 2.3 : Math.log2(near), this.flame > .02 ? this.flame : 0, this.length, Math.floor(e.now * 60) % 97 * 1.37, 1 + blue, e.room], 52); const sp = Math.hypot(s.vx, s.vy); f.set([e.veil / Math.max(sp, 6), Math.max(-.05, Math.min(.05, s.yawRate / Math.max(sp, 6))), sp, 1.1 + Math.min(Math.max(sp, 6) * 1.1, 26)], 60); const z = this.clouds?.steam; if (z?.n) f.set([z.since, z.leak, z.life, s.yawRate, z.x, z.open, i.cockpit ? 1 : 0, z.n], 64); this.R.gpu.queue.writeBuffer(this.uniform, 0, f);
   }
 }

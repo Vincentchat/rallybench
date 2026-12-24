@@ -15,6 +15,7 @@ import { Flight, Props } from '../src/render/props';
 import { Renderer, type FrameInput } from '../src/render/renderer';
 import type { CarEvent } from '../src/types';
 import { Track } from '../src/world/track';
+import { lay } from './lay';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => q.has(k) ? Number(q.get(k)) : d, W = num('w', 1280), H = num('h', 720), N = num('n', 32), OPEN = num('open', 1) > 0, DEG = Math.PI / 180;
 declare global { interface Window { __ready?: boolean; __fail?: string; __stats?: any; __hdr?: () => string } }
@@ -39,8 +40,8 @@ async function openSky(R: Renderer, loader: Loader) {
 async function start() {
   const canvas = document.getElementById('v') as HTMLCanvasElement; canvas.width = W; canvas.height = H; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   const gpu = await initGpu(r => { window.__fail = 'device lost: ' + r; }), d = gpu.device, ctx = canvas.getContext('webgpu')!; ctx.configure({ device: d, format: gpu.canvasFormat, alphaMode: 'opaque' });
-  const loader = new Loader('/assets/'); await loader.init(); const R = new Renderer(gpu), track = await Track.load('/assets/stage/'); await R.load(loader); if (OPEN) { await openSky(R, loader); R.parts.length = 0; } for (let k = R.parts.length; k--;) if (/car/.test(R.parts[k].name)) R.parts.splice(k, 1);
-  const ground = new Ground(R), props = new Props(R); await Promise.all([ground.load(loader), props.load(loader)]); if (!q.has('noprops')) R.parts.unshift(props); R.parts.unshift(ground); Object.assign(window, { __R: R, __props: props, __track: track });
+  const loader = new Loader('/assets/'); await loader.init(); const R = new Renderer(gpu), track = await Track.load('/assets/stage/'), ground = new Ground(R), props = new Props(R); await lay(R, loader, [ground, props]); if (OPEN) { await openSky(R, loader); R.parts.length = 0; } for (let k = R.parts.length; k--;) if (/car/.test(R.parts[k].name)) R.parts.splice(k, 1);
+  if (!q.has('noprops')) R.parts.unshift(props); R.parts.unshift(ground); Object.assign(window, { __R: R, __props: props, __track: track });
   const hero = track.runMeta!.shots.hero, az = hero.sun!.azimuth * DEG, el = hero.sun!.elevation * DEG; let eye: number[] = Array.from(track.filmCamera('hero', num('frame', 150))), tanX = Math.tan(33 * DEG), sd: [number, number] = [0, 0], ahead = [0, 0];
   if (q.has('view')) { const [s, o, h, yaw, pitch, fov] = q.get('view')!.split(':').map(Number), e = track.toWorld(s, o), a = track.sample(s).heading + yaw * DEG; tanX = Math.tan(fov * DEG / 2); sd = [s, o]; ahead = [Math.sin(track.sample(s).heading), Math.cos(track.sample(s).heading)]; eye = Array.from(mat4.lookAlong(mat4.create(), [e.x, e.y, e.z + h], [Math.sin(a), Math.cos(a), Math.tan(pitch * DEG)], [0, 0, 1])); } else { const g = track.project(eye[12], eye[13]); sd = [g.s, g.d]; ahead = [Math.sin(track.sample(g.s).heading), Math.cos(track.sample(g.s).heading)]; }
   // ---- a staged hit: the car comes along the road with the post in front of its bumper
@@ -78,7 +79,7 @@ async function start() {
 (window as any).__flights = () => {
   const P = (window as any).__props as Props, T = (window as any).__track as Track, out: string[] = [], m = new Float32Array(16); for (const type of ['post', 'pole', 'board', 'sign', 'fence', 'tape']) for (const v of [2, 6, 14, 25, 38]) {
     const all = P.pieces.filter(p => p.type === type).slice(0, 12), r = { rest: 0, up: 0, far: 0, lean: 0, float: 0, sunk: 0, inside: 0, ride: 0, ms: 0, bad: 0 }; for (const [k, p] of all.entries()) {
-      const g = T.project(p.x, p.y), h = T.sample(g.s).heading, off = -.8 + 1.6 * (k % 5) / 4, sx = Math.sin(h), cx = Math.cos(h), t0 = performance.now(), F = new Flight(p, { solid: p.solid, t: 0, v: [sx * v, cx * v, 0] }, { x: p.x - sx * 2.05 + cx * off, y: p.y - cx * 2.05 - sx * off, z: p.z, yaw: h, v: [sx * v, cx * v, 0], age: 0 });
+      const g = T.project(p.x, p.y), h = T.sample(g.s).heading, off = -.8 + 1.6 * (k % 5) / 4, sx = Math.sin(h), cx = Math.cos(h), t0 = performance.now(), F = new Flight(p, { solid: p.solid, t: 0, v: [sx * v, cx * v, 0] }, { x: p.x - sx * 2.05 + cx * off, y: p.y - cx * 2.05 - sx * off, z: p.z, yaw: h, v: [sx * v, cx * v, 0], age: 0 }, T);
       let t = 0, up = 0; for (; t < 12; t += 1 / 60) { const now = g.s - 2.05 + v * t, w = T.toWorld(now, g.d - off), yaw = T.sample(now).heading; F.car = { x: w.x, y: w.y, z: w.z, yaw, v: [Math.sin(yaw) * v, Math.cos(yaw) * v, 0], age: t }; const moves = F.at(t, m); const top = m[2] * p.top[0] + m[6] * p.top[1] + m[10] * p.top[2] + m[14] - p.z; up = Math.max(up, top); if (!Number.isFinite(top)) { r.bad++; break; }
         // middle of the thing inside the cabin (behind the glass) while the car passes: this would look wrong from the driver's seat
         const X = F.car.x, Y = F.car.y, sh = Math.sin(yaw), ch = Math.cos(yaw), cx0 = m[0] * p.top[0] / 2 + m[4] * p.top[1] / 2 + m[8] * p.top[2] / 2 + m[12] - X, cy0 = m[1] * p.top[0] / 2 + m[5] * p.top[1] / 2 + m[9] * p.top[2] / 2 + m[13] - Y, lx = cx0 * ch - cy0 * sh, ly = cx0 * sh + cy0 * ch, lz = (m[14] + (m[2] * p.top[0] + m[6] * p.top[1] + m[10] * p.top[2]) / 2) - F.car.z; if (Math.abs(lx) < .9 && ly < 2.1 && ly > -2 && t > .7 && lz > .3 && lz < 2) r.ride = Math.max(r.ride, t); if (Math.abs(lx) < .7 && ly < .1 && ly > -1 && lz > .5 && lz < 1.3) r.inside++; if (!moves) break; }

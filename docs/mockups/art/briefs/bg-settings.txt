@@ -1,0 +1,2 @@
+refs: menus/drawn/settings-controls.png
+REFERENCE 3 is a finished settings page. Give back its scene without the interface: the car in its slide with spray stands completely in the left 45 percent of the picture, nothing of it is further right. The right half shows only dark calm forest and wet road, because a panel stands there. No text except number and plate on the car.

@@ -5,6 +5,9 @@ import type { FilmLook } from './post/looks';
 import type { ScatterView } from './scatter';
 import type { CarEvent, CarState } from '../types';
 import type { DamageNow } from '../damage/types';
+import type { Loader } from '../core/loader';
+import type { Stage } from '../world/stages';
+import type { Track } from '../world/track';
 
 /** Everything a frame depends on. */
 export interface FrameInput {
@@ -17,6 +20,8 @@ export interface FrameInput {
   haze?: number; wind: Vec3;
   /** car space to world, speed in m/s, place on the stage */
   car: Mat4; speed: number; sd: [number, number];
+  /** the stage that is seen: height of the ground, for what falls on it and flies over it */
+  track?: Track | null;
   /** plane of the road in front of the car for reflections: unit normal and distance, dot(n, world) + d = 0 */
   road: [number, number, number, number];
   /** true: the camera sits in the car, cabin and glass are drawn over the world; false: the car stands in the world */
@@ -54,6 +59,25 @@ export interface WorldView {
   around: GPUBindGroup;
   /** nothing farther away than this is drawn, metres */
   far: number;
+}
+
+/** The data of one stage for one part of the picture. It is on the graphics card, and nobody sees it yet. */
+export interface StageSet {
+  /** From now on this is what is drawn. Called between two pictures, for all parts at once; takes no time. */
+  show(): void;
+  /** Nobody draws it any more, or it was never shown: give the memory back. */
+  free(): void;
+}
+/** What the picture is made of, besides the passes of the renderer itself. The three steps are apart so that everything can be loaded side by side, a stage can be loaded while another one is on the screen, and the order of drawing never depends on what was ready first. */
+export interface Piece {
+  /** Once: what all stages share, shaders and surfaces. Must not change the renderer. */
+  load(loader: Loader): Promise<unknown>;
+  /** Hooks itself into the renderer; called in a fixed order when everything is loaded. Must work again after it was undone (scene.ts looks for broken parts that way). */
+  attach?(): void;
+  /** The data of a stage, for pieces that have some. */
+  stage?(q: Stage, loader: Loader): Promise<StageSet>;
+  /** This stage has no data for it: draw nothing. */
+  bare?(): void;
 }
 
 /** A part of the world: road, land, plants, props ... */

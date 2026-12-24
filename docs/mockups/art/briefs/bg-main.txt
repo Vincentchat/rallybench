@@ -1,0 +1,2 @@
+refs: main-menu/D2.png
+REFERENCE 3 is the finished main menu. Give back exactly its scene without the interface: same car in the same place and size, same light, same giant upright warm white word RALLY standing in the landscape behind the car, and the small word OPEN above the R. Removed: the four picture tiles, the three icons at the top right, VARG R4, Garage, the round A button and Select. Where the tiles were there is calm, dark, wet road with soft reflections, without strong highlights. OPEN and RALLY are the only text.

@@ -9,6 +9,7 @@
 // F.sky scales everything; F.sun also dims the sky as in the film (x .75 when the first sun is fully out).
 //
 // Two skies: the closed one of the film's drive with the first sun behind it, and the evening after the rain of its last shot (ext_b.dress_final) with the second sun. evening() passes from one to the other.
+// A light set (src/world/lights.ts, the day for example) takes the place of the evening: its volume lies where that of the evening would be, its numbers stand in the last rows of A, and evening() then means "how much of the set there is".
 
 struct AmbientParams {
   s: vec4f,          // volume: u = s * x + y; z = depth of one side; w = share of the ground mist that is left out, for the driver's view (sun.ts)
@@ -22,6 +23,22 @@ struct AmbientParams {
   late: vec4f,       // evening: u = max(s, x) * y + z in the volume; w = its strip of the ground (number of the row)
   lateGround: vec4f, // number behind the square roots of this strip; w = s where it begins
   lateUp: vec4f,     // irradiance / pi of an open horizontal plate under the evening sky; w = 1 / reach of the picture of the clouds
+  end: vec4f,        // ends.wgsl: a point of the mirror behind the finish, and the direction away from the stage there
+  place: vec4f,      // ends.wgsl: west side and middle (north) of the map of the stage in the world; last place at which the picture of the light on the ground is read; length of the stage
+  how: vec4f,        // ends.wgsl, each 0 or 1: the world goes on as its mirror image; light is found on the map; banks are steep; free
+  // ---- the bright light of the stage, lightRows() in src/world/lights.ts
+  tone: vec4f,       // stops on the colours of plants and land; share of the sun's mirror image that the wet road loses; gain of small plants in the sun; 1 = a light set, 0 = the evening of the film
+  air: vec4f,        // colour of its haze; density against the film
+  airSun: vec4f,     // what the haze gives towards the sun; share of the ground mist
+  dry: vec4f,        // x = how dry the road looks, 0 = as wet as it was made
+  zenith: vec4f,     // the sky of a set, see set_sky(). w = how quickly it changes above the horizon
+  horizon: vec4f,    // away from the sun; w = exponent of the sunny side
+  sunny: vec4f,      // below the sun
+  glow: vec4f,       // around the sun, w = exponent
+  near: vec4f,
+  lit: vec4f,        // edges of the clouds; w = at which density of the picture they begin
+  belly: vec4f,      // where they are thick; w = where they are closed
+  face: vec4f,       // the disc; w = half its width in degrees
 }
 @group(0) @binding(10) var<uniform> A: AmbientParams;
 @group(0) @binding(11) var ambientVolume: texture_3d<f32>;
@@ -30,12 +47,12 @@ struct AmbientParams {
 @group(0) @binding(14) var groundMap: texture_2d<f32>;
 
 // ---------------------------------------------------------------- the last part of the stage: the evening of the film's last shot
-/** How much of the evening there is: strength of the second sun, 0..1. The two suns never shine at the same time, the direction tells which one it is. */
-fn evening() -> f32 { return select(0.0, F.sun, F.sunDir.x < -.8); }
+/** How much of the evening (or of the light set in its place) there is: strength of the second sun, 0..1. The two suns never shine at the same time, the direction tells which one it is. */
+fn evening() -> f32 { return select(0.0, F.sun, F.sunDir.x < -.8 || A.tone.w > 0); }
 /** Share of the sun that the wet ROAD mirrors. The film turns it down to .14 in its last shot, as if thin cloud stood before the sun, or half of the picture would burn out. Only for the mirror image of the sun in the road, not for its light. */
-fn sun_glitter() -> f32 { return 1.0 - .86 * evening(); }
+fn sun_glitter() -> f32 { return 1.0 - A.tone.y * evening(); }
 /** Factor on the colours of plants and land. The film paints them brighter in the cockpit shot (the game's colours) than in its last shot. k: small plants, ferns and moss 1, land beside the road .9, leaves of trees and shrubs .55, needles .4, bark, stone and road 0. */
-fn shot_tone(k: f32) -> f32 { return exp2(-.585 * k * evening()); }
+fn shot_tone(k: f32) -> f32 { return exp2(A.tone.x * k * evening()); }
 
 // ---------------------------------------------------------------- light from the six sides
 /** Light that arrives from +X, -X, +Y, -Y, +Z, -Z (world axes): irradiance / pi on small plates that face these sides. */
@@ -119,6 +136,7 @@ fn haze() -> f32 { return A.up.w * pow(max(F.sun - evening(), 0.0), .8); }
 
 /** Evening after the rain: torn clouds, cool grey-blue away from the sun, warm and hazy near the horizon under it, the thin edges of the clouds shine (ext_b_air.evening). Only the clouds are a picture, all the light is this formula. */
 fn evening_sky(dir: vec3f) -> vec3f {
+  if (A.tone.w > 0) { return set_sky(dir); }
   let l = F.sunDir; let ahead = normalize(l.xy); let z = max(dir.z, .012); let q = clamp(vec2f(dir.x * ahead.y - dir.y * ahead.x, dot(dir.xy, ahead)) * (A.lateUp.w / (z + .055)), vec2f(-.999), vec2f(.999));
   let den = textureSampleLevel(skyMap, linearClamp, vec2f(q.x * .5 + .5, q.y * .25 + .75), 0.0).r;
   let c = max(dot(dir, l), 0.0); let c2 = c * c; let c4 = c2 * c2; let c16 = c4 * c4 * c4 * c4; let lc = log2(max(c, 1e-4)); let near = exp2(110.0 * lc); let side = c4 * c; let low = exp(-10.0 * z);
@@ -127,9 +145,18 @@ fn evening_sky(dir: vec3f) -> vec3f {
   let cloud = mix(vec3f(.25, .30, .39), mix(vec3f(.34, .38, .44), vec3f(.46, .43, .42), side), low) * .65 + light * ((1.0 - den) * .70 + .18) + vec3f(1, .6, .26) * (den * (1.0 - den) * 4.0 * (near * 1.6 + c16 * .8 + .05));
   return mix(clear, cloud, den * (smoothstep(.012, .09, dir.z) * .82 + .15)) * .315;
 }
+/** The sky of a light set: from the zenith to the horizon, brighter towards the sun, and the clouds of the same picture as in the evening, as many of them as the set wants. setSky() in pipeline/builder/wood.mjs says the same for the bake. */
+fn set_sky(dir: vec3f) -> vec3f {
+  let l = F.sunDir; let ahead = normalize(l.xy); let z = max(dir.z, .012); let q = clamp(vec2f(dir.x * ahead.y - dir.y * ahead.x, dot(dir.xy, ahead)) * (A.lateUp.w / (z + .055)), vec2f(-.999), vec2f(.999));
+  let den = textureSampleLevel(skyMap, linearClamp, vec2f(q.x * .5 + .5, q.y * .25 + .75), 0.0).r; let much = (den - A.lit.w) / (A.belly.w - A.lit.w); let thick = smoothstep(.5, 2.0, much);
+  let c = max(dot(dir, l), 1e-4); let low = exp(-A.zenith.w * z); let glow = A.glow.rgb * pow(c, A.glow.w) + A.near.rgb * pow(c, A.near.w);
+  let clear = mix(A.zenith.rgb, mix(A.horizon.rgb, A.sunny.rgb, pow(c, A.horizon.w)), low) + glow; let cloud = mix(mix(A.lit.rgb, A.belly.rgb, thick), A.horizon.rgb, low * .5) + glow * (1 - thick);
+  return mix(clear, cloud, smoothstep(0.0, 1.0, much) * smoothstep(.012, .12, dir.z));
+}
 /** The second sun itself with its aureole in the haze, for the camera alone: what road and car mirror of it is the light of the sun. */
 fn low_sun(dir: vec3f) -> vec3f {
   let w = evening(); if (w <= 0.0) { return vec3f(0); } let a = asin(min(length(dir - F.sunDir) * .5, 1.0)) * 114.59156;                       // degrees from its middle
+  if (A.tone.w > 0) { return A.face.rgb * ((1.0 - smoothstep(A.face.w * .85, A.face.w * 1.15, a) + .12 * exp(-a / .9)) * w * F.sky); }
   return vec3f(1, .58, .24) * (((1.0 - smoothstep(.224, .3192, a)) * 24.7 + 4.5 * exp(-a / 2.6) + 7.2 * exp(-a / .728)) * .75 * w * F.sky);
 }
 
@@ -152,9 +179,9 @@ struct Fog { amount: f32, sky: vec3f, sun: vec3f }
 /** The film's fog: thin everywhere (.0006 per metre) and denser near z = 0 (.0009 e^(-z / 5)), Simpson's rule over eye, middle and point. In the evening it is darker, golden towards the sun, and mist lies on the meadows. eye and p in world coordinates. */
 fn fog_between(eye: vec3f, p: vec3f) -> Fog {
   let w = evening(); let v = p - eye; let len = max(length(v), 1e-4); let dir = v / len; let l = min(len, 900.0); let a = p - dir * l;
-  let e0 = exp(p.z * -.2); let e1 = exp(a.z * -.2); var depth = (.0006 + .0009 * (e0 + e1 + 4.0 * sqrt(e0 * e1)) / 6.0) * l; if (w > 0.0) { depth += ground_mist(p, dir, l) * (w * (1.0 - A.s.w)); }
-  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); f.sky = mix(vec3f(.62, .665, .70), vec3f(.2728, .2376, .2068), w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
-  let c = max(dot(dir, F.sunDir), 0.0); let c2 = c * c; let c4 = c2 * c2; let c8 = c4 * c4; f.sun = (sun_tint() * haze() + vec3f(.45, .279, .135) * w) * (pow(o, .8) * (c8 * c8 * c8 * c2 * 2.6 + c4 * c * .55 + .06)); return f;
+  let e0 = exp(p.z * -.2); let e1 = exp(a.z * -.2); var depth = (.0006 + .0009 * (e0 + e1 + 4.0 * sqrt(e0 * e1)) / 6.0) * l; if (w > 0.0) { depth *= mix(1.0, A.air.w, w); if (A.airSun.w > 0) { depth += ground_mist(p, dir, l) * (w * (1.0 - A.s.w) * A.airSun.w); } }
+  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); f.sky = mix(vec3f(.62, .665, .70), A.air.rgb, w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
+  let c = max(dot(dir, F.sunDir), 0.0); let c2 = c * c; let c4 = c2 * c2; let c8 = c4 * c4; f.sun = (sun_tint() * haze() + A.airSun.rgb * w) * (pow(o, .8) * (c8 * c8 * c8 * c2 * 2.6 + c4 * c * .55 + .06)); return f;
 }
 
 /** Colour of a surface at rel (= world - V.cam) as the camera sees it through the fog. shaft = share of the sun that reaches the air on the way (1 = no shadows in the fog, as in the film).
@@ -164,7 +191,7 @@ fn fog_apply(color: vec3f, rel: vec3f, shaft: f32) -> vec3f { let f = fog_betwee
 // ---------------------------------------------------------------- ground
 /** Sky light on road and ground, contact shadows of plants included, as irradiance / pi for the smooth surface: from the picture near the road, beyond 13 m from the last layer of the volume. lod = level of the picture (0 = 12.5 cm). */
 fn ground_light(sd: vec2f, lod: f32) -> vec3f {
-  let w = evening(); let a = abs(sd.y); let far = smoothstep(A.ground.w - 2.5, A.ground.w - .25, a); let s = min(stage_fold(sd.x), LIGHT_END); let l = min(lod, 4.0); let last = 1.0 - A.hs.y; var c = vec3f(0); var e = vec3f(0);
+  let w = evening(); let a = abs(sd.y); let far = smoothstep(A.ground.w - 2.5, A.ground.w - .25, a); let s = min(stage_fold(sd.x), A.place.z); let l = min(lod, 4.0); let last = 1.0 - A.hs.y; var c = vec3f(0); var e = vec3f(0);
   if (far < 1.0) {
     let more = 1.0 + .046 * l * smoothstep(2.6, 4.0, a); let v = sd.y * A.groundUV.z + A.groundUV.w; let k = floor(s / A.ground.x);                                 // the levels are averages of square roots, too dark where light and shadow lie side by side
     if (w < 1.0 || s < A.lateGround.w) { let q = textureSampleLevel(groundMap, linearClamp, vec2f((s - k * A.ground.x) * A.groundUV.x + A.groundUV.y, (k + v) * A.ground.y), l).rgb; c = q * q * A.up.rgb * more; e = q * q * A.lateUp.rgb * more; }

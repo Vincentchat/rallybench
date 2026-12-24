@@ -1,0 +1,5 @@
+refs: main-menu/refs/car_front.jpg main-menu/refs/car_low.jpg
+Create ONE picture, landscape 16:9, edge to edge: artwork for the menus of a PC rally racing game. It is a CLEAN PICTURE: no interface of any kind, no buttons, no tiles, no panels, no icons, no captions, no small text, no frame, no watermark. The interface is laid over it later.
+REFERENCES 1 AND 2 show the real in-game car. Wherever this car is shown, keep it exactly: small boxy three-door 1980s-style white hatchback with wide arches, red and navy livery stripes, number 84 on the door, exactly four round auxiliary lamps between two square headlights, gold wheels, red mirrors. No real car makers, no real sponsors.
+World: photographic, Nordic autumn forest, narrow old wet tarmac road, low golden evening sun, water spray, a few leaves. Rich contrast, warm light, deep but not crushed shadows.
+THE PICTURE:

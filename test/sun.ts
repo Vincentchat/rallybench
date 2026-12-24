@@ -13,10 +13,12 @@ import { FilmMoment } from '../src/app/film';
 import { FrameBuilder } from '../src/app/frame';
 import { Ground } from '../src/render/ground';
 import { entry, layoutOf, VIEW_BYTES } from '../src/render/layouts';
+import type { Piece, WorldPart } from '../src/render/parts';
 import { Renderer, SHARED, type FrameInput } from '../src/render/renderer';
 import { Sun } from '../src/render/sun';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { Track } from '../src/world/track';
+import { lay } from './lay';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => q.has(k) ? Number(q.get(k)) : d, W = num('w', 1920), H = num('h', 1080), N = num('n', 24), strip = num('strip', 0), still = num('still', 0), view = q.get('view') ?? 'clay', RAD = Math.PI / 180;
 declare global { interface Window { __ready?: boolean; __fail?: string; __stats?: any } }
@@ -37,9 +39,10 @@ fn seen(rel: vec3f, n: vec3f, pix: vec2f) -> f32 { let p = rel + V.cam; let ua =
 
 async function start() {
   const canvas = document.getElementById('v') as HTMLCanvasElement, sheet = document.getElementById('s') as HTMLCanvasElement; canvas.width = W; canvas.height = H; const gpu = await initGpu(r => { window.__fail = 'device lost: ' + r; }), d = gpu.device, ctx = canvas.getContext('webgpu')!; ctx.configure({ device: d, format: gpu.canvasFormat, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-  const loader = new Loader('/assets/'), no = (q.get('no') ?? '').split(','); await loader.init(); const track = await Track.load('/assets/stage/'), R = new Renderer(gpu), t0 = performance.now(); await R.load(loader); if (!num('car', 0)) R.car.car.sets.clear(); if (no.includes('plants')) R.parts.splice(R.parts.findIndex(p => p.name === 'plants'), 1);
-  if (!no.includes('ground')) { const g = new Ground(R); await g.load(loader); R.parts.unshift(g); } if (!no.includes('props')) try { const P = new (await Object.values(PROPS)[0]()).Props(R); await P.load(loader); R.parts.unshift(P); } catch (e) { console.warn('no props:', String(e)); }
-  const t1 = performance.now(), sun = new Sun(R); await sun.load(loader); await gpu.queue.onSubmittedWorkDone(); const t2 = performance.now(); (window as any).__R = R; (window as any).__sun = sun; for (const k of Object.keys(sun.beams) as (keyof typeof sun.beams)[]) sun.beams[k] = num(k, sun.beams[k]); if (q.get('baked') === '0') (sun as any).meta = null;
+  const loader = new Loader('/assets/'), no = (q.get('no') ?? '').split(','); await loader.init(); const track = await Track.load('/assets/stage/'), R = new Renderer(gpu), t0 = performance.now(), more: (Piece & WorldPart)[] = [];
+  if (!no.includes('ground')) more.push(new Ground(R)); if (!no.includes('props')) try { const P = new (await Object.values(PROPS)[0]()).Props(R); more.push(P); } catch (e) { console.warn('no props:', String(e)); }
+  await lay(R, loader, more); for (const p of more) R.parts.unshift(p); if (!num('car', 0)) R.car.car.sets.clear(); if (no.includes('plants')) R.parts.splice(R.parts.findIndex(p => p.name === 'plants'), 1);
+  const t1 = performance.now(), sun = new Sun(R); await sun.load(loader); (await sun.stage(track.stage, loader)).show(); sun.attach(); await gpu.queue.onSubmittedWorkDone(); const t2 = performance.now(); (window as any).__R = R; (window as any).__sun = sun; for (const k of Object.keys(sun.beams) as (keyof typeof sun.beams)[]) sun.beams[k] = num(k, sun.beams[k]); if (q.get('baked') === '0') (sun as any).meta = null;
   const F = new FilmMoment(track, q.get('shot') ?? 'hero'), B = new FrameBuilder(track, { sun: q.has('sun') ? num('sun', 1) : null, rain: 0, mb: 0, lod: 1, grain: still ? 0 : null }), own = q.has('s'), cam = mat4.create(); R.resize({ width: W, height: H, scale: 1 }); R.useFilm = view === 'film';
   /** k = number of the picture in the drive */
   const input = (k: number, time: number, cut: boolean): FrameInput => {

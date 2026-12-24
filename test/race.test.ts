@@ -1,0 +1,32 @@
+/** Races against the clock of others, and the keys that can be set up. No browser: node --experimental-strip-types --no-warnings test/race.test.ts */
+declare const process: { exit(code: number): never }; export {};
+const kept = new Map<string, string>(); (globalThis as any).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } };
+const { LEVELS, MOST, field, finish, last, namesOf, newRace, nth, parOf, placeAt, standOf, totals } = await import('../src/game/race.ts'), { CUPS, stagesOf } = await import('../src/world/cups.ts'), { STAGES } = await import('../src/world/stages.ts'), { KEY_ACTIONS, KEY_DEFAULTS, actionOf, assignKey, isFree, keysOf, resetKeys } = await import('../src/game/keys.ts');
+let bad = 0; const ok = (what: string, good: boolean, more = '') => { if (!good) bad++; console.log(good ? 'ok   ' : 'WRONG', what, more); };
+
+// ---- cups
+for (const c of CUPS) ok(`${c.name}: all its stages are there, none twice`, stagesOf(c).length === c.stages.length && new Set(c.stages).size === c.stages.length); ok('a stage that is switched off is left out', stagesOf(CUPS[0], q => q.id !== CUPS[0].stages[0]).length === CUPS[0].stages.length - 1);
+
+// ---- the field: the same for the same race, in the right order of strength, no nonsense at the splits
+const par = { splits: [15.6, 31.2, 46.8], time: 62.4 }, all = Object.values(STAGES), race = newRace('cup', 'Test', all, 7, 'medium', 84), f = field(race, par, 'arcade');
+ok('as many rivals as wanted, each with a name of his own', f.length === 7 && new Set(namesOf(race)).size === 7); ok('the same race has the same times', JSON.stringify(f) === JSON.stringify(field(race, par, 'arcade')) && namesOf(race).join() === namesOf(newRace('cup', 'Test', all, 7, 'medium', 84)).join());
+ok('another race has others', JSON.stringify(f) !== JSON.stringify(field(newRace('cup', 'Test', all, 7, 'medium', 85), par, 'arcade'))); ok('never more than there are names, never less than none', newRace('single', '', all, 99).rivals === MOST && newRace('single', '', all, -3).rivals === 0 && newRace('time', '', all, 5).rivals === 0);
+let mixed = 0, range = 0; for (let seed = 0; seed < 300; seed++) for (const level of ['easy', 'medium', 'hard', 'expert'] as const) for (const x of field(newRace('single', '', all.slice(0, 1), 11, level, seed), par, 'arcade')) { const t = [0, ...x.splits, x.time]; if (t.some((v, i) => i && v <= t[i - 1])) mixed++; const k = x.time / par.time; if (k < LEVELS[level].best - .02 || k > LEVELS[level].last + .02) range++; } ok('splits come one after the other, times stay in the range of the level', !mixed && !range, `${mixed} ${range}`);
+const best = (l: 'easy' | 'medium' | 'hard' | 'expert') => { let s = 0; for (let n = 0; n < 200; n++) s += Math.min(...field(newRace('single', '', all.slice(0, 1), 7, l, n), par, 'arcade').map(x => x.time)); return s / 200; }, B = (['easy', 'medium', 'hard', 'expert'] as const).map(best); ok('every level is quicker than the one before', B.every((t, i) => !i || t < B[i - 1] - 1), B.map(t => t.toFixed(1)).join(' > '));
+
+// ---- places and totals
+race.at = 0; finish(race, f[2].time, f); let t = standOf(race); ok('a dead heat goes to the player', t.find(x => x.you)!.place === f.filter(x => x.time < f[2].time).length + 1); ok('the table goes from quick to slow, places from 1', t.every((x, i) => x.place === i + 1 && (!i || x.time >= t[i - 1].time)) && t.length === 8);
+race.at = 1; const g = field(race, par, 'arcade'); ok('another stage has other times', g[0].time !== f[0].time); finish(race, 50, g); ok('first', standOf(race)[0].you && standOf(race)[0].place === 1); t = totals(race); ok('the cup adds up', Math.abs(t.find(x => x.you)!.time - f[2].time - 50) < 1e-6 && t.length === 8);
+finish(race, 90, g); ok('a stage that is driven again counts anew', standOf(race).at(-1)!.you && Math.abs(totals(race).find(x => x.you)!.time - f[2].time - 90) < 1e-6); ok('stages so far can be looked at', standOf(race, 0).length === 8 && !standOf(race, 2).length); ok('the last stage', !last(race) && (race.at = all.length - 1, last(race)));
+ok('place at a split', placeAt([{ splits: [10, 20, 30], time: 40 }, { splits: [12, 19, 31], time: 41 }], 0, 11) === 2 && placeAt([], 1, 5) === 1); ok('1st, 2nd, 3rd …', [1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 103, 111].map(nth).join(' ') === '1st 2nd 3rd 4th 10th 11th 12th 13th 21st 22nd 103rd 111th');
+
+// ---- the time that rivals are measured by: a plan of 30 m/s everywhere needs length / 30 and the start
+const q = all[0], P = parOf({ speed: () => 30 } as any, q), way = q.finish - q.start; ok('the time of a plan', P.time > way / 30 && P.time < way / 30 + 6 && P.splits.length === 3 && P.splits.every((s, i) => s < (P.splits[i + 1] ?? P.time)), P.time.toFixed(2));
+
+// ---- keys
+const used = () => KEY_ACTIONS.flatMap(a => [...keysOf(a)]), twice = () => used().length - new Set(used()).size, none = () => KEY_ACTIONS.some(a => !keysOf(a).length);
+ok('the keys at the beginning: none twice, none forbidden', !twice() && used().every(isFree)); ok('another key', assignKey('camera', 'KeyM') && actionOf('KeyM') === 'camera' && actionOf('KeyC') === null); ok('a key that somebody else has: he gets the old one', assignKey('camera', 'Space') && actionOf('Space') === 'camera' && actionOf('KeyM') === 'handbrake' && !twice() && !none());
+ok('the second key of the same action comes to the front', assignKey('throttle', 'ArrowUp') && keysOf('throttle').join() === 'ArrowUp,KeyW'); ok('pause and full screen stay', !assignKey('reset', 'Escape') && !assignKey('reset', 'KeyF') && !assignKey('reset', 'KeyP') && !assignKey('reset', 'ControlLeft'));
+const some = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'Enter', 'KeyR', 'KeyX', 'ArrowUp', 'ArrowLeft', 'KeyJ', 'KeyK', 'ShiftLeft', 'Numpad0', 'KeyH']; let wrong = 0; for (let i = 0; i < 4000; i++) { assignKey(KEY_ACTIONS[(i * 7919) % KEY_ACTIONS.length], some[(i * 104729 + (i >> 3)) % some.length]); if (twice() || none()) wrong++; } ok('4000 changes: never a key twice, never an action without one', !wrong, String(wrong));
+const now = JSON.stringify(KEY_ACTIONS.map(a => keysOf(a))); ok('they are kept', JSON.stringify(KEY_ACTIONS.map(a => JSON.parse(kept.get('trollvei84.keys')!)[a])) === now); resetKeys(); ok('back to the beginning', KEY_ACTIONS.every(a => keysOf(a).join() === KEY_DEFAULTS[a].join()) && !kept.size);
+console.log(bad ? `${bad} wrong` : 'all fine'); process.exit(bad ? 1 : 0);

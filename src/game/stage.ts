@@ -1,18 +1,25 @@
 /** Plan of a stage: start, finish, weather along the road, pace notes. The numbers of each stage stand in src/world/stages.ts. */
 import type { Weather } from '../types.ts';
 import { centrePoint, type Track } from '../world/track.ts';
-import { VALLEY, type Stage } from '../world/stages.ts';
+import { lightOf } from '../world/lights.ts';
+import { FIRST, type Stage } from '../world/stages.ts';
 import { curve } from './mat.ts';
 
 /** Of the first stage: place of the car (its middle) at the start and where the clock stops. Behind the finish 104 m are left to brake. */
-export const START = VALLEY.start, FINISH = VALLEY.finish;
+export const START = FIRST.start, FINISH = FIRST.finish;
 /** Split times are taken at these fractions of the whole stage (s = 401, 802, 1203). */
-export const SPLITS = VALLEY.splits;
+export const SPLITS = FIRST.splits;
 
 // ---------------------------------------------------------------- weather
 const RAD = Math.PI / 180;
 export const newWeather = (): Weather => ({ rain: .8, sun: 0, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, fog: 1, sky: 1 });
-export function weatherAt(s: number, o: Weather, stage: Stage = VALLEY) { const late = s > stage.late, w = stage.weather; o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (late ? -76.5 : -41) * RAD; o.sunElevation = (late ? 6.9 : 9) * RAD; }
+export function weatherAt(s: number, o: Weather, stage: Stage = FIRST) { const late = s > stage.late, w = stage.weather, L = lightOf(stage.light); o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (L ? L.azimuth : late ? -76.5 : -41) * RAD; o.sunElevation = (L ? L.elevation : late ? 6.9 : 9) * RAD; }
+
+/** Another weather than that of the stage. Only for the eyes and ears: the road is as wet as it was made, and nobody is faster or slower. sun 1 = the whole sun of the light it is shown in: the evening, or a light set (lights.ts). Names for the menu. */
+export type Sky = 'stage' | 'clear' | 'clouds' | 'rain' | 'fog';
+export const SKIES: Readonly<Record<Sky, { name: string; is: Partial<Weather> | null }>> = {
+  stage: { name: 'Changing', is: null }, clear: { name: 'Clear', is: { rain: 0, sun: 1, fog: .85 } }, clouds: { name: 'Clouds', is: { rain: 0, sun: 0, fog: 1 } }, rain: { name: 'Rain', is: { rain: .95, sun: 0, fog: 1.25 } }, fog: { name: 'Fog', is: { rain: .08, sun: 0, fog: 2.6 } },
+};
 
 // ---------------------------------------------------------------- pace notes
 export interface Note {

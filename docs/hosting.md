@@ -1,6 +1,6 @@
 # Putting the game on the web
 
-The game is a folder of files: `npm run build` makes `dist/` (about 220 MB in 150 files, none larger than 17 MB). Any web server with HTTPS can deliver it, also from a sub-folder.
+The game is a folder of files: `npm run release` makes `dist/` (about 340 MB in 200 files, none larger than 19 MB) as [players get it](app.md#release), without the tools that `npm run build` leaves in. Any web server with HTTPS can deliver it, also from a sub-folder.
 Only the world board of times needs more: one small function and a database (`functions/`, `schema.sql`). Without them the game runs as before and the board says that it is not available.
 
 ## What a rush costs (December 2026)
@@ -40,7 +40,7 @@ Recommended: Cloudflare Pages with an own domain (about 10 $ a year), and the sa
 On your own computer, without any account: site, function and database run in Cloudflare's own runtime, nothing is uploaded.
 
 ```sh
-npm ci && npm run build                                    # ends with an error when something private is in dist/
+npm ci && npm run release                                  # ends with an error when something private is in dist/
 cp wrangler.example.jsonc wrangler.jsonc                   # git ignores the copy
 npx wrangler d1 execute trollvei84-board --local --file=schema.sql
 npx wrangler pages dev dist                                # http://localhost:8788: drive to the finish, look at "Best times"
@@ -75,7 +75,7 @@ Without the board the folder can also be dropped into the dashboard by hand (at 
 
 1. `index.html`: put the address of the site in front of the picture (`og:image`), otherwise links on social networks have no picture. A new `public/preview.jpg` if the game looks different now.
 2. Delete what is only for development: `public/assets/car_dummy`, folders named `*_lab`, `*_wip`, `*_new`.
-3. `node tools/check_release.mjs` (the repository) and `npm run build` (checks `dist/`). Both must say "Nothing private found". Names that only you know go into `.release-private`, one per line.
+3. `node tools/check_release.mjs` (the repository) and `npm run release` (checks `dist/`). Both must say "Nothing private found". Names that only you know go into `.release-private`, one per line.
 4. `npx wrangler pages deploy dist --project-name trollvei84 --branch test` gives a preview address. Open it in Chrome, Safari and Firefox, twice each: the second visit must start without loading.
 5. The same with `--branch main`, better not in the busiest hour: whoever is loading data in that minute and gets a file of the new version has to load the page again. Players are not disturbed, and only files that changed are loaded anew. An older version comes back with *Deployments > Rollback*.
 6. Second address: itch.io takes `dist/` as a zip ("This file will be played in the browser"), a static Space takes the files themselves.

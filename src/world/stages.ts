@@ -1,23 +1,40 @@
-/** The stages of the game: what is different between them apart from their data. Everything that drives a car asks `track.stage`; whatever draws the world asks `stageHere()`, because a page shows one stage as long as it lives (another choice in the menu loads the page again).
+/** The stages of the game: everything that is different between them, apart from their data. The first one stands here, all others are made by the stage builder out of a file in stages/ (docs/stages.md) and stand in made.ts.
+ *  No other file knows a stage by its name. test/stages.test.ts looks after all of them.
  *
+ *  There is no "present stage" here, because one may be loaded while another one is shown: whoever needs it gets it, as `track.stage` or as an argument.
  *  Plain TypeScript, runs in the browser, in Node and on the server. */
-export type StageId = 'valley' | 'climb';
+import type { Shot } from '../game/cameras.ts';
+import type { LightId } from './lights.ts';
+import { MADE } from './made.ts';
+
+export type StageId = string;
 type Curve = readonly (readonly [s: number, v: number])[];
 
 export interface Stage {
   readonly id: StageId;
   /** folder in assets/ with track.pack, road.pack, …; folder of the sun */
   readonly dir: string; readonly sun: string;
-  readonly name: string; readonly line: string; readonly about: string;
+  /** The files that only this stage needs: how their paths in assets/ begin. What no stage claims is shared by all of them; it is loaded first and stays. */
+  readonly own: readonly string[];
+  /** its picture in assets/ui/: stands behind the menu until the stage itself is there */
+  readonly photo: string;
+  /** The film was made here: the stage comes with the run of its car (run.pack), and the sound knows its road by heart. */
+  readonly film: boolean;
+  /** number of the special stage */
+  readonly no: number; readonly name: string; /** what is special, for the loading page */ readonly about: string;
   readonly length: number;
   /** Place of the car (its middle) at the start and where the clock stops. */
   readonly start: number; readonly finish: number;
   /** split times are taken at these fractions of the whole length */
   readonly splits: readonly [number, number, number];
-  /** Behind both ends the world goes on as its own mirror image (ends.ts); false = the road simply ends, there is world enough around it. */
+  /** Behind both ends the world goes on as its own mirror image; the planes of these mirrors (ends.ts) are those of the first stage. false = the road simply ends, there is world enough around it: right for every new stage. */
   readonly mirror: boolean;
-  /** Light, plants and things beside the road know their place as s and d (false) or as metres on a map of the world (true): the climb passes the same trees twice. */
+  /** Light, plants and things beside the road know their place as s and d (false) or as metres on a map of the world: a road that turns back passes the same trees twice. */
   readonly map: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null;
+  /** Banks too steep for a texture that is laid on them from above (land.wgsl). */
+  readonly steep: boolean;
+  /** Metres up to which one sees the world, and single trees: from a mountain one looks over the whole valley. */
+  readonly sight: { readonly far: number; readonly trees: number };
   readonly weather: { readonly sun: Curve; readonly rain: Curve; readonly fog: Curve; readonly sky: Curve };
   /** From here on the late sun stands in the sky (azimuth -76.5°, 6.9° high), before it the first one (-41°, 9°). */
   readonly late: number;
@@ -31,13 +48,19 @@ export interface Stage {
   readonly probe: readonly (readonly [number, number, number])[]; readonly probeArcade: readonly [number, number, number];
   /** Places that are drawn once behind the loading screen (seat, seat, behind the car, beside the road, seat and beside, beside), so that every shader and texture is there. */
   readonly warm: readonly [number, number, number, number, number, number];
+  /** Light sets that are baked for it besides the evening (lights.ts). */
+  readonly lights?: readonly LightId[];
+  /** The set it is shown in, only on a stage that inLight() has made. Missing = the evening. */
+  readonly light?: LightId;
   /** ends of the names under which the browser keeps best times */
   readonly key: string;
+  /** Cameras of the replay from start to finish, and the one in front of which the car stops; missing = those of the film (src/game/cameras.ts). */
+  readonly shots?: readonly Shot[]; readonly stop?: Shot;
 }
 
 /** The first one, special stage 7: through the wood along the river, 1604 m. The film was made on it. */
 export const VALLEY: Stage = {
-  id: 'valley', dir: 'stage/', sun: 'sun/', name: 'Trollvei', line: 'Special stage 7, wet tarmac', about: '1.5 km through the forest, fast', length: 1604, start: 10, finish: 1500, splits: [.25, .5, .75], mirror: true, map: null,
+  id: 'valley', dir: 'stage/', sun: 'sun/', own: ['sun/', 'stage/track.', 'stage/run.', 'stage/road.', 'stage/land.', 'stage/light.', 'stage/ground_light.', 'stage/scatter.', 'stage/props.'], photo: 'still.avif', film: true, no: 7, name: 'Trollvei', about: 'Fast through the forest, a jump and one hairpin', length: 1604, start: 10, finish: 1500, splits: [.25, .5, .75], mirror: true, map: null, steep: false, sight: { far: 900, trees: 320 },
   // The film: closed clouds and rain; a first hole in the clouds behind the dark wood (hero shot), a second one, lower and warmer, over the open land at the end, where the rain has stopped.
   weather: {
     sun: [[395, 0], [471, .75], [540, 1], [600, 1], [670, 0], [1085, 0], [1175, 1], [1604, 1]],
@@ -46,23 +69,22 @@ export const VALLEY: Stage = {
   }, late: 850, haze: [520, 1172], menu: { s: 388, d: .25, steer: -.45 }, shortcut: Infinity, probe: [[720, 0, 24], [300, .5, 26]], probeArcade: [788, 0, 27], warm: [20, 520, 560, 900, 1200, 60], key: '',
 };
 
-/** Special stage 8: up the mountain above it, eight hairpins, 126 m higher at the top. Made by pipeline/climb. */
-export const CLIMB: Stage = {
-  id: 'climb', dir: 'climb/', sun: 'climb/sun/', name: 'Trollstigen', line: 'Special stage 8, wet tarmac', about: '1.7 km uphill, 8 hairpins', length: 1915.25, start: 60, finish: 1790, splits: [.26, .5, .75], mirror: false, map: { x0: -60, y0: -60, x1: 740, y1: 636 },
-  // Out of the rain and the mist of the valley; the clouds open on the way up, the evening sun comes over the ridge on the other side.
-  weather: {
-    sun: [[0, 0], [880, 0], [960, .75], [1060, .85], [1130, .15], [1200, .2], [1300, 1], [1915, 1]],
-    rain: [[0, .82], [250, .90], [430, .75], [620, .62], [800, .40], [950, .15], [1040, 0], [1915, 0]],
-    fog: [[0, 1.35], [300, 1.25], [600, 1.05], [900, 1], [1915, .9]], sky: [[0, 1], [1915, 1]],
-  }, late: 0, haze: [700, 1300], menu: { s: 1636, d: 0, steer: 0 }, shortcut: 30, probe: [[372, 0, 20], [1180, .5, 24]], probeArcade: [548, 0, 22], warm: [70, 560, 1010, 1340, 1500, 110], key: '.climb',
-};
-
-export const STAGES: Readonly<Record<StageId, Stage>> = { valley: VALLEY, climb: CLIMB };
-export const stageOf = (id: unknown): Stage => STAGES[id as StageId] ?? VALLEY;
+export const STAGES: Readonly<Record<StageId, Stage>> = { valley: VALLEY, ...MADE };
+/** The one that everybody gets who has not chosen. It was there before there were others: runs in the table of the world that name no stage belong to it. */
+export const FIRST: Stage = VALLEY;
+export const stageOf = (id: unknown): Stage => typeof id === 'string' && Object.hasOwn(STAGES, id) ? STAGES[id] : FIRST;
 /** Start line, the three splits, finish, in metres. */
 export const linesOf = (q: Stage) => [q.start, ...q.splits.map(k => k * q.length), q.finish];
+/** Whose file is it? null = it is shared by all stages. */
+export const ownerOf = (path: string): Stage | null => Object.values(STAGES).find(q => q.own.some(k => path.startsWith(k))) ?? null;
 
-let here: Stage = VALLEY;
-/** The stage that this page shows. */
-export const stageHere = () => here;
-export const showStage = (q: Stage) => { here = q; };
+const dressed = new Map<string, Stage>();
+/** The same stage in another light, always the same object for the same light. For everybody who loads or draws it is a stage of its own; road, times and tables are found by `id` and `key`, which stay. No light, or one that it does not have: the evening. */
+export function inLight(q: Stage, light?: LightId | null): Stage {
+  const own = STAGES[q.id] ?? q; if (!light || !own.lights?.includes(light)) return own;
+  const name = own.id + ' ' + light; let d = dressed.get(name); if (!d) dressed.set(name, d = { ...own, light, sun: own.dir + light + '/' }); return d;
+}
+/** Does this stage, in the light it is in, need the file? Of its own files all but those of the other lights. */
+export function needs(q: Stage, path: string): boolean {
+  const own = ownerOf(path); return own?.id === q.id && ![own.sun, ...(own.lights ?? []).map(l => own.dir + l + '/')].some(d => d !== q.sun && path.startsWith(d));
+}

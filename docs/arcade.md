@@ -1,18 +1,18 @@
 # The arcade mode
 
-`settings.driving = 'arcade'` (*Settings → Driving → Mode*). A car with weight that is easy to drive, and faster the better it is driven. Brakes into the bend and throttle out of it are worth grip; nothing else is. It counts from the next start, behind the menu at once, and has best times, a ghost and a world table of its own. The wild mode with drifts and nitro is another one: [Ultra arcade](ultra.md).
+`settings.driving = 'arcade'`: what everybody drives. The other cars are in the F10 menu, which a release does not have. A car with weight that is easy to drive, and faster the better it is driven. Brakes into the bend and throttle out of it are worth grip; nothing else is. It has best times, a ghost and a world table of its own. The wild mode with drifts and nitro is another one: [Ultra arcade](ultra.md).
 
 ## Driving
 
 * **Brake late, and into the bend.** The weight goes on the front wheels, the car turns in sooner and holds over 40 % more. It has to be real braking, about 11 km/h of it: a tap gives next to nothing. Let go, and the grip fades within one to two seconds.
 * **Throttle again as soon as the nose points out.** The driven wheels dig in, the car holds almost a fifth more than when it only rolls, and pulls itself out of the bend. What the brakes have left comes on top.
 * **Too fast is too fast.** Throttle in a bend that is too tight for the speed pushes the nose wide. The bar at the bottom says so.
-* **Handbrake** for the hairpin: brake, turn in, one short pull (a fifth of a second to half a second), throttle. The tail comes round by about 45°, the car holds more and follows the road until the bend opens, so brake less than without it. "Handbrake turn" at the bottom of the picture says that the pull counted. Held longer it is only a brake, and in every other bend of this stage it costs time. The foot brake alone never throws the tail out.
+* **Handbrake** for the hairpin: brake, turn in, one short pull (a fifth of a second to half a second), throttle. The tail comes round by about 45°, the car holds more and follows the road until the bend opens, so brake less than without it. Let go of it, throttle to the floor at once, and take the stick back a little: while the tail is out, the throttle pulls and pushes the car to where its nose points. "Handbrake turn" at the bottom of the picture says that the pull counted; without these words nothing of this happens. Held longer it is only a brake, and in every other bend of this stage it costs time. The foot brake alone never throws the tail out.
 * **The grass** makes the tyres dirty: half the grip out there, less grip and less drive for almost two seconds afterwards.
 
 The bar at the bottom of the picture shows both halves, brake and throttle, and what they add to the grip at this moment.
 
-**Exit boost** (*Settings → Driving → Exit boost*, off as delivered). The brakes save speed, for about a second. Press the nitro button after the bend (`Y` on a GameCube controller, `X` on the keyboard, a click of the left stick on others) and a part of it comes back as one push, with the nose up and a blue flame. Pressed 15 to 20 m after going back to the throttle it is worth .1 to .2 s and about 10 km/h in a bend; too early it is worth nothing. Runs with it have their own times.
+**Exit boost** (*F10 → Arcade + exit boost*, not in a release). The brakes save speed, for about a second. Press the nitro button after the bend (`Y` on a GameCube controller, `X` on the keyboard, a click of the left stick on others) and a part of it comes back as one push, with the nose up and a blue flame. Pressed 15 to 20 m after going back to the throttle it is worth .1 to .2 s and about 10 km/h in a bend; too early it is worth nothing. Runs with it have their own times.
 
 | | normal | arcade | Ultra arcade |
 |---|---|---|---|
@@ -46,20 +46,20 @@ And the whole stage, driven by people made of code who see late and make mistake
 | flat out, pad; keys | 46.3 s; 46.0 s |
 | handbrake instead of the brake | 46.7 s |
 | flat out with the handbrake | 57.0 s |
-| the first one, with one pull at the hairpin | 39.8 s |
-| the first one, with a pull in every bend | 50.1 s |
+| the first one, with one pull at the hairpin | 39.9 s |
+| the first one, with a pull in every bend | 48.1 s |
 
-**The handbrake** in the three tight bends, the best that a search could find (brake and throttle points, moment and length of the pull; another entry speed and more freedom for the line than in the table above):
+**The handbrake** in the three tight bends, the best that a search could find (brake and throttle points, moment of the pull, .35 s long; `pull` in the test, another entry speed than in the table above):
 
 | | without | with one pull |
 |---|---|---|
-| 848 m, radius 43 m, the hairpin | 4.14 s | **3.88 s** |
-| 470 m, radius 66 m | **4.08 s** | 4.16 s |
-| 244 m, radius 61 m | **4.20 s** | 4.30 s |
+| 848 m, radius 43 m, the hairpin | 4.18 s | **3.51 s** |
+| 470 m, radius 66 m | **4.09 s** | 4.29 s |
+| 244 m, radius 61 m | **4.22 s** | 4.37 s |
 
-In the hairpin the pull may begin 60 to 30 m before the slowest place and is always worth .2 s or more; 10 m before it, it is worth nothing. Held for .6 s it still saves .1 s, for .9 s next to nothing. Only the handbrake, without the foot brake, leaves the road.
+In the hairpin the pull saves about .6 s when it begins 50 to 30 m before the slowest place, .2 s from 60 m, .4 s from 20 m, nothing from 10 m. Held for .2 to .6 s it saves .5 to .7 s, for .9 s still .3 s. To brake before the bend and then pull is a good way; to stay on the brake a little into the bend and pull while it is let go is about .2 s quicker still. Throttle already during the pull changes nothing.
 
-The perfect line is one thing, people are another. Eighteen of them through the hairpin, each time a little more daring: with the foot brake they are at their best 10 % faster than usual (6.14 s from 742 to 940 m), and with 20 % more nine of them leave the road. With one pull all of them stay on it even with 25 % more, in 5.9 s.
+The perfect line is one thing, people are another. Eighteen of them through the hairpin, each time a little more daring: with the foot brake they are at their best 10 % faster than usual (6.14 s from 742 to 940 m), and with 20 % more nine of them leave the road. With one pull, and `hook` and `drive` at 0, all of them stay on it even with 25 % more, in 5.9 s. With `drive` at 14.5 and `hook` at 20 they are a little faster (5.8 s), and still all of them stay on it. With `hook` at 40, the default, 8 to 13 of them touch the grass on the inside (5.9 s): they steer as before and do not know that the car now goes to where its nose points. Those who steer less from the start (they expect 21 m/s² instead of 13) do it as quickly as the others, and only one or two of them get there. So 40 is for somebody who takes the stick back in time.
 
 Tricks that used to work, and what stopped them:
 
@@ -77,6 +77,7 @@ Tricks that used to work, and what stopped them:
 * **wide**, 0 … 1: the road asks for more than the car can hold. Takes `dig` away, and `plough` of the side force under throttle. It looks at the bend of the *road*, not at the stick: full stick on an open piece is no mistake.
 * **dirt**, 0 … 1: beside the road. `mud` of the grip and `bog` of the drive are missing until it has come off (`clean`).
 * **whip**, 0 … 1: one short pull of the handbrake where the *road* has a radius below `tight` (here, or half a second further on), with the stick into the bend. Needs `throw` seconds to build up, is lost when the pull gets longer than `tug`, fades slowly (`stay`) while the road stays tight and within .35 s where it opens. The next pull counts after a second without. Side force + `whip`, but only near full stick, so that the car does not dart to the inside; and the car takes the bend by itself (`carry`), because everybody steers back for a moment while the tail swings. That moment used to cost more than the pull was worth. Without the handbrake nothing of this runs.
+* **hook, drive**, m/s²: while a hairpin pull counts (`whip` runs) and for up to 1.2 s after it, `hook` turns the way of the car towards its nose without making it slower, and `drive` pushes along the nose: 14.5 is one and a half g more than the engine gives, and takes .3 s off the hairpin. Both need the throttle and no brake, and both go with the angle: at 40 the hook gives 2 g at 33°, 1 g at 20° and nothing below 10°, so it is over after about .7 s. A pull longer than `tug` ends `whip`, and the hook fades from then on, even while the lever is still held. Bends in which the handbrake does not count stay as they are to the last digit, because nothing of this runs there. More than 40 brings nothing reliable: 80 is quicker in some lines, slower in others, and hardly stays on the road. F10 → Handbrake → *Slide: grip to the nose*, *Slide: push out*.
 * **Angle.** A soft spring between the nose and the angle that is asked for (`hold`, `calm`). It lets go slowly while the stick still holds the bend (`back`): it used to snap back after the handbrake.
 * **Help.** With the stick let go the car takes part of the bend by itself (`road`). Where a mistake would lead off the road within half a second, a part of it is taken away (`edge`). Neither can do more than the grip that is there.
 * **Exit boost.** `saved` is what the brakes took, `keep` how long it stays; the button turns it into `kick`, one push that fades within `kickTime`. It does not push beyond the top speed.
@@ -87,7 +88,7 @@ Everything runs with the steps of the physics and with the functions of `num.ts`
 
 ## Turning the numbers
 
-F10 in the development server shows Weight, Body, Handbrake, Exit boost (when it is on), Road, and Grip and Car as usual. *Copy JSON* gives the names of `ARCADE` and `ARCADE_CAR` in `params.ts`. As everywhere, a run that was tuned does not count. Changed numbers change the fingerprint, so a new world table begins; those of the other cars stay.
+F10 shows Weight, Body, Handbrake, Exit boost (when it is on), Road, and Grip and Car as usual. *Copy JSON* gives the names of `ARCADE` and `ARCADE_CAR` in `params.ts`. As everywhere, a run that was tuned does not count. Changed numbers change the fingerprint, so a new world table begins; those of the other cars stay.
 
 | what you want | slider |
 |---|---|
@@ -97,6 +98,8 @@ F10 in the development server shows Weight, Body, Handbrake, Exit boost (when it
 | more pull out of the bend | Weight → *Throttle: more pull* up |
 | more slide | Body → *Tail on the brake*, *Tail under power* up |
 | more, or less, reward for the handbrake in the hairpin | Handbrake → *More grip* |
+| the car darts to the inside after the handbrake | Handbrake → *Slide: grip to the nose* down: 20 is as quick and forgives much more |
+| the car pushes itself out of the hairpin harder, or less | Handbrake → *Slide: push out* |
 | the handbrake helps in wider bends, too | Handbrake → *Tight means* up: the next bends have 61 m and 66 m |
 | a bigger jump out of the bend | Exit boost → *Push*, *Nose up* up |
 

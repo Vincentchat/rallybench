@@ -8,7 +8,7 @@
  * Behind the loading screen App.calibrate() measures what the picture costs on this machine: time = fixed + output · size² + world · (size · scale)². The best pair for the time that one picture may take follows from that.
  * While driving, the measured time / the expected time tells how heavy the place is and how busy the machine is with other things. It may have been busy during the measurement too: when pictures out of the seat cost much less than they did there, the costs are corrected (relearn).
  */
-import type { Quality } from '../types';
+import type { Quality, Settings } from '../types';
 
 export interface Preset {
   /** smallest and largest size of the world picture / size of the output */
@@ -24,8 +24,14 @@ export const PRESETS: Record<Quality, Preset> = {
   low: { scale: [.5, .75], size: .4, lod: 1.8, mirror: .35, mirrorLod: 2.2, beams: 7, shadowLod: 1 },
   medium: { scale: [.55, .85], size: .45, lod: 1.3, mirror: .42, mirrorLod: 1.8, beams: 9, shadowLod: 1 },
   high: { scale: [.6, 1], size: .5, lod: 1, mirror: .5, mirrorLod: 1.5, beams: 12, shadowLod: 0 },
+  very: { scale: [.68, 1], size: .58, lod: .87, mirror: .6, mirrorLod: 1.25, beams: 15, shadowLod: 0 },
   ultra: { scale: [.75, 1], size: .65, lod: .75, mirror: .7, mirrorLod: 1, beams: 18, shadowLod: 0 },
 };
+
+/** The preset of the settings, with the parts that somebody wants finer or coarser. */
+export function presetOf(s: Pick<Settings, 'quality' | 'forest' | 'shadows' | 'reflections' | 'beams'>): Preset {
+  const of = (q: Quality | null) => PRESETS[q ?? s.quality], r = of(s.reflections); return { ...PRESETS[s.quality], lod: of(s.forest).lod, mirror: r.mirror, mirrorLod: r.mirrorLod, beams: of(s.beams).beams, shadowLod: of(s.shadows).shadowLod };
+}
 
 /** What a picture costs, milliseconds. */
 export interface Cost { fixed: number; output: number; world: number }

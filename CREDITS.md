@@ -1,6 +1,8 @@
 # Credits
 
-**Trollvei 84** is by [@matthewabides](https://x.com/matthewabides), made with Claude, the AI model of Anthropic: first a film in Blender, then this game from the film. Code, shapes, textures, light, physics, sound and letters are its work, unless they stand below.
+**Open Rally** grew out of **Trollvei 84** ([RallyBench](https://github.com/matthewthedude/rallybench)) by [@matthewabides](https://x.com/matthewabides). What was changed: new menus and their pictures, cups and races against rivals, five graphics levels, keys that can be changed, a stage builder and the stage Granlia made with it.
+
+**Trollvei 84** was made with Claude, the AI model of Anthropic: first a film in Blender, then this game from the film. Code, shapes, textures, light, physics, sound and letters are its work, unless they stand below.
 All brands, names, number plates and places are invented; if one of them exists, that is chance.
 
 ## Scans and sky: Poly Haven
@@ -21,10 +23,15 @@ The crashes sound from recordings by people on [Freesound](https://freesound.org
 
 ## Letters
 
-* Menu, instruments and signs use **Trollvei**, a typeface that a program drew for this game (`src/ui/build/`). Licence as the other assets.
+* The menus use [Poppins](https://github.com/itfoundry/Poppins), Copyright 2020 The Poppins Project Authors, SIL Open Font License 1.1; cut down to the letters the game needs. Its text is in `public/licences.txt`.
+* Instruments and signs use **Trollvei**, a typeface that a program drew for this game (`src/ui/build/`). Licence as the other assets.
 * The display on the steering wheel is a text of the Blender scene. Its 54 characters (`src/ui/dashfont.ts`) have the outlines of the font that Blender gives to every new text object; it is part of Blender and carries no licence text of its own.
 * Lettering on car, suit and cabin came into the textures as pictures, set with typefaces of macOS. No typeface file is included.
-* The X logo beside the links to the author belongs to X Corp. and is not part of our licence.
+* The simple icons of the menus are [Material Icons](https://github.com/google/material-design-icons) by Google, Apache License 2.0.
+
+## Menu pictures
+
+The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself.
 
 ## Code
 
@@ -34,7 +41,7 @@ The crashes sound from recordings by people on [Freesound](https://freesound.org
 | [Vite](https://vite.dev), [TypeScript](https://www.typescriptlang.org), [@webgpu/types](https://github.com/gpuweb/types), [puppeteer-core](https://pptr.dev) | MIT, Apache 2.0, BSD 3-Clause, Apache 2.0 | only to build and to test |
 | [Blender](https://www.blender.org) with Cycles, [Python](https://www.python.org), [NumPy](https://numpy.org), [SciPy](https://scipy.org), [Pillow](https://python-pillow.org) | GPL 3, and others | only to make the assets; not included |
 
-The notice of meshoptimizer travels with every build: `public/licences.txt`.
+The notices of meshoptimizer, Poppins and Material Icons travel with every build: `public/licences.txt`.
 
 ## Methods
 

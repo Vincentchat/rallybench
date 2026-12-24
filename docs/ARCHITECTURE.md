@@ -19,7 +19,7 @@ Stack: TypeScript + WebGPU (WGSL), no engine, no framework. Vite for development
 
 | Path | Content | Owner |
 | --- | --- | --- |
-| `src/core` | device, buffers, textures, packs, math, WGSL includes | renderer |
+| `src/core` | device, buffers, textures, packs, the way of all data to the graphics card (`flow.ts`), helpers beside the page (`hands.ts`), math, WGSL includes | renderer |
 | `src/render` | frame graph, all passes, world and cabin shaders | renderer |
 | `src/world` | stage data at runtime (`track.ts`), scatter | stage / game |
 | `src/physics` | car physics, engine, gearbox | physics |

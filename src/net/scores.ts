@@ -1,5 +1,6 @@
 /** The way to the table of the world (functions/api/scores.ts). Nothing here throws, and nobody gets to see an error: without the server the game has its own list, and the run is sent another time. */
 import { drivingOf, marksOf, type RunResult } from '../types.ts';
+import { FIRST, type Stage } from '../world/stages.ts';
 import { TOP, cut, tagOf, type Board, type Post } from './rules.ts';
 
 /** Beside the page of the game, or the full address of a table somewhere else. */
@@ -47,9 +48,9 @@ export class Scores {
     if (this.asking) return this.asking; const board = this.board, mine = this.asking = (async () => { const b = await this.flush(board) ?? await this.from.get(board); if (b && board === this.board) this.keep(b); return b; })().finally(() => { if (this.asking === mine) this.asking = null; }); return mine;
   }
   /** A run has come to the finish. Only the best one of every name is sent. The table comes back as soon as it is there, null = not reachable. */
-  async send(r: RunResult, id: string, name: string, gear: 'auto' | 'manual', help: number): Promise<Board | null> {
+  async send(r: RunResult, stage: Stage, id: string, name: string, gear: 'auto' | 'manual', help: number): Promise<Board | null> {
     if (!r.record || r.splits.length !== 3) return this.load(); const board = boardOf(r.record); this.use(board);
-    const run: Post = { board, id, name, time: cut(r.time), splits: r.splits.map(cut), pen: Math.round(r.penalties), top: r.topSpeed, gear, help: Math.round(help * 100), record: r.record, ...marksOf(drivingOf(r)) };
+    const run: Post = { board, id, name, time: cut(r.time), splits: r.splits.map(cut), pen: Math.round(r.penalties), top: r.topSpeed, gear, help: Math.round(help * 100), record: r.record, ...stage.id !== FIRST.id && { stage: stage.id }, ...marksOf(drivingOf(r)) };
     const put = () => { const m = read(), old = Math.min(m.best[board + ' ' + name] ?? Infinity, ...m.wait.filter(w => w.board === board && w.name === name).map(w => w.time)); if (run.time >= old) return false; m.wait = [...m.wait.filter(w => w.board === board && w.name !== name), run].slice(-3); write(m); this.at = -1e9; return true; };
     put(); const b = await this.load(); return b && this.lost(b, id, name) && put() ? this.load() : b;
   }

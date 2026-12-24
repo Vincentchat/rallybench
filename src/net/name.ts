@@ -1,4 +1,4 @@
-/** Rules for the name on the time card, the same in the browser and on the server. */
+/** Rules for the name of a driver, the same in the browser and on the server. */
 export const NAME_MIN = 2, NAME_MAX = 16;
 
 /** A place on the form: a Latin letter with at most two marks above or below it, a figure, a space or one of . _ - */

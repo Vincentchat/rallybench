@@ -1,19 +1,22 @@
-# RallyBench: Trollvei 84
+# Open Rally
 
-**One rally stage, 1.5 km of wet forest road, in your browser. Nothing to install: open it and drive.**
+**An open arcade rally game: wet forest roads, a cup, races against the clock, and stages that anyone can make by asking Claude.** Where it is going: [PLAN.md](PLAN.md).
+
+It grew out of [RallyBench: Trollvei 84](https://github.com/matthewthedude/rallybench) by [Matthew Abides](https://x.com/matthewabides), one stage in the browser; [CREDITS.md](CREDITS.md) says what was changed.
 
 ![From the seat beside the driver: helmet, hands on the wheel, the wiper on its way, puddles on a road through an autumn forest](docs/pictures/cockpit.jpg)
 
-**Play: <https://rallybenchbymatthewabides.xyz>** · [The film it comes from](https://github.com/matthewthedude/rallybench-film) · [How it works](#how-it-works) · Made by [Matthew Abides](https://x.com/matthewabides)
+[The original to play](https://rallybenchbymatthewabides.xyz) · [The film it comes from](https://github.com/matthewthedude/rallybench-film) · [How it works](#how-it-works)
 
 ## Run it yourself
 
 ```sh
-git clone https://github.com/matthewthedude/rallybench && cd rallybench
 npm install
 npm run dev        # http://localhost:5199
-npm run build      # -> dist/, plain files for any web server, also in a sub-folder
+npm run release    # -> dist/, the game as players get it: plain files for any web server, also in a sub-folder
 ```
+
+`npm run dev` and `npm run build` contain the tools as well: the F10 menu with the other cars, and addresses for tests. `"release": true` in `build-settings.json` switches them off everywhere, and `npm run release` always does. More in [docs/app.md](docs/app.md#release).
 
 Node 22.18 or newer. The finished data lie in `public/assets`, so neither Blender nor the film is needed. There is no server part except the [board of times](docs/scores.md) (`functions/`), and without it the game runs just the same. `npm run dev` brings one along that lives on your computer only. How to put it online: [docs/hosting.md](docs/hosting.md).
 
@@ -21,7 +24,7 @@ Two addresses to play with: [`/?film=150`](http://localhost:5199/?film=150) show
 
 ## How it was made
 
-Everything here was made by Claude Opus, Anthropic's AI model, working in Claude Code and directed by [Matthew Abides](https://x.com/matthewabides): the film, the renderer, the physics, the sound, the letters of the menu. There is no game engine behind it.
+RallyBench was made by Claude Opus, Anthropic's AI model, working in Claude Code and directed by [Matthew Abides](https://x.com/matthewabides): the film, the renderer, the physics, the sound. The menus, races, cups and the stage builder came later, for Open Rally. There is no game engine behind it.
 
 It began as a film: 45 seconds, modelled in Blender by scripts and rendered with Cycles, about five seconds for one picture on a desktop with a fast graphics card. This is the same car, the same driver, the same 494,000 plants and the same rain, only that every picture now has 16 milliseconds and that you hold the wheel. Scripts and scenes of the film: [rallybench-film](https://github.com/matthewthedude/rallybench-film).
 
@@ -39,7 +42,7 @@ VARG, KESTREL, NORDLYS and all other brands on the car, the names on its windows
 
 *Pictures of the running game, nothing is retouched.*
 
-One stage, one car, one weather. No rivals on the road, but a board with the best times of the world, and you can watch your run again from outside. The first visit loads about 220 MB; after that the browser has everything. Before the first start the entry form asks for a name and to follow the author on X: a plain link, nothing is checked.
+Three stages in the same forest: a fast one, one [up the mountain through eight hairpins](docs/climb.md) and a long one down again, out of the evening sun into the rain; that one also [by day](docs/light.md). One car. [One small file makes another stage](docs/stages.md). A cup over all of them, single races and time attack: the rivals start one after the other and the clock decides, as in a real rally, so they are times and not yet cars on the road. There is a board with the best times of the world, and you can watch your run again from outside. The first visit loads about 220 MB, every other stage some 50 MB more when it is chosen; after that the browser has everything. The menu is there at once and the forest loads behind it. The pictures are unpacked at the first visit and kept that way (about 670 MB on your disk, in the browser's own folder for this page), so later visits start faster. The first start asks for a name.
 
 ## What you need
 
@@ -61,7 +64,7 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | Brake, reverse | `↓` or `S` | left trigger |
 | Steer | `←` `→` or `A` `D` | left stick |
 | Handbrake | `Space` | A |
-| Nitro, exit boost (arcade modes) | `X` | click of the left stick |
+| Nitro, exit boost (only with those cars, see F10) | `X` | click of the left stick |
 | Gear up, down | `E` `Q` | bumpers |
 | Back to the road (costs 5 s) | `R` | Y |
 | Camera | `C` | X |
@@ -70,23 +73,33 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | Instruments, full screen | `H`, `F` | |
 | Pause, restart | `Esc`, `Enter` | Menu, View |
 
-**GameCube controller** on a USB adapter: `A` or `R` throttle, `B` or `L` brake (`R` and `L` by degrees), `X` handbrake, `Y` nitro and exit boost, D-pad `→` / `←` gear up / down with the manual gearbox, `Z` camera, D-pad `↓` back to the road, `↑` restart, `Start` pause, C-stick look around and back. In the menus `A` chooses and `B` goes back.
+Every key for driving can be changed: *Settings → Controls → Keyboard*. In the menus `Q` and `E` (LB, RB) change the tab and `R` (Y) resets one.
 
-**Gamepad settings** (*Controls*, then `X` on the pad or `G`): how far the stick has to go for full lock (65 % for a GameCube controller, whose stick ends early; 100 % for others), its dead zone, how fast it steers, and which button does what; throttle and brake may have two buttons each. On a GameCube controller every button has a job as delivered; looking back has none, and gets one when you choose it. *Stick: steering speed* is "at once" at first: the front wheels follow the thumb, about .12 s to full lock at speed. With a number the game turns a steering wheel for you, that many degrees per second; 700°/s are quick hands and take about twice as long. It works in the normal mode and in the simulation, for the stick only, and the best times stay the same. Stored in this browser. Above the speed ten bars each show how far you press throttle and brake, in per cent; *Settings → Pedals* hides them.
+**GameCube controller** on a USB adapter: `A` or `R` throttle, `B` or `L` brake (`R` and `L` by degrees), `X` handbrake, `Y` nitro and exit boost where the car has them, D-pad `→` / `←` gear up / down with the manual gearbox, `Z` camera, D-pad `↓` back to the road, `↑` restart, `Start` pause, C-stick look around and back. In the menus `A` chooses and `B` goes back.
 
-**Simulation** (*Settings → Mode*): another car and nobody who helps. 500 N m and 367 hp, 185 km/h, firmer springs, the grip of the normal car. The stick sets the angle of the front wheels, less of it the faster you go; let it go and they centre by themselves. There is no ABS: a locked wheel does not steer, so squeeze the trigger, or brake first and turn afterwards. A key or `B` brakes firmly, just short of locking on a straight. The car can stay on its side. It counts from the next start and has best times, a ghost and a world table of its own.
+**Gamepad settings** (*Settings → Controls → Gamepad*): how far the stick has to go for full lock (65 % for a GameCube controller, whose stick ends early; 100 % for others), its dead zone, how fast it steers, and which button does what; throttle and brake may have two buttons each. On a GameCube controller every button has a job as delivered; looking back has none, and gets one when you choose it. *Steering speed* is there with the normal car and in the simulation only. It is "at once" at first: the front wheels follow the thumb, about .12 s to full lock at speed. With a number the game turns a steering wheel for you, that many degrees per second; 700°/s are quick hands and take about twice as long. It works for the stick only, and the best times stay the same. Stored in this browser. Above the speed ten bars each show how far you press throttle and brake, in per cent; *Settings → Game → Pedals* hides them.
 
-**Arcade** (*Settings → Mode*): 480 hp, a lot more grip, and a car whose weight you feel. Brake into the bend: the weight goes on the front wheels and it turns in sooner and holds more. Let go, throttle: the driven wheels dig in and pull it out. The bar at the bottom shows both. Too fast runs wide, and the grass makes the tyres dirty. Easy to drive, and driving well is faster than any trick. *Settings → Exit boost*, off at first: speed that the brakes took comes back as a push out of the bend when you press the nitro button. → [arcade](docs/arcade.md)
+### The car, and the others in F10
 
-**Ultra arcade** (*Settings → Mode*): slam the brake and steer, and the car drifts. The stick sets the angle, the throttle keeps the speed, and it cannot spin. Drifts, jumps and trees passed closely fill the nitro (`X`, `Y` on a GameCube controller, or the handbrake button). Points for everything. → [Ultra arcade](docs/ultra.md)
+**Arcade** is what everybody drives: 480 hp, a lot of grip, and a car whose weight you feel. Brake into the bend: the weight goes on the front wheels and it turns in sooner and holds more. Let go, throttle: the driven wheels dig in and pull it out. The bar at the bottom shows both. Too fast runs wide, and the grass makes the tyres dirty. Easy to drive, and driving well is faster than any trick. → [arcade](docs/arcade.md)
 
-Each mode has best times, a ghost and a world table of its own, and so has Arcade with the exit boost.
+Four more ways to drive are for trying things out. `F10` chooses them, in the menu or in the middle of a stage, which then begins again. They last until the page is loaded again, and a release does not have them.
 
-*Three hints.* Brake before the corner, not in it. For the hairpin: brake, turn in, one short pull at the handbrake, throttle. The dark water beside the line is deeper than it looks.
+**Arcade + exit boost**: speed that the brakes took comes back as a push out of the bend when you press the nitro button.
+
+**Ultra arcade**: slam the brake and steer, and the car drifts. The stick sets the angle, the throttle keeps the speed, and it cannot spin. Drifts, jumps and trees passed closely fill the nitro (`X`, `Y` on a GameCube controller, or the handbrake button). Points for everything. → [Ultra arcade](docs/ultra.md)
+
+**Normal**: a real rally car, with a hand that helps to catch a slide. How much it helps is in F10, too (*Assist*).
+
+**Simulation**: another car and nobody who helps. 500 N m and 367 hp, 185 km/h, firmer springs, the grip of the normal car. The stick sets the angle of the front wheels, less of it the faster you go; let it go and they centre by themselves. There is no ABS: a locked wheel does not steer, so squeeze the trigger, or brake first and turn afterwards. A key or `B` brakes firmly, just short of locking on a straight. The car can stay on its side.
+
+Each of the five has best times, a ghost and a world table of its own.
+
+*Three hints.* Brake late, and into the bend. For the hairpin: brake, turn in, one short pull at the handbrake, throttle. The dark water beside the line is deeper than it looks.
 
 ### Steering wheel
 
-From the main menu or pause screen, open **Controls → Set up steering wheel** (or press W on the Controls page). Press a wheel button to make it visible to the browser. Pick the device, then follow the prompts. Hold each position and press Enter or click Capture. Use the steering range you want to drive with. The paddles and handbrake are optional. Switch Gearbox to Manual for paddle shifts.
+From the main menu or pause screen, open **Settings → Controls → Wheel**. Press a wheel button to make it visible to the browser. Pick the device, then follow the prompts. Hold each position and press Enter or click Capture. Use the steering range you want to drive with. The paddles and handbrake are optional. Switch Gearbox to Manual (Settings, Game) for paddle shifts.
 
 Check the live bars before saving. Center the wheel and release the pedals before starting or resuming. Disconnecting an active wheel pauses the stage. Calibration stays in this browser until you replace it or choose Forget wheel.
 
@@ -102,11 +115,11 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 
 **Water.** Drops on the windscreen run, merge, are blown up the glass by the wind and wiped away, in a simulation on the graphics card; the picture of the road breaks in them. The road mirrors the wood by its wetness, puddles carry rings, and wheels throw the water that really lies under them. → [road](docs/road.md), [spray](docs/fx.md), [mirrors](docs/probes.md)
 
-**Driving.** One rigid body, four wheels, 480 steps per second: tyre forces over the combined slip, water that lifts the tyre, turbo, three locking differentials. About 140 km/h, and 100 after four seconds. Weight and slides were tuned with rally games in mind and for fingers on a keyboard; how much the steering help catches is in *Settings*, and so are a simulation with a stronger car and no help at all, an [arcade mode](docs/arcade.md) that rewards good driving, and [another one](docs/ultra.md) that drifts with the brake to the floor. The computer needs just under a minute for the stage. → [physics](docs/physics.md)
+**Driving.** One rigid body, four wheels, 480 steps per second: tyre forces over the combined slip, water that lifts the tyre, turbo, three locking differentials. Weight and slides were tuned with rally games in mind and for fingers on a keyboard. On top of it lies the [arcade mode](docs/arcade.md) that rewards good driving; a normal car, a simulation and [one that drifts](docs/ultra.md) with the brake to the floor share the same physics. The computer needs just under a minute for the stage. → [physics](docs/physics.md)
 
 **The car is not a recording.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. Only crashes are cut from recordings, 193 pieces from Freesound. → [audio](docs/audio.md), [sources](docs/sounds.md)
 
-**The letters** of menu and signs were drawn by a program for this game. → [ui](docs/ui.md)
+**The letters** of instruments and signs were drawn by a program for this game. → [ui](docs/ui.md)
 
 ## Where is what
 
@@ -117,11 +130,12 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 | `src/rain`, `src/fx` | windscreen, wiper; spray, mud, smoke |
 | `src/physics`, `src/game` | car, tyres, computer driver; clock, replay, cameras |
 | `src/audio` | the synthesiser |
-| `src/ui` | menu, instruments, time card; `author.ts` = name and links of the author |
+| `src/ui` | menus, instruments, results |
 | `src/world` | the road as numbers |
 | `functions` | the board of times (Cloudflare Pages) |
-| `pipeline` | turns the film scene into `public/assets` |
-| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `simulation.test.ts`, `arcade.test.ts`, `ultra.test.ts`, `gamecube.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts` |
+| `stages` | the recipes of the stages, one small file each |
+| `pipeline` | turns the film scene into `public/assets`; `pipeline/builder` turns the recipes into stages |
+| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `simulation.test.ts`, `arcade.test.ts`, `ultra.test.ts`, `made.test.ts` (every stage of the builder), `climb.test.ts`, `cells.test.ts`, `gamecube.test.ts`, `track.test.ts`, `stages.test.ts`, `flow.test.ts` (loading), `scores.test.ts`, `race.test.ts` (rivals, cups, keys), `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts` |
 | `tools` | pictures, measurements, a robot that plays, the check before a release |
 
 TypeScript and WGSL. The only package inside the game is [meshoptimizer](https://github.com/zeux/meshoptimizer) (it unpacks the triangles).
@@ -139,5 +153,5 @@ blender -b --factory-startup --python pipeline/light/bake_ground.py -- …      
 
 ## Your data
 
-The game has no cookies, no analytics and loads nothing from other servers. Your settings and your best run stay in your browser. While the page can be seen it says so to the server every half minute, with a random number made up for this one visit, so that the menu can show how many are online; the server forgets it after a minute and writes nothing down. The link to X is only a link: nothing goes there before you click it.
+The game has no cookies, no analytics and loads nothing from other servers. Your settings and your best run stay in your browser. While the page can be seen it says so to the server every half minute, with a random number made up for this one visit, so that the menu can show how many are online; the server forgets it after a minute and writes nothing down. Your best runs go to the world table together with your name, unless you switch *World times* off in the settings.
 When you reach the finish, your best run goes to the board of times, which everybody can read. The server keeps the **nickname** you typed, the **time** with splits, penalties, top speed, gearbox and steering help, the **day**, for the best hundred also a **recording of wheel and pedals** (it proves the time), and a **random number** that your browser made up, so that your next run replaces the last one. Your internet address is not stored: a one-way number made of it and a secret counts how much one address sends, and is deleted soon after the hour. Nothing says who you are, so better do not take your real name. Menu, *Driver*, "Remove my times from the world table" deletes all of it.

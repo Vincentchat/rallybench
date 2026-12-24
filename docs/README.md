@@ -9,8 +9,10 @@
 | [arcade.md](arcade.md) | The arcade mode: weight, brakes that help in the bend, exit boost, and proof that driving well pays |
 | [ultra.md](ultra.md) | Ultra arcade: drifts, nitro, points |
 | [stage.md](stage.md), [road.md](road.md) | Where everything stands along the road; tarmac, water and land |
+| [stages.md](stages.md) | **Making a new stage**: one file, one command |
+| [climb.md](climb.md) | The second stage: hairpins up the mountain, and how the game knows several stages |
 | [vegetation.md](vegetation.md) | 80 plants in levels of detail |
-| [light.md](light.md), [sun.md](sun.md) | Light of the sky baked in Cycles, fog; low sun and its beams |
+| [light.md](light.md), [sun.md](sun.md) | Light of the sky baked in Cycles, fog, light sets (day); the sun and its beams |
 | [probes.md](probes.md) | Live pictures of the surroundings: what paint, glass and wet road reflect, how bright the cabin is |
 | [rain.md](rain.md) | Water on the windscreen, wiper, drops on the other windows, rings in the puddles |
 | [car_inside.md](car_inside.md) | Cabin, driver, steering wheel: how the film's scene became shapes, materials and light of the game |

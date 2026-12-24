@@ -18,7 +18,7 @@ import { Cameras, reach, lowest, LINE, POSTER, STOP, stopFor, stopOf, type Shot,
 import { Director } from './director.ts';
 import { Helmet } from './helmet.ts';
 import { Input } from './input.ts';
-import { newWeather, paceNotes, weatherAt, type Note } from './stage.ts';
+import { newWeather, paceNotes, SKIES, weatherAt, type Note, type Sky } from './stage.ts';
 import type { Stage } from '../world/stages.ts';
 import { carOf, fingerprint, NITRO, Recorder, round, type Recorded } from './record.ts';
 import { Ghost, loadBest, saveBest, Tape, TAPE_HZ, type Best } from './tape.ts';
@@ -42,7 +42,7 @@ const PLAYS: DriverMode = { analogSteer: true, analogPedals: true, help: 0, gear
 const CYCLE: CameraMode[] = ['cockpit', 'bonnet', 'chase'], WATCH: CameraMode[] = ['trackside', 'cockpit', 'chase', 'free'];
 
 export class Game {
-  readonly track: Track; readonly stage: Stage; settings: Settings; readonly input = new Input();
+  readonly track: Track; readonly stage: Stage; settings: Settings; readonly input: Input;
   /** state of the car for this picture */
   readonly car: CarState = newCarState();
   /** what happened since the last picture */
@@ -61,6 +61,8 @@ export class Game {
   /** the simulation behind `car` */
   readonly body: Car; readonly driver: Driver; readonly ai: Ai;
   phase: Phase = 'menu';
+  /** the weather that somebody has chosen for this race */
+  sky: Sky = 'stage';
   /** the computer drives, also during a stage (tests, pictures) */
   auto = false;
   /** Do the times count? false = nothing is read from the browser or kept there, no ghost (tests). */
@@ -83,9 +85,9 @@ export class Game {
   private keep = true; private cams: Cameras; private director: Director; /** the slow look at the car before the first start */ private intro = false; /** the camera in front of which the car stops */ private last: Shot = STOP; private anchorX = 0; private anchorY = 0; private rockX = 0; private rockY = 0; private rocking = 0; private rest = 0; private helmet = new Helmet(); private a = newCarState(); private b = newCarState(); private left = 0; /** 60 states of the car a second, from the countdown to the stop behind the finish */ readonly tape = new Tape(); private record = new Recorder(); private tick = 0; private best: Best | null; private ghostCar = newCarState(); private mode: DriverMode = { analogSteer: false, analogPedals: false, help: .5, gearbox: 'auto' }; private inp = newInput();
   private clock = 0; private count = 0; private before: Phase = 'drive'; private counting = false; private t0 = 0; private pen = 0; /** times at the splits with the penalties, to compare with the best run */ private totals: number[] = []; private nextSplit = 0; private top = 0; private lastS = 0; private wrong = 0; /** metres driven and seconds spent beside the road, and where it was left */ private out = 0; private away = 0; private outS = 0; private flip = 0; private stuck = 0; private watch: CameraMode = 'trackside'; private noteAt = 0; private P = centrePoint(); private fps = 60; private evAt = 0; private brAt = 0; private endT = 0;
 
-  /** `run` is not needed any more (the track knows the run of the film) and may be null. */
-  constructor(track: Track, run: unknown = null, settings: Settings = DEFAULT_SETTINGS) {
-    void run; this.track = track; const { start: START, finish: FINISH } = this.stage = track.stage; this.settings = { ...settings }; this.body = new Car(track, structuredClone(CAR)); this.body.events = this.events; const hurt = this.hurt = new Damage(track); this.damage = { state: hurt, t: 0 }; hurt.onEvent = e => { this.events.push(e); }; this.body.body.onTouch = q => { if (this.phase !== 'menu') hurt.touch(q, this.tick / 480, this.body); }; this.broken = this.body.body.broken; this.driver = new Driver(this.body, { ...HANDS }, { ...ULTRA }, { ...ARCADE }); this.plans[0] = new Plan(track, PACE, FINISH + 74); this.ai = new Ai(this.body, this.plans[0]); this.cams = new Cameras(track); this.director = new Director(track); this.view = this.cams.view; this.notes = paceNotes(track); this.best = loadBest('normal', track.stage);
+  /** `run` is not needed any more (the track knows the run of the film) and may be null. input = that of the game on the stage before, so that keys and gamepad stay connected. */
+  constructor(track: Track, run: unknown = null, settings: Settings = DEFAULT_SETTINGS, input = new Input()) {
+    void run; this.input = input; this.track = track; const { start: START, finish: FINISH } = this.stage = track.stage; this.settings = { ...settings }; this.body = new Car(track, structuredClone(CAR)); this.body.events = this.events; const hurt = this.hurt = new Damage(track); this.damage = { state: hurt, t: 0 }; hurt.onEvent = e => { this.events.push(e); }; this.body.body.onTouch = q => { if (this.phase !== 'menu') hurt.touch(q, this.tick / 480, this.body); }; this.broken = this.body.body.broken; this.driver = new Driver(this.body, { ...HANDS }, { ...ULTRA }, { ...ARCADE }); this.plans[0] = new Plan(track, PACE, FINISH + 74); this.ai = new Ai(this.body, this.plans[0]); this.cams = new Cameras(track); this.director = new Director(track); this.view = this.cams.view; this.notes = paceNotes(track); this.best = loadBest('normal', track.stage);
     this.hud = { phase: 'menu', countdown: COUNT, time: 0, speed: 0, gear: 1, rpm: 0, throttle: 0, brake: 0, progress: 0, toGo: FINISH - START, splits: [], best: this.best?.time ?? null, note: null, wrongWay: false, offRoad: false, arcade: null, ultra: null, result: null, fps: 60, penalties: 0 }; this.toMenu(); this.update(0);
   }
 
@@ -102,7 +104,7 @@ export class Game {
   resume() { if (this.phase === 'pause') { this.phase = this.before; this.input.clear(); } }
   /** Watch the last run. */
   replay() { if (this.tape.n < 30) return; this.director.plan(this.tape, this.t0, this.last); this.phase = 'replay'; this.playT = this.director.first; this.playRate = 1; this.evAt = this.brAt = 0; this.broken.fill(0); this.watch = 'trackside'; this.ghost = null; this.cams.jump(); this.input.clear(); }
-  /** Back to the time card. */
+  /** Back to the results. */
   endReplay() { if (this.phase !== 'replay') return; this.phase = 'finish'; for (const q of this.tape.broken) this.broken[q.index] = 1; this.cams.jump(); }
   /** Tests and pictures: blows without a drive, see Damage.strike(). The next picture tells of them, so they are heard as well. */
   strike(text: string) { const n = this.events.length; this.hurt.strike(text, this.tick / 480, this.body); this.struck.push(...this.events.splice(n)); }
@@ -115,7 +117,7 @@ export class Game {
   }
   /** The clock runs and somebody drives. (`phase` changes with the picture, this with the step of the physics.) */
   private get running() { return this.phase === 'drive' || (this.phase === 'countdown' && this.count <= 0); }
-  /** Drive a written run again, as fast as the machine can; afterwards the game stands in front of its time card, or in the drive when the run never came to the finish. See check.ts. */
+  /** Drive a written run again, as fast as the machine can; afterwards the game stands in front of its results, or in the drive when the run never came to the finish. See check.ts. */
   again(r: Recorded) {
     this.auto = false; this.line(r.countdown * DT > (COUNT + AGAIN) / 2 ? COUNT : AGAIN, carOf(r)); const i = this.inp, m = this.mode, set = (help: number, flags: number) => { m.help = help / 100; m.gearbox = flags & 1 ? 'manual' : 'auto'; m.analogSteer = !!(flags & 2); m.analogPedals = !!(flags & 4); m.rim = !!(flags & 16); i.nitro = flags & NITRO ? 1 : 0; }; Object.assign(m, r.mode); i.steer = i.throttle = i.brake = i.handbrake = i.nitro = 0; i.shiftUp = i.shiftDown = false;
     for (const c of r.changes) { for (let n = c.after; n > 0 && this.phase !== 'finish'; n -= 8) { this.events.length = 0; this.steps(Math.min(n, 8), false); } if (this.phase === 'finish') break; if (c.back && this.running) this.back(); i.steer = c.steer / 127; i.throttle = c.gas / 255; i.brake = c.brake / 255; i.handbrake = c.hand / 255; i.shiftUp = c.up; i.shiftDown = c.down; set(c.help, c.flags); }
@@ -135,7 +137,7 @@ export class Game {
   update(realDt: number) {
     const dt = clamp(realDt, 0, .1), I = this.input; this.events.length = 0; this.events.push(...this.struck.splice(0)); if (realDt > 0) this.fps += (1 / Math.max(realDt, 1e-3) - this.fps) * .05; const G = this.car; I.moving = this.phase !== 'countdown' && Math.hypot(G.vx, G.vy) > 1.6; I.reach = reach(this.view.mode); I.low = lowest(this.view.mode, this.cams.open); I.manual = this.settings.gearbox === 'manual'; const sim = this.driving === 'simulation'; I.firm = sim ? SIM.firm : 1; I.travel = !this.auto && !this.mode.ultra && !this.mode.arcade && (this.phase === 'drive' || this.phase === 'countdown') ? this.driver.travel(sim) : null; I.poll(dt); this.commands();
     if (this.phase === 'replay') this.play(dt); else if (this.phase !== 'pause') this.simulate(dt);
-    const c = this.car; weatherAt(c.s, this.weather, this.stage); const ph = this.phase, film = ph === 'replay', line = this.intro && ph === 'countdown' && this.count > COUNT - 2, watch = film ? this.watch : ph === 'menu' ? this.menuCamera : line || (ph === 'finish' && this.endT > 1.6) ? 'trackside' : this.camera, V = this.cams; V.shot = ph === 'menu' ? POSTER : line ? LINE : film ? this.director.at(this.playT).shot : ph === 'finish' && c.s > stopOf(this.stage).from ? this.last : this.director.shotAt(c.s); V.side = ph === 'menu' ? .3 : ph === 'finish' ? -.14 : 0; V.outside = ph === 'menu'; I.keep = watch === 'free'; V.jerks = this.hurt.jerks; V.now = film ? this.playT : this.tick / 480;
+    const c = this.car; weatherAt(c.s, this.weather, this.stage); if (SKIES[this.sky].is) Object.assign(this.weather, SKIES[this.sky].is); const ph = this.phase, film = ph === 'replay', line = this.intro && ph === 'countdown' && this.count > COUNT - 2, watch = film ? this.watch : ph === 'menu' ? this.menuCamera : line || (ph === 'finish' && this.endT > 1.6) ? 'trackside' : this.camera, V = this.cams; V.shot = ph === 'menu' ? POSTER : line ? LINE : film ? this.director.at(this.playT).shot : ph === 'finish' && c.s > stopOf(this.stage).from ? this.last : this.director.shotAt(c.s); V.side = ph === 'menu' ? -.3 : ph === 'finish' ? -.14 : 0; V.outside = ph === 'menu'; I.keep = watch === 'free'; V.jerks = this.hurt.jerks; V.now = film ? this.playT : this.tick / 480;
     if (this.phase !== 'pause' || realDt === 0) this.cams.update(c, watch, this.settings, I.look, dt, this.phase === 'pause', film ? this.playRate : 1); this.show(); if (this.phase === 'drive' || this.phase === 'countdown') this.shake(dt);
   }
 

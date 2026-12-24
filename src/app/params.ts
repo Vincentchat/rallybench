@@ -8,18 +8,21 @@
  *   ?auto=1&s=200                   the computer drives, starts at once
  *   ?keys=ArrowUp:0-9,KeyC:4        scripted keys: code : from - to, in seconds after the start
  *   ?stage=climb                    the second stage; without it the one that was chosen in the menu, for tests the first one
+ *   ?stage=granlia&light=day        the same stage in a light set (src/world/lights.ts), if it has it
  *   …&out=215&dist=6&up=1.6         a camera outside: degrees around the car, distance, height
  *   ?s=300&cam=chase&ghost=12      the car of a best run stands 12 m ahead
+ *   ?drive=ultra                    another car than Arcade: normal, simulation, arcade, boost, ultra
  *   ?s=300&dmg=front:12,left:6:.3   the car that stands there has just been hit (blows: Damage.strike in src/damage/model.ts)
  */
-import type { CameraMode, Quality } from '../types';
+import type { CameraMode, Driving, Quality } from '../types';
+import { lightId, type LightId } from '../world/lights';
 import { STAGES, type StageId } from '../world/stages';
 
 export interface Params {
   /** frame of the film, 1 …, or null = game */
   film: number | null; shot: string;
   /** which stage, null = nobody asks for one */
-  stage: StageId | null;
+  stage: StageId | null; /** and in which light; null = the evening */ light: LightId | null;
   /** place on the stage where the car is put */
   s: number | null; auto: boolean; keys: string | null; cam: CameraMode | null;
   /** 0 = no interface; 'skip' goes past the menu */
@@ -27,6 +30,8 @@ export interface Params {
   /** size of the picture in pixels (else that of the window), size of the world picture in front of the anti-aliasing / size of the output (else dynamic) */
   w: number | null; h: number | null; scale: number | null;
   quality: Quality | null;
+  /** another car than the one that players have */
+  drive: Driving | null;
   /** strength of the sun, rain, fog, motion blur, coarseness of the plants instead of the values of the stage */
   sun: number | null; rain: number | null; fog: number | null; mb: number | null; lod: number | null; grain: number | null;
   /** pictures until window.__ready; in the film mode the last picture stays */
@@ -47,16 +52,21 @@ export interface Params {
   car: string | null;
   /** true when the page is driven by a test: starts without a click, tells the numbers of every frame */
   test: boolean;
+  /** keep the unpacked pictures from one visit to the next (src/core/ready.ts); tests do without */
+  store: boolean;
 }
 
-const CAMS: CameraMode[] = ['cockpit', 'bonnet', 'chase', 'trackside', 'free'], QUALITIES: Quality[] = ['low', 'medium', 'high', 'ultra'];
+const CAMS: CameraMode[] = ['cockpit', 'bonnet', 'chase', 'trackside', 'free'], QUALITIES: Quality[] = ['low', 'medium', 'high', 'very', 'ultra'], DRIVES: Driving[] = ['normal', 'simulation', 'arcade', 'boost', 'ultra'];
+
+/** All that the address may say in a release: the stage and its light. The menu writes them there itself where the browser keeps nothing. */
+export function forPlayers(search: string) { const q = new URLSearchParams(search), s = q.get('stage'), l = q.get('light'); return s ? '?' + new URLSearchParams({ stage: s, ...(l && { light: l }) }) : ''; }
 
 export function readParams(search = location.search): Params {
   const q = new URLSearchParams(search), num = (k: string) => { const v = q.get(k); return v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v); }, on = (k: string, d: boolean) => q.has(k) ? !['0', 'false', 'off'].includes(q.get(k)!) : d;
   const pick = <T extends string>(k: string, list: readonly T[]) => list.includes(q.get(k) as T) ? q.get(k) as T : null;
   const film = num('film') ?? (q.has('shot') ? num('f') ?? 1 : null), still = film !== null, drives = on('auto', false) || q.has('keys') || q.has('s');
   return {
-    film, shot: q.get('shot') ?? 'hero', stage: pick('stage', Object.keys(STAGES) as StageId[]), s: num('s'), auto: on('auto', false), keys: q.get('keys'), cam: pick('cam', CAMS), ui: on('ui', !still), stats: on('stats', false), audio: on('audio', !still), w: num('w'), h: num('h'), scale: num('scale') ?? (still ? 1 : null), quality: pick('quality', QUALITIES),
-    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), test: still || drives || q.has('step') || on('test', false),
+    film, shot: q.get('shot') ?? 'hero', stage: pick('stage', Object.keys(STAGES)), light: lightId(q.get('light')), s: num('s'), auto: on('auto', false), keys: q.get('keys'), cam: pick('cam', CAMS), ui: on('ui', !still), stats: on('stats', false), audio: on('audio', !still), w: num('w'), h: num('h'), scale: num('scale') ?? (still ? 1 : null), quality: pick('quality', QUALITIES), drive: pick('drive', DRIVES),
+    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), store: on('store', !still && !on('test', false)), test: still || drives || q.has('step') || on('test', false),
   };
 }

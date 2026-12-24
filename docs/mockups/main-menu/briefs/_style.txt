@@ -1,0 +1,21 @@
+refs: main-menu/refs/car_front.jpg main-menu/refs/car_low.jpg
+Create ONE finished high-fidelity UI mockup: the MAIN MENU of a PC rally racing game released in 2027, as a real 16:9 landscape in-game screenshot at 1920x1080, seen straight on, edge to edge. No monitor, no frame, no presentation board.
+
+THE TWO REFERENCE IMAGES show the real in-game car and world. Keep this exact car: small boxy 1980s-style white hatchback with wide arches, red and navy livery stripes, number 84 on the door, four round auxiliary lamps between two square headlights, gold wheels, red mirrors. Keep the photographic real-time look of the Nordic forest and the narrow old wet tarmac road.
+
+MOOD: epic, contemporary, arcade. It must feel like the freshest racing game of the year, designed by a top graphic design studio: few elements, very large scale contrast, precise grid, lots of confidence, lots of room for the car.
+
+WHAT MAKES IT MODERN, follow strictly:
+- upright letters only, a heavy neo-grotesque sans with tight spacing. NO italic, NO slanted letters, NO speed-line lettering, no outlines or shadows on letters
+- NO slanted bars, NO parallelograms, NO arrow-shaped buttons, NO stripes, no carbon fibre, no metal, no glow, no glass blur, no gradients on buttons, no neon, no purple
+- right angles or very small corner radius, exact alignment, equal gaps, generous outer margin
+- one accent colour only: rally-sign yellow. Everything else warm white, near-black and the colours of the photo
+- the selected element is unmistakable through size and solid yellow
+
+EXACT TEXT, spelled exactly like this, nothing else written anywhere in the interface:
+- game name: OPEN RALLY
+- four modes, in this order: Rally cup / Single race / Time attack / Online. Rally cup is selected.
+- the car: VARG R4 with the word Garage
+- icon-only buttons without labels: trophy, puzzle piece, gear
+- controller hint: a round A button and the word Select
+No fake small print, no level or XP bar, no currency, no real car makers, no real sponsors, no watermark. It has to be buildable with HTML and CSS on top of a live 3D scene.

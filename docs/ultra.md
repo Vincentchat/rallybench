@@ -1,13 +1,13 @@
 # Ultra arcade
 
-`settings.driving = 'ultra'` (*Settings → Driving → Mode*). It was called Arcade first; that is now a [calmer mode](arcade.md) with weight. The same road, the same rain, and a car that does what no car can do: it turns with the brake to the floor, drifts at 200 km/h and cannot spin. It counts from the next start, behind the menu at once, and has best times, a ghost, points and a world table of its own. The other cars do not notice it: their fingerprints are the same as before.
+`settings.driving = 'ultra'` (*F10 → Ultra arcade*, not in a release). It was called Arcade first; that is now a [calmer mode](arcade.md) with weight, and the one that everybody drives. The same road, the same rain, and a car that does what no car can do: it turns with the brake to the floor, drifts at 200 km/h and cannot spin. Chosen on a stage it begins again, behind the menu it counts at once. It has best times, a ghost, points and a world table of its own. The other cars do not notice it: their fingerprints are the same as before.
 
 ## Driving
 
 * **Brake and steer.** The tail comes out. From then on the stick sets the angle and the throttle keeps the speed. Let the stick go and the car is straight again after about .7 s.
 * **From one side to the other:** brake once more and hold the stick against the drift.
 * **Nitro** is `Y` on a GameCube controller, `X` on the keyboard, a click of the left stick on others; the handbrake button does the same, because there is nothing to pull here. Drifts, jumps and trees passed closely fill the tank. The end of a drift gives a kick for nothing.
-* **Points:** a drift by its angle, speed and length, "Flick" for changing sides, "Air", "Close". Drifts that follow within 2.2 s count more, up to eight times. The points are for the time card, the list is sorted by time.
+* **Points:** a drift by its angle, speed and length, "Flick" for changing sides, "Air", "Close". Drifts that follow within 2.2 s count more, up to eight times. The points are for the results, the list is sorted by time.
 
 | | normal | Ultra arcade |
 |---|---|---|
@@ -37,7 +37,7 @@ Nitro: a long blue flame (`fx/flame.wgsl`), a wider view and a trembling camera 
 
 ## Turning the numbers
 
-F10 in the development server shows other pages in this mode: Bends, Drift, Nitro, Road, and Grip and Car as usual. *Copy JSON* gives the names of `ULTRA` and `ULTRA_CAR` in `params.ts`. As everywhere, a run that was tuned does not count.
+F10 shows other pages in this mode: Bends, Drift, Nitro, Road, and Grip and Car as usual. *Copy JSON* gives the names of `ULTRA` and `ULTRA_CAR` in `params.ts`. As everywhere, a run that was tuned does not count.
 
 Changed numbers change the fingerprint of this mode, so a new world table begins; the others stay. In the browser its best run and times are still kept under the old name (`trollvei84.best.arcade`, `trollvei84.times.arcade`), so nobody lost any.
 

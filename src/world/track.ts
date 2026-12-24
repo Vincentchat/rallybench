@@ -11,7 +11,8 @@
  *  A stage without mirrors (stages.ts) has straight road behind its ends instead. */
 import type { Pack } from '../core/pack.ts';
 import { endAt, foldS, reflect, reflectDir } from './ends.ts';
-import { stageOf, type Stage } from './stages.ts';
+import { inLight, stageOf, type Stage } from './stages.ts';
+import type { LightId } from './lights.ts';
 import { cos, sin } from '../physics/num.ts';
 
 /** One place of the centre line. */
@@ -99,10 +100,10 @@ export class Track {
   readonly solids: Solid[] = [];
   /** seconds that the film's car needs for the stage */
   readonly runTime: number;
-  /** the stage that was loaded last, for things that only need the height of the ground */
-  static last: Track | null = null;
 
   private ds: number; private n: number;
+  /** The middle of the road, every ds metres: for maps. */
+  get points() { return { x: this.X, y: this.Y, z: this.Z }; }
   private X: Float32Array; private Y: Float32Array; private Z: Float32Array; private H: Float32Array; private K: Float32Array; private B: Float32Array;
   private EL: Float32Array; private ER: Float32Array; private OP: Float32Array; private LD: Float32Array; private LV: Float32Array;
   private road: Int16Array; private land: Int16Array; private surf: Uint8Array; private map: Int16Array;
@@ -111,17 +112,17 @@ export class Track {
   // solids in square cells: items[start[c] … start[c + 1]]
   private gx = 0; private gy = 0; private gw = 1; private gh = 1; private start = new Int32Array(2); private items = new Int32Array(0); private rMax = 0;
 
-  constructor(meta: TrackMeta, a: Record<string, any>, runMeta: RunMeta | null, r: Record<string, any>) {
-    this.meta = meta; this.stage = stageOf(meta.stage); this.mirror = this.stage.mirror; this.length = meta.length; this.ds = meta.ds; this.n = a.x.length; this.X = a.x; this.Y = a.y; this.Z = a.z; this.H = a.head; this.K = a.k; this.B = a.bank; this.EL = a.edgeL; this.ER = a.edgeR; this.OP = a.open; this.LD = a.line_d; this.LV = a.line_v;
+  constructor(meta: TrackMeta, a: Record<string, any>, runMeta: RunMeta | null, r: Record<string, any>, light?: LightId) {
+    this.meta = meta; this.stage = inLight(stageOf(meta.stage), light); this.mirror = this.stage.mirror; this.length = meta.length; this.ds = meta.ds; this.n = a.x.length; this.X = a.x; this.Y = a.y; this.Z = a.z; this.H = a.head; this.K = a.k; this.B = a.bank; this.EL = a.edgeL; this.ER = a.edgeR; this.OP = a.open; this.LD = a.line_d; this.LV = a.line_v;
     this.road = a.h_road; this.land = a.h_land; this.surf = a.surf; this.map = a.sdmap; this.runMeta = runMeta; this.runTime = runMeta?.duration ?? 0;
     if (runMeta) { this.hz = runMeta.hz; this.runN = runMeta.n; this.wz = r.wz; for (const k of RUN_KEYS) this.run[k] = r[RUN[k]]; for (const k in r) if (/^(cam|fov|focus)_/.test(k)) this.cams[k] = r[k]; }
-    this.indexSolids(a.solids); Track.last = this;
+    this.indexSolids(a.solids);
   }
 
-  /** From packs that are read already (Node: read the files, then parsePack of core/pack.ts). Without the run, runAt and runAtS stay at zero. */
-  static async from(track: Pack<TrackMeta>, run?: Pack<RunMeta>): Promise<Track> {
+  /** From packs that are read already (Node: read the files, then parsePack of core/pack.ts). Without the run, runAt and runAtS stay at zero. light = the set in which the stage is shown (lights.ts). */
+  static async from(track: Pack<TrackMeta>, run?: Pack<RunMeta>, light?: LightId): Promise<Track> {
     const all = async (p: Pack<any>) => { const k = Object.keys(p.entries), v = await Promise.all(k.map(q => p.get(q))); return Object.fromEntries(k.map((q, i) => [q, v[i]])); };
-    return new Track(track.meta, await all(track), run ? run.meta : null, run ? await all(run) : {});
+    return new Track(track.meta, await all(track), run ? run.meta : null, run ? await all(run) : {}, light);
   }
 
   /** From the asset folder. */

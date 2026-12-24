@@ -1,0 +1,16 @@
+SETTINGS with the page Controls open.
+Top left, large: Settings. On the same line to the right four words as tabs: Game, Controls, Graphics, Sound. Controls is selected: black on a solid yellow box. The others are white.
+Left 40 percent of the picture: the live scene stays completely free: the car in a slide on the wet road, spray, low sun.
+Right 55 percent: a tall near-black rectangle. At its top three connected rectangles: Keyboard, solid yellow with black text, Gamepad and Wheel dark grey with white text.
+Below, nine large calm rows with hairlines, label at the left, at the right one or two warm white square keycaps with black letters:
+Throttle - keys W and an up arrow
+Brake - keys S and a down arrow
+Steer left - keys A and a left arrow
+Steer right - keys D and a right arrow
+Handbrake - key Space
+Nitro - key X
+Camera - key C
+Look back - key V
+Reset car - key R
+The row Nitro is being changed: the whole row is solid yellow with black text, and instead of a keycap it says Press a key
+Bottom left: a round white Y button and the word Reset

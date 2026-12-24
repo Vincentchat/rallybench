@@ -1,0 +1,2 @@
+refs: menus/drawn/rally-cup.png
+REFERENCE 3 is a finished menu page. Give back only its background, continued behind everything: the empty wet road through the evening forest, nobody and no car on it, dark and calm, low sun far at the right edge, soft reflections, a few leaves on the tarmac. Quiet in the middle, no strong highlights there, because panels stand on it. No text at all.

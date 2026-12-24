@@ -1,0 +1,6 @@
+refs: menus/refs/stages.jpg
+RALLY CUP, the page where one starts a cup. REFERENCE 3 shows the three stages from left to right with their road drawn as a white line: a misty fast forest road, a hairpin climb seen from above in low sun, a downhill road in evening sun.
+Top left, large: Rally cup, and behind it on the same line in the same size but in yellow: Nordic
+Middle, from margin to margin: three large rectangular photo tiles of equal size side by side, one for each stage in driving order, with the photo and the white road line of reference 3. In the upper left corner of each tile a huge white figure: 1, 2, 3. At the lower left the name: Trollvei / Trollkleiva / Granlia. At the lower right the length: 1.49 km / 1.73 km / 2.24 km.
+Below, one row on the same grid: a near-black rectangle Rivals with the value 7 between two small arrows; a near-black rectangle Level with the value Medium between two small arrows; and as wide as the third tile the main action, solid yellow: Start cup
+Background: the live scene, calm and darkened, the empty road in the evening forest.

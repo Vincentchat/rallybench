@@ -1,6 +1,6 @@
 /** The numbers behind the handling menu (F10, src/dev): node test/handling.test.ts */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
-import { loadTrack, plane } from './physics.lib.ts';
+import { NORMAL, loadTrack, plane } from './physics.lib.ts';
 import { FIELDS, GROUPS, Handling, fits } from '../src/dev/handling.ts';
 import { ARCADE, ARCADE_CAR, ULTRA, ULTRA_CAR, CAR, CARS, HANDS, HZ, SIM_CAR } from '../src/physics/params.ts';
 import { Car } from '../src/physics/car.ts';
@@ -49,7 +49,7 @@ const field = (t: string) => FIELDS.find(f => f.title === t)!, corner = (set: (H
 
 // a game with other numbers: its runs do not count, the board of times stays the same
 { const finish = (g: Game) => { g.restart(); g.body.place(FINISH - 30, 0, 0, 25); g.input.poll = () => {}; g.input.drive.throttle = 1; for (let k = 0; k < 900 && g.phase !== 'finish'; k++) g.update(1 / 60); return g.hud.result; };
-  const g = new Game(track), H = new Handling(g.body.p, g.driver.hands); g.counts = true; H.set(field('Tarmac grip'), 1.4); g.tuned = H.tuned; const r = finish(g); ok('a tuned run is no best time and has no record', r?.driver === 'tuned' && !r.best && !r.record, r?.driver);
+  const g = new Game(track, null, NORMAL), H = new Handling(g.body.p, g.driver.hands); g.counts = true; H.set(field('Tarmac grip'), 1.4); g.tuned = H.tuned; const r = finish(g); ok('a tuned run is no best time and has no record', r?.driver === 'tuned' && !r.best && !r.record, r?.driver);
   g.restart(); g.tuned = true; H.reset(); g.tuned = false; g.body.place(FINISH - 30, 0, 0, 25); for (let k = 0; k < 900 && g.phase !== 'finish'; k++) g.update(1 / 60); ok('nor one that was tuned only for a while', g.hud.result?.driver === 'tuned', g.hud.result?.driver);
   const q = finish(g); ok('after reset and restart the runs count again', q?.driver === 'player' && !!q.record, q?.driver); }
 ok('params.ts and the number of the physics are untouched', JSON.stringify([CAR, HANDS]) === before && JSON.stringify([ULTRA_CAR, ULTRA]) === ultraBefore && JSON.stringify([ARCADE_CAR, ARCADE]) === arcadeBefore && fingerprint(track) === number, number);

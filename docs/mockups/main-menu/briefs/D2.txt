@@ -1,0 +1,6 @@
+refs: main-menu/D.png
+THIS IS AN EDIT OF REFERENCE 3, the approved main menu. Reproduce it as exactly as possible: same scene, same car, same light, same giant word RALLY standing in the landscape behind the car, same four picture tiles with the yellow strip under Rally cup, same three icons, same lettering. Change only this:
+1. The top left corner is tidied: VARG R4 and the yellow Garage box are gone from there. Above the giant word stands only the small word OPEN, exactly aligned with the left edge of the R.
+2. VARG R4 and beside it the small yellow box Garage now stand at the right side on the empty dark road, just above the tile Online, right-aligned with the right edge of that tile. They do not touch the car.
+3. OPEN and RALLY use the free room and move up a little, and the car sits slightly lower, so that more of the first A and of the first L can be seen above the roof of the car. The word RALLY is easy to read.
+4. The four tiles have exactly equal gaps, and their lower edges and the outer margins are exactly aligned with the left edge of the R and the right edge of the Y.

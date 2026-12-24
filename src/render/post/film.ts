@@ -76,7 +76,7 @@ export class FilmPost {
     const compute = (module: GPUShaderModule, entryPoint: string) => d.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint }, label: `film ${entryPoint}` });
     const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, names: [GPUShaderModule, string][] = [...['reduce', 'see', 'turn', 'guide_1', 'guide_2', 'guide_3', 'guide_4', 'expose', 'down', 'far', 'up'].map(n => [L, n] as [GPUShaderModule, string]), [S, 'gather'], [S, 'choose']];
     const [list, sprite] = await Promise.all([Promise.all(names.map(([x, n]) => compute(x, n))), d.createRenderPipelineAsync({ layout: 'auto', label: 'film sprites', vertex: { module: S, entryPoint: 'throw_sprite' }, fragment: { module: S, entryPoint: 'spark_light', targets: [{ format: HDR, blend: { color: add, alpha: add } }] } })]);
-    this.pipes = Object.fromEntries(names.map(([, n], i) => [n, list[i]])); this.sprite = sprite; await this.full(true);
+    this.pipes = Object.fromEntries(names.map(([, n], i) => [n, list[i]])); this.sprite = sprite; const [a, b, c] = await Promise.all([...this.passes(true), ...(this.quality ? [this.passes(false)[0]] : [])].map(q => d.createRenderPipelineAsync(q))); if (this.quality) { this.negatives = [c, a]; this.negative = a; this.printer = b; } else this.quick = a;
     const n = this.meta.lut.size; this.table = d.createTexture({ size: [n, n, n], dimension: '3d', format: HDR, usage: TEXTURE_BINDING | TEX_DST, label: 'film table' }); d.queue.writeTexture({ texture: this.table }, this.arrays.lut as BufferSource, { bytesPerRow: n * 8, rowsPerImage: n }, [n, n, n]);
     this.spark = d.createTexture({ size: [256, 256, 5], format: 'rg16float', usage: TEXTURE_BINDING | TEX_DST, label: 'film spark' }); d.queue.writeTexture({ texture: this.spark }, this.arrays.spark as BufferSource, { bytesPerRow: 256 * 4, rowsPerImage: 256 }, [256, 256, 5]);
     this.window = this.texture(320, 180, 'r8unorm', TEXTURE_BINDING | TEX_DST, 'window'); d.queue.writeTexture({ texture: this.window }, this.arrays.window as BufferSource, { bytesPerRow: 320 }, [320, 180]);
@@ -84,17 +84,18 @@ export class FilmPost {
 
   private same = true;
   /** The passes at full size; `same`: the HDR picture has the size of the canvas. */
-  private async full(same: boolean) {
+  private full(same: boolean) { this.same = same; if (this.quality) this.negative = this.negatives[+same]; }
+  /** for a picture that is smaller than the canvas, and for one of the same size */ private negatives: GPURenderPipeline[] = [];
+  private passes(same: boolean): GPURenderPipelineDescriptor[] {
     const m = this.module, srgb = this.outFormat.endsWith('-srgb'), make = (entryPoint: string, format: GPUTextureFormat, constants: Record<string, number> = {}): GPURenderPipelineDescriptor => ({ layout: 'auto', label: `film ${entryPoint}`, vertex: { module: m, entryPoint: 'full' }, fragment: { module: m, entryPoint, constants, targets: [{ format }] } });
-    this.same = same; const c = { ENCODED: srgb ? 0 : 1 };
-    if (this.quality) { this.negative = this.device.createRenderPipeline(make('negative', HDR, { SAME_SIZE: same ? 1 : 0 })); this.printer ??= this.device.createRenderPipeline(make('print', this.outFormat, c)); } else this.quick ??= this.device.createRenderPipeline(make('quick', this.outFormat, c));
+    const c = { ENCODED: srgb ? 0 : 1 }; return this.quality ? [make('negative', HDR, { SAME_SIZE: same ? 1 : 0 }), make('print', this.outFormat, c)] : [make('quick', this.outFormat, c)];
   }
 
   // ---------------------------------------------------------------- made for a size
   /** w, h: HDR picture; outW, outH: finished picture. */
   resize(w: number, h: number, outW = w, outH = h) {
     const s = this.size; if (s.w === w && s.h === h && s.W === outW && s.H === outH) return; this.size = { w, h, W: outW, H: outH }; for (const x of this.owned) x.destroy(); this.owned = []; this.perView = new WeakMap();
-    if (this.quality && this.same !== (w === outW && h === outH)) void this.full(w === outW && h === outH);
+    if (this.quality && this.same !== (w === outW && h === outH)) this.full(w === outW && h === outH);
     const own = <T extends { destroy(): void }>(x: T) => { this.owned.push(x); return x; }, P = this.quality ? this.meta.pyramid.full : this.meta.pyramid.half, n = P.levels, cell = 1 << n, fw = Math.max(8, Math.round(P.rows * outW / outH)), fh = P.rows, W = Math.ceil(fw / cell) * cell, H = Math.ceil(fh / cell) * cell, gw = Math.max(2, Math.round(ROWS * outW / outH)), gh = ROWS;
     this.grid = { w: fw, h: fh, bx: (W - fw) >> 1, by: (H - fh) >> 1, gw, gh, W, H };
     const use = TEXTURE_BINDING | STORAGE_BINDING, tex = (x: number, y: number, label: string, extra = 0) => own(this.texture(x, y, HDR, use | extra, label)), view = (t: GPUTexture) => t.createView(), buf = (buffer: GPUBuffer) => ({ buffer });

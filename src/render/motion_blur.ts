@@ -12,15 +12,16 @@ const WHAT = {
   cabin: '@group(1) @binding(4) var depth: texture_depth_2d;\nfn what(p: vec2i) -> vec3f { let q = clamp(vec2i(vec2f(p) + .5 + V.jitter.xy * P.size.xy), vec2i(0), vec2i(P.size.xy) - 1); return vec3f(limit(textureLoad(motion, q, 0).xy * P.k.xy), textureLoad(depth, q, 0)); }',
 };
 export const BLUR = { wide: 9, fine: 5, jitter: 0, most: .12, tol: 1.5 };
-if (typeof location !== 'undefined') for (const [k, v] of new URLSearchParams(location.search)) if (k in BLUR) (BLUR as any)[k] = +v;
+if (typeof location !== 'undefined' && !import.meta.env.RELEASE) for (const [k, v] of new URLSearchParams(location.search)) if (k in BLUR) (BLUR as any)[k] = +v;
 
 export class MotionBlur {
   private layout: GPUBindGroupLayout; private pipes: Record<string, GPURenderPipeline> = {}; private bufs: GPUBuffer[]; private raw!: GPUTexture; private tiles!: GPUTexture; private half!: GPUTexture; private W = 0; private H = 0; readonly tile = 16; private groups = new Map<string, GPUBindGroup>(); private names = new WeakMap<object, number>(); private count = 0;
+  /** its programs are built */ readonly made: Promise<void>;
   constructor(private R: Renderer, private kind: keyof typeof WHAT) {
-    const d = R.gpu.device, { tex, uni } = entry, F2 = 2; this.layout = layoutOf(R.gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2), tex(3, 'float', '2d', F2), ...(kind === 'cabin' ? [tex(4, 'depth', '2d', F2)] : [])]); this.bufs = [0, 1].map(k => d.createBuffer({ size: 64, usage: 72, label: 'motion blur ' + k })); this.build();
+    const d = R.gpu.device, { tex, uni } = entry, F2 = 2; this.layout = layoutOf(R.gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2), tex(3, 'float', '2d', F2), ...(kind === 'cabin' ? [tex(4, 'depth', '2d', F2)] : [])]); this.bufs = [0, 1].map(k => d.createBuffer({ size: 64, usage: 72, label: 'motion blur ' + k })); this.made = this.build(); this.made.catch(() => { /* whoever waits for it hears of it */ });
   }
-  build() {
-    const d = this.R.gpu.device, m = shader(d, `const JITTER = ${BLUR.jitter.toFixed(3)};\n${SHARED}\n${FULLSCREEN}\n${code}\n${WHAT[this.kind]}`, 'motion blur ' + this.kind); for (const n of ['tile_max', 'tile_reach', 'blur_wide', 'blur_fine']) this.pipes[n] = d.createRenderPipeline({ label: `${n} ${this.kind}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.R.frameLayout, this.layout] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: n, targets: [{ format: HDR }] } });
+  private async build() {
+    const d = this.R.gpu.device, m = await this.R.gpu.flow.alone(() => shader(d, `const JITTER = ${BLUR.jitter.toFixed(3)};\n${SHARED}\n${FULLSCREEN}\n${code}\n${WHAT[this.kind]}`, 'motion blur ' + this.kind)); await Promise.all(['tile_max', 'tile_reach', 'blur_wide', 'blur_fine'].map(async n => { this.pipes[n] = await d.createRenderPipelineAsync({ label: `${n} ${this.kind}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.R.frameLayout, this.layout] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: n, targets: [{ format: HDR }] } }); }));
   }
   resize(W: number, H: number) { if (W === this.W && H === this.H) return; this.W = W; this.H = H; const d = this.R.gpu.device, w = Math.ceil(W / this.tile), h = Math.ceil(H / this.tile); for (const t of [this.raw, this.tiles, this.half]) t?.destroy(); this.raw = target(d, { w, h, format: HDR, label: 'ways' }); this.tiles = target(d, { w, h, format: HDR, label: 'ways that reach' }); this.half = target(d, { w: this.kind === 'cabin' ? W : 1, h: this.kind === 'cabin' ? H : 1, format: HDR, label: 'half blurred' }); this.groups.clear(); }
   private id(o: object) { let n = this.names.get(o); if (n === undefined) this.names.set(o, n = this.count++); return n; }

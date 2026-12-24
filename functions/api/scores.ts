@@ -7,9 +7,10 @@
  *   DELETE api/scores  { id }              all runs of this browser
  */
 import { MAX_BODY, TOP, checkPost, checkTimes, cut, tagOf, type Board, type Line, type Post } from '../../src/net/rules.ts';
-import { carOf, read } from '../../src/game/record.ts';
+import { carOf, fingerprint, read } from '../../src/game/record.ts';
 import { drivingOf } from '../../src/types.ts';
 import { MAKE } from '../../src/net/table.ts';
+import { STAGES, stageOf, type Stage } from '../../src/world/stages.ts';
 
 interface Statement { bind(...v: unknown[]): Statement; first<T = any>(): Promise<T | null>; all<T = any>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
 interface Database { prepare(sql: string): Statement; batch(list: Statement[]): Promise<unknown[]> }
@@ -68,12 +69,15 @@ async function allowed(request: Request, env: Env, now: number): Promise<boolean
   const r = await env.DB.prepare('INSERT INTO brake (who, n, hour) VALUES (?1, 1, ?2) ON CONFLICT (who) DO UPDATE SET n = n + 1 RETURNING n').bind(who, hour).first<{ n: number }>(); return (r?.n ?? 0) <= BRAKE;
 }
 
-/** Drives the run again with the physics of this version; the time that comes out counts. null = it does not reach the finish. A run of another version cannot be checked, it stands in a table of its own. */
-let stage: Promise<any> | null = null;
+/** Drives the run again with the physics of this version; the time that comes out counts. null = it does not reach the finish, or belongs to another stage than it says. A run of another version cannot be checked, it stands in a table of its own. */
+const roads = new Map<string, Promise<any>>();
 async function drive_(run: Post, request: Request, env: Env): Promise<Post | null> {
   const [{ checkRun }, { Track }, { parsePack }] = await Promise.all([import('../../src/game/check.ts'), import('../../src/world/track.ts'), import('../../src/core/pack.ts')]);
-  const pack = async (f: string) => parsePack(new Uint8Array(await (await env.ASSETS!.fetch(new URL('/assets/stage/' + f, request.url))).arrayBuffer()), f); stage ??= Promise.all([pack('track.pack'), pack('run.pack')]).then(([a, b]) => Track.from(a, b)); stage.catch(() => { stage = null; });
-  const c = checkRun(await stage, run.record); if (!c.ok) return c.why === 'other physics' ? run : null; const q = c.result, again: Post = { ...run, time: cut(q.time), splits: q.splits.map(cut), pen: Math.round(q.penalties), top: Math.round(q.topSpeed * 100) / 100 }; return checkTimes(again) ? null : again;
+  const pack = async (f: string) => parsePack(new Uint8Array(await (await env.ASSETS!.fetch(new URL('/assets/' + f, request.url))).arrayBuffer()), f);
+  const road = (q: Stage) => { let t = roads.get(q.id); if (!t) { t = Promise.all([pack(q.dir + 'track.pack'), q.film ? pack(q.dir + 'run.pack') : undefined]).then(([a, b]) => Track.from(a, b)); roads.set(q.id, t); t.catch(() => roads.delete(q.id)); } return t; };
+  // nobody gets around the check with the name of the wrong stage
+  const said = stageOf(run.stage), track = await road(said), driving = drivingOf(run); if (fingerprint(track, driving) !== run.board) for (const q of Object.values(STAGES)) if (q !== said && fingerprint(await road(q), driving) === run.board) return null;
+  const c = checkRun(track, run.record); if (!c.ok) return c.why === 'other physics' ? run : null; const q = c.result, again: Post = { ...run, time: cut(q.time), splits: q.splits.map(cut), pen: Math.round(q.penalties), top: Math.round(q.topSpeed * 100) / 100 }; return checkTimes(again) ? null : again;
 }
 
 // ------------------------------------------------------------------ away with it

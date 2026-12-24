@@ -1,8 +1,9 @@
 /** WebGPU device, small helpers and the timer for the passes. */
+import { builders, Flow } from './flow';
 
 export class Unsupported extends Error {}
 
-export interface Gpu { device: GPUDevice; queue: GPUQueue; adapter: GPUAdapter; bc: boolean; timestamps: boolean; canvasFormat: GPUTextureFormat; name: string }
+export interface Gpu { device: GPUDevice; queue: GPUQueue; /** uploads while a menu is open */ flow: Flow; adapter: GPUAdapter; bc: boolean; timestamps: boolean; canvasFormat: GPUTextureFormat; name: string }
 
 export async function initGpu(onLost: (reason: string) => void): Promise<Gpu> {
   if (!('gpu' in navigator)) throw new Unsupported('This browser has no WebGPU.');
@@ -21,7 +22,9 @@ export async function initGpu(onLost: (reason: string) => void): Promise<Gpu> {
   const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
   device.lost.then(i => { if (i.reason !== 'destroyed') onLost(i.message); });
   device.addEventListener('uncapturederror', e => { const m = (e as GPUUncapturedErrorEvent).error.message; if (errors++ < 12) console.error('GPU:', m); });
-  return { device, queue: device.queue, adapter, bc: device.features.has('texture-compression-bc'), timestamps: device.features.has('timestamp-query'), canvasFormat: navigator.gpu.getPreferredCanvasFormat(), name: `${adapter.info.vendor} ${adapter.info.architecture} ${adapter.info.description}`.trim() };
+  // every program that is built ahead takes its turn, whoever asks for it
+  const flow = new Flow(device, builders(navigator.hardwareConcurrency || 8)), draw = device.createRenderPipelineAsync.bind(device), compute = device.createComputePipelineAsync.bind(device); device.createRenderPipelineAsync = q => flow.build(() => draw(q)); device.createComputePipelineAsync = q => flow.build(() => compute(q));
+  return { device, queue: device.queue, flow, adapter, bc: device.features.has('texture-compression-bc'), timestamps: device.features.has('timestamp-query'), canvasFormat: navigator.gpu.getPreferredCanvasFormat(), name: `${adapter.info.vendor} ${adapter.info.architecture} ${adapter.info.description}`.trim() };
 }
 let errors = 0;
 

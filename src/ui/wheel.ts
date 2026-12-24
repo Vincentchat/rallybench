@@ -9,7 +9,7 @@ const steps = [
   'Release the throttle. Hold the brake all the way down.',
   'Release the pedals. Hold the upshift paddle.',
   'Release the other controls. Hold the downshift paddle.',
-  'Hold a button for the handbrake. In Ultra arcade it is the nitro.',
+  'Hold a button for the handbrake.',
   'Check the bars, then center the wheel and release the controls.',
 ];
 const buttons = ['up', 'down', 'hand'] as const;
@@ -19,7 +19,7 @@ export function wheelPage(close: () => void) {
   device.setAttribute('aria-label', 'Wheel');
   const next = h('button', 'wheel-next'), skip = h('button', '', 'Skip'), restart = h('button', '', 'Start over');
   const forget = h('button', '', 'Forget wheel'), back = h('button', '', 'Back');
-  const rows = h('div', 'wheel-bars'), actions = h('div', 'wheel-actions', next, skip, restart, forget);
+  const rows = h('div', 'wheel-bars'), actions = h('div', 'wheel-actions', next, skip, restart, forget, back);
   const bars = ['Steering', 'Throttle', 'Brake'].map(label => {
     const line = h('i'), text = h('b');
     rows.append(h('div', '', label, h('span', '', line), text));
@@ -31,9 +31,8 @@ export function wheelPage(close: () => void) {
     };
   });
   const keys = h('p', 'wheel-keys');
-  const el = h('section', 'page plate wheel-setup', h('div', 'body',
-    h('header', '', h('h1', '', 'Steering wheel'), back), device, count, prompt, rows, keys, message, actions,
-    h('small', '', 'Use Manual in Settings for paddle shifts. Center the wheel and release the pedals before driving.')));
+  const el = h('section', 'page menu settings wheelpage', h('h1', '', 'Steering wheel'), h('div', 'main', h('div', 'panel left wheel-setup', device, count, prompt, rows, keys, message, actions,
+    h('small', '', 'For paddles choose the manual gearbox under Settings, Game. Center the wheel and release the pedals before driving.'))));
   message.setAttribute('role', 'status');
   let step = 0, rest: number[] = [], draft: Partial<Profile> = {}, list = '';
   const pads = () => Array.from(navigator.getGamepads?.() ?? []).filter((g): g is Gamepad => !!g?.connected);

@@ -4,7 +4,7 @@
 // "near": { "//localhost:5199": "//localhost:5198" } = over there the files are kept by a small cache under another address; without an answer from it the usual address is taken.
 import puppeteer from 'puppeteer-core'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), wait = ms => new Promise(r => setTimeout(r, ms));
-const chrome = process.env.CHROME || { darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', win32: (process.env.ProgramFiles ?? '') + '/Google/Chrome/Application/chrome.exe', linux: '/usr/bin/google-chrome' }[process.platform];
+const chrome = process.env.CHROME || { darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', win32: [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean).flatMap(d => [d + '/Google/Chrome/Application/chrome.exe', d + '/Microsoft/Edge/Application/msedge.exe']).sort((a, b) => /msedge/.test(a) - /msedge/.test(b)).find(f => fs.existsSync(f)) ?? 'chrome.exe', linux: '/usr/bin/google-chrome' }[process.platform];
 const args = ['--enable-unsafe-webgpu', '--enable-gpu', '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-frame-rate-limit', '--disable-gpu-vsync', '--enable-webgpu-developer-features'];
 const locks = path.join(os.tmpdir(), 'rally-browsers'); const held = new Set(); process.on('exit', () => { for (const d of held) fs.rmSync(d, { recursive: true, force: true }); }); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(1));
 function take(name) {

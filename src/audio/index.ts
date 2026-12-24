@@ -10,7 +10,7 @@ import type { CarEvent, CarState, Weather } from '../types.ts';
 import type { DamageNow } from '../damage/types.ts';
 import { loadPack, parsePack } from '../core/pack.ts';
 import { type Clips, unpackClips } from './clips.ts';
-import { BEEPS, Controls, type AudioView } from './controls.ts';
+import { BEEPS, Controls, type AudioView, type Road } from './controls.ts';
 import { SR } from './dsp.ts';
 import type { SoundArrays, SoundData, SoundMeta } from './kit.ts';
 import type { ToWorklet } from './worklet.ts';
@@ -52,6 +52,8 @@ export class GameAudio {
 
   /** The things beside the road (Track.solids): a tree sounds different from a stone. */
   setSolids(solids: ArrayLike<{ type: string }> | null) { this.controls.solids = solids; }
+  /** The road of a stage that audio.pack does not know; null = the first stage. */
+  setRoad(road: Road | null) { this.controls.road = road; }
   /** Once per picture. dt = seconds since the last picture, on the clock of the game. */
   update(car: CarState, events: readonly CarEvent[], weather: Weather, view: AudioView, dt: number, damage: DamageNow | null = null) {
     const C = this.controls; if (!this.wanted || this.paused || dt <= 0 || this.context?.state !== 'running') { C.reset(); C.events.length = 0; return; }

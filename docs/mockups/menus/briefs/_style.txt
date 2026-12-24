@@ -1,0 +1,16 @@
+refs: main-menu/D2.png main-menu/refs/car_low.jpg
+Create ONE finished high-fidelity UI mockup of a PC rally racing game released in 2027, as a real 16:9 landscape in-game screenshot at 1920x1080, seen straight on, edge to edge. No monitor, no frame, no presentation board.
+
+REFERENCE 1 is the approved main menu of this game. It is the LOCKED STYLE. The new screen must look like the next screen of the same game, made by the same designer on the same day:
+- the same lettering: upright heavy neo-grotesque sans, tight spacing, names in sentence case like Rally cup, warm white on the picture, black on yellow. NO italic, NO slanted letters
+- the same rectangular photographic tiles with right angles and a hairline outline; the name at the lower left inside the tile
+- the selected tile is larger and has the same solid yellow strip with its name in black
+- the same single accent colour: solid rally-sign yellow, only for what is selected and for the main action. The main action is a solid yellow rectangle with black letters
+- the same plain white icons without boxes
+- the same outer margins and equal gaps, everything on one strict grid
+- the same photographic world: Nordic autumn forest, narrow old wet tarmac road, low golden evening sun, water spray, a few leaves
+REFERENCE 2 is the real in-game car. Keep exactly this car wherever a car is shown: small boxy 1980s-style white hatchback with wide arches, red and navy livery stripes, number 84 on the door, four round auxiliary lamps between two square headlights, gold wheels, red mirrors.
+
+RULES FOR EVERY SCREEN: Do not show the game name OPEN RALLY. Bottom right: a round white A button with the word Select and a round white B button with the word Back. Lists and tables stand on flat near-black rectangles, solid enough to read well. NO slanted bars, NO parallelograms, NO arrow-shaped buttons, NO stripes, no gradients on buttons, no glow, no glass blur, no neon, no purple. Large text that can be read from a sofa, few elements, strong scale contrast. It has to be buildable with HTML and CSS on top of a live 3D scene. Only the text given below is written in the interface, spelled exactly, nothing else: no fake small print, no level or XP bar, no currency, no real car makers, no real sponsors, no watermark.
+
+THIS SCREEN:

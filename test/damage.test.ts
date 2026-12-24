@@ -1,5 +1,5 @@
 /** The damage model: only listens to the drive, always gives the same, knows its state at every time.   node test/damage.test.ts */
-import { loadTrack } from './physics.lib.ts';
+import { NORMAL, loadTrack } from './physics.lib.ts';
 import { planFor, STYLES } from './physics.drivers.ts';
 import { playGame } from './physics.replay.ts';
 import { Car } from '../src/physics/car.ts';
@@ -10,7 +10,6 @@ import { displace, press } from '../src/damage/field.ts';
 import { infoOf } from '../src/damage/parts.ts';
 import { crash, play } from './damage.crashes.ts';
 import { COUNT, ID, PARTS, type DamageState } from '../src/damage/types.ts';
-import { DEFAULT_SETTINGS } from '../src/types.ts';
 
 let bad = 0, all = 0; const ok = (name: string, good: boolean, note: unknown = '') => { all++; if (!good) bad++; console.log(`  ${good ? 'ok  ' : 'BAD '} ${name.padEnd(74)} ${note}`); };
 const track = await loadTrack(), plan = planFor(track);
@@ -20,14 +19,14 @@ console.log('the drive does not know of it'); ok('fingerprint of the physics', f
   const run = (hear: boolean) => { const c = new Car(track), D = new Damage(track); let t = 0; if (hear) c.body.onTouch = q => D.touch(q, t, c); c.place(300, .5, 0, 26); for (let k = 0; k < 480 * 6; k++) { t = k / 480; c.step({ steer: .2, throttle: 1, brake: 0, handbrake: 0, rear: 1, clutch: 0 }); if (hear) D.step(t, c); } return { at: [...c.pos, ...c.vel].join(), D }; };
   const probe = (() => { try { return run(true); } catch { return null; } })(); if (probe) ok('same place and speed after six wild seconds', probe.at === run(false).at, `${probe.D.dents.length} dents`);
 }
-console.log('blows'); const game = new Game(track, null, { ...DEFAULT_SETTINGS }); game.counts = false;
+console.log('blows'); const game = new Game(track, null, NORMAL); game.counts = false;
 const after = (text: string) => { game.start(); for (let k = 0; k < 30; k++) game.update(1 / 60); game.strike(text); for (let k = 0; k < 20; k++) game.update(1 / 60); return game.damage; }, lost = (d: ReturnType<typeof after>) => PARTS.filter((_, i) => d.state.fate[i].gone <= d.t), hangs = (d: ReturnType<typeof after>) => PARTS.filter((_, i) => d.state.fate[i].loose <= d.t && d.state.fate[i].gone > d.t);
 { const d = after('front:.8'); ok('.8 m/s against a tree: nothing gets lost', lost(d).length === 0 && hangs(d).length === 0, `depth ${d.state.dents[0]?.depth.toFixed(3)}`); }
 { const d = after('front:4'); ok('4 m/s: bumper hangs, nothing big is gone', hangs(d).includes('bumperF') && !lost(d).includes('bumperF') && !lost(d).includes('bonnet'), `${hangs(d)} | ${lost(d)}`); }
 { const d = after('front:12'); ok('12 m/s: bumper and pod gone, bonnet loose, windscreen cracked, steam', lost(d).includes('bumperF') && lost(d).includes('pod') && hangs(d).includes('bonnet') && d.state.stars.length > 0 && d.state.steam < 9, `${lost(d)}`); }
 { const seen = new Set<string>(); let road = 0, side = true, first = 1; for (let k = 0; k < 24; k++) for (const blow of ['front:12', 'front:12:.6', 'front:12:-.6', 'front:36']) { game.start(); for (let i = 0; i < 10 + k; i++) game.update(1 / 60); game.strike(blow); const S = game.damage.state.stars; for (const q of S) if (q.x > -.15 && q.x < .3 && q.z < .87 + .56 * .8) road++; first = Math.min(first, S[0].force); if (blow.length > 8 && Math.sign(S[0].x) !== Math.sign(+blow.slice(9))) side = false; seen.add(S.map(q => q.x.toFixed(2)).join()); } ok('cracks in the windscreen: large, on the side of the blow, every time elsewhere, never where the driver looks', !road && side && first >= .8 && seen.size > 40, `${seen.size} of 96, force ${first.toFixed(2)}`); const twice = [0, 1].map(() => JSON.stringify(after('front:36').state.stars)); ok('… but the same for the same drive', twice[0] === twice[1]); }
 { // the windscreen gives way to the sum of all blows
-  const W = ID.windscreen, own = new Game(track, null, { ...DEFAULT_SETTINGS }); own.counts = false; const run = (n: number) => { for (let k = 0; k < n; k++) own.update(1 / 60); }, blows = (text: string, times: number) => { own.start(); run(30); for (let i = 0; i < times; i++) { own.strike(text); run(20); } const at = own.damage.t; run(300); const { fate, stars, bursts } = own.damage.state, f = fate[W]; return { stars: stars.length, crazed: f.loose, out: f.gone, at, fell: bursts.filter(b => b.part === W && b.force === 1).length }; };
+  const W = ID.windscreen, own = new Game(track, null, NORMAL); own.counts = false; const run = (n: number) => { for (let k = 0; k < n; k++) own.update(1 / 60); }, blows = (text: string, times: number) => { own.start(); run(30); for (let i = 0; i < times; i++) { own.strike(text); run(20); } const at = own.damage.t; run(300); const { fate, stars, bursts } = own.damage.state, f = fate[W]; return { stars: stars.length, crazed: f.loose, out: f.gone, at, fell: bursts.filter(b => b.part === W && b.force === 1).length }; };
   for (const [text, times] of [['front:18', 1], ['front:12', 3], ['front:8', 8], ['left:12:.5', 1]] as const) { const q = blows(text, times); ok(`windscreen, ${times} × ${text}: crazed at once, then it stays in its frame`, q.stars === 4 && q.crazed <= q.at + .1 && q.out === Infinity && q.fell === 0, `${q.stars} stars`); }
   const body = (own as any).body as Car; for (const [name, act] of [['one more blow', () => own.strike('front:12')], ['a hard landing', () => { body.pos[2] += .6; }]] as const) { blows('front:18', 1); const t = own.damage.t; act(); let hit = Infinity, was = body.vel[2]; for (let k = 0; k < 90 && own.damage.state.fate[W].gone > own.damage.t; k++) { run(1); if (body.vel[2] - was > .6 && hit === Infinity) hit = own.damage.t; was = body.vel[2]; } if (name === 'one more blow') hit = t; const f = own.damage.state.fate[W]; run(60); ok(`… ${name}, and it is out at that moment, once`, f.gone < hit + .15 && own.damage.state.bursts.filter(b => b.part === W && b.force === 1).length === 1, `${(1e3 * (f.gone - hit)).toFixed(0)} ms later`); }
   { const q = blows('front:32', 1); ok('… 32 m/s: gone at once', q.out < q.at && q.out > q.crazed && q.crazed > .4, `${(1e3 * (q.out - q.crazed)).toFixed(0)} ms after it was crazed`); }

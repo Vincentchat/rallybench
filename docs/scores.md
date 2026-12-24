@@ -1,6 +1,6 @@
 # The leaderboard
 
-"Best times" has two tabs. *This computer* are the ten best runs of this browser. *World* are the best 100 drivers of everybody, with the own place below them, also when that is number 4,212. The time card after the finish shows the place, the seconds to the first and to the next one. Without a server the game works the same, the world stays empty and the best run is sent another time.
+The page "Time attack" has two tabs. *Mine* are the ten best runs of this browser. *World* are the best 100 drivers of everybody, with the own place below them, also when that is number 4,212. The results after a time attack show the place and the seconds to the first. Without a server the game works the same, the world stays empty and the best run is sent another time.
 
 | File | Content |
 | --- | --- |
@@ -8,7 +8,7 @@
 | `schema.sql` | tables for D1 (Cloudflare) and every other SQLite |
 | `src/net/rules.ts`, `rude.ts`, `name.ts`, `table.ts` | shared by game, server and tests: what a run, a name and the table look like |
 | `src/net/scores.ts` | the game's side: sends the best run, asks for the table, keeps what could not be sent |
-| `src/ui/times.ts`, `entry.ts`, `driver.ts` | the page, the entry form with the name, what is stored about the driver |
+| `src/ui/times.ts`, `entry.ts`, `driver.ts` | place and lines of the table, the page that asks for the name, what is stored about the driver |
 | `tools/scores_server.ts` | the same server inside of `npm run dev` and `npm run preview`, table in `.scores/` |
 | `tools/check_runs.mjs` | drives the best runs again and finds the forged ones |
 | `test/scores.test.ts` | `node test/scores.test.ts`: names, rules, server, with runs that are really driven |
@@ -18,11 +18,11 @@ On your own computer there is nothing to do: `npm run dev`, drive, look. Delete 
 ## The way of a run
 
 1. While somebody drives, the game writes down what the hands do (`src/game/record.ts`): 0.6 to 3 kB with keys, about 13 kB with a gamepad.
-2. At the finish line the run is sent, if it is the best one of this name on this computer. The time card comes 1.6 s later, usually the place is there by then.
+2. At the finish line the run is sent, if it is the best one of this name on this computer. The results come 1.6 s later, usually the place is there by then.
 3. The server looks whether the run can have happened (below), keeps the best run of every driver and answers with the table.
 4. The place comes out of the table itself for the first 100, below that out of a list how many drivers needed how many tenths of a second. So nobody has to count all runs, and every answer is the same for everybody.
 
-A *driver* is a nickname together with a random number that the browser makes up. The same nickname can therefore stand in the table several times. A *board* is the fingerprint of the physics and the stage (0 to 65535): when the car or the road changes, old times cannot be compared, and a new table begins by itself. The old one stays in the database. The simulation is another car, so it has another number and another table; its runs say so (`sim: true`), because they may be faster. The same goes for the arcade mode (`arcade: true`), for that with the exit boost (`arcade: true, boost: true`) and for Ultra arcade (`ultra: true`), whose points are not sent. The record knows its car, too, and both have to say the same.
+A *driver* is a nickname together with a random number that the browser makes up. The same nickname can therefore stand in the table several times. A *board* is the fingerprint of the physics and the stage (0 to 65535): when the car or the road changes, old times cannot be compared, and a new table begins by itself. So each stage has its own tables; a run of the second one also carries `stage: "climb"`, and the server drives it again on that road (`tools/check_runs.mjs … stage=climb` does the same by hand). The old one stays in the database. The simulation is another car, so it has another number and another table; its runs say so (`sim: true`), because they may be faster. The same goes for the arcade mode (`arcade: true`), for that with the exit boost (`arcade: true, boost: true`) and for Ultra arcade (`ultra: true`), whose points are not sent. The record knows its car, too, and both have to say the same.
 
 Runs of the computer, of tests and films are never sent (`RunResult.driver`, `UIOptions.test`).
 
@@ -34,7 +34,7 @@ Runs of the computer, of tests and films are never sent (`RunResult.driver`, `UI
 * No addresses, no user agents, no countries, no cookies, no times of day.
 * In the browser (`localStorage`): `trollvei84.driver` (name, random number), `trollvei84.world` (best times that were sent, runs that wait), `trollvei84.times` and `trollvei84.times.sim`, `trollvei84.settings`.
 
-Everybody can take the own runs back: menu, *Driver*, "Remove my times from the world table". Whoever empties the browser's storage first can no longer do that alone; then the owner of the site removes the line, see below.
+Everybody can take the own runs back: Settings, Game, "Remove my world times". Whoever empties the browser's storage first can no longer do that alone; then the owner of the site removes the line, see below.
 
 ## What the server refuses
 

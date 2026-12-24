@@ -45,6 +45,8 @@ export const MADE = { earth: 0, wood: 1, stone: 2, metal: 3, thin: 4, tree: 5, s
 const MADE_OF: Record<string, number> = { stump: MADE.wood, log: MADE.wood, stack: MADE.wood, boulder: MADE.stone, culvert: MADE.stone, sign: MADE.metal, post: MADE.thin, pole: MADE.thin, fence: MADE.thin, board: MADE.thin, bush: MADE.soft, tape: MADE.soft };
 
 /** What a blow lands on. Without a solid it is the ground: tarmac up to 3 m from the middle of the road, soil beside it (a car on its roof has no wheel that could tell). */
+/** What the sound wants to know about a road: how open the wood is there, whether a repair patch lies there (Track has both). */
+export interface Road { sample(s: number): { open: number }; surface(s: number, d: number): { patch: number } }
 const madeOf = (e: CarEvent, d: number, solids: ArrayLike<{ type: string }> | null) => e.solid === undefined ? (Math.abs(d) < 3 ? MADE.road : MADE.earth) : MADE_OF[solids?.[e.solid]?.type ?? ''] ?? MADE.tree;
 
 /** Load of a wheel at rest, N; half track and axles, m; sweep of the wiper, rad, and its highest speed, rad/s. */
@@ -57,6 +59,7 @@ export class Controls {
   readonly row = new Float32Array(C.size); /** four numbers per event */ readonly events: number[] = [];
   /** how open the wood is along the stage, one value every `openStep` metres; repair patches of the road, one bit per 25 × 12.5 cm */
   open: Float32Array | null = null; openStep = 10; patch: Uint8Array | null = null;
+  /** both lists belong to the first stage; on another one its own road is asked */ road: Road | null = null;
   /** the things beside the road, for `solid` of the events */ solids: ArrayLike<{ type: string }> | null = null;
   volumes = [.8, 1, 1];
   /** speed of the pictures, from the clock of the car: 1, less in the slow motion of a replay */ rate = 1; /** a replay is held or winds: nothing to be heard */ still = false; private odd = 0; private slow = 0; private ran = false;
@@ -84,7 +87,7 @@ export class Controls {
     // loose things in the car answer to the jolts of the body
     const jolt = Math.max(Math.abs(car.az) / 7, Math.abs(car.az - this.az) / dt / 200); if (this.rat[0] > .62 && this.rat[0] >= this.rat[1] && this.rat[0] > jolt) ev.push(EV.rattle, Math.min(this.rat[0], 2.2), 0, -1); this.rat[1] = this.rat[0]; this.rat[0] = jumped ? 0 : jolt; this.az = car.az; r[C.jolt] = clamp(car.az, -12, 14);
     r[C.rain] = clip01(weather.rain); this.wiper(view.wiperPhase ?? (weather as Weather & { wiperPhase?: number }).wiperPhase, weather.rain, dt);
-    if (this.open) { const q = clamp(car.s / this.openStep, 0, this.open.length - 1.001), i = q | 0; r[C.open] = this.open[i] + (this.open[i + 1] - this.open[i]) * (q - i); } else r[C.open] = .3;
+    if (this.road) r[C.open] = this.road.sample(car.s).open; else if (this.open) { const q = clamp(car.s / this.openStep, 0, this.open.length - 1.001), i = q | 0; r[C.open] = this.open[i] + (this.open[i + 1] - this.open[i]) * (q - i); } else r[C.open] = .3;
     this.broken(damage); this.listener(car, view, dt); r[C.master] = this.volumes[0]; r[C.engine] = this.volumes[1]; r[C.effects] = this.volumes[2];
     for (const e of events) { const k = EV[e.type]; if (k === undefined) continue; /* nitro: flame after flame, and only the first one bangs */ if (e.type === 'backfire' && e.side === 1) { const old = this.lit; this.lit = car.t; if (Math.abs(car.t - old) < .2) continue; } if (e.type === 'bang' && e.wheel >= 0) this.quiet[e.wheel] = .07; const blow = k === EV.hit || k === EV.scrape || k === EV.crunch; ev.push(k, clamp(k === EV.crunch && e.strength >= 1 ? this.lost(e.t, damage) : e.strength, 0, 2), clamp(e.side, -1, 1), blow ? madeOf(e, car.d, this.solids) + (e.top ? ROOF : 0) : e.part ?? e.wheel); }
     if (car.handbrake > .3 && this.hand <= .3) ev.push(EV.lever, .7, 0, -1); this.hand = car.handbrake; this.t = car.t; this.cx = car.x; this.cy = car.y; this.s = car.s; this.d = car.d; this.first = false;
@@ -120,7 +123,7 @@ export class Controls {
     }
     r[C.air] = air; r[C.scrub] = Math.min(1.35, slip + .35 * clip01((Math.abs(car.ay) - 4.5) / 2.2) * (1 - air)) * clip01(v / 3); r[C.spin] = spin;
   }
-  private patched(s: number, d: number) { const p = this.patch, i = Math.floor(s * 4), j = Math.floor((d + 2.5) * 8); return p && i >= 0 && j >= 0 && j < 40 && i * 5 + 4 < p.length ? (p[i * 5 + (j >> 3)] >> (j & 7)) & 1 : 0; }
+  private patched(s: number, d: number) { if (this.road) return Math.abs(d) < 2.5 && this.road.surface(s, d).patch > .5 ? 1 : 0; const p = this.patch, i = Math.floor(s * 4), j = Math.floor((d + 2.5) * 8); return p && i >= 0 && j >= 0 && j < 40 && i * 5 + 4 < p.length ? (p[i * 5 + (j >> 3)] >> (j & 7)) & 1 : 0; }
 
   private wiper(phase: number | undefined, rain: number, dt: number) {
     const r = this.row, ev = this.events; if (phase === undefined || !Number.isFinite(phase)) { if (this.own > 0 || rain > .06) { this.own += dt; if (this.own > 1.18) this.own = rain > .06 ? this.own - 1.18 + 1e-4 : 0; } phase = this.own < 1.08 ? this.own / 1.08 : 0; }

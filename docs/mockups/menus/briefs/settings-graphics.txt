@@ -1,0 +1,11 @@
+SETTINGS with the page Graphics open.
+Top left, large: Settings. On the same line to the right four words as tabs: Game, Controls, Graphics, Sound. Graphics is selected: black on a solid yellow box. The others are white.
+Left 40 percent of the picture: the live scene stays completely free, so that one sees at once what a setting changes: the car in a slide on the wet road with strong reflections of forest and sun.
+Right 55 percent: a tall near-black rectangle with large calm rows, label at the left, value at the right, hairlines between the rows.
+At its top one wide row of five connected rectangles: Low / Medium / High / Very high / Ultra. Very high is solid yellow with black text, the others dark grey with white text.
+Below, nine rows in three groups, each group with a small grey heading:
+Display: Full screen with a yellow flat switch that is on; Resolution 2560 x 1440 between two small arrows; Render scale with a flat slider and 100 %
+Quality: Forest Ultra; Shadows High; Reflections High, each value between two small arrows
+Effects: Motion blur with a flat slider and 60 %; Film grain with a flat slider and 30 %; Field of view with a flat slider and 66
+The row Reflections has the focus: the whole row is warm white with black text.
+Bottom left: a round white Y button and the word Reset

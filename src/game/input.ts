@@ -2,17 +2,20 @@
 import type { DriveInput } from '../types.ts';
 import { Wheel, calibrated, isWheel } from './wheel.ts';
 import { Hands, kindOf, padConfig, standardPad } from './pad.ts';
+import { actionOf, keysOf, type KeyAction } from './keys.ts';
 import { CURVE, newInput } from '../physics/driver.ts';
 import { clamp } from './mat.ts';
 
 export type Action = 'pause' | 'camera' | 'restart' | 'reset' | 'hud' | 'shiftUp' | 'shiftDown' | 'away';
-const KEYS: Record<string, Action> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', Enter: 'restart', NumpadEnter: 'restart', KeyR: 'reset', Backspace: 'reset', KeyH: 'hud', ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyZ: 'shiftDown' };
+/** What happens once when a key goes down; which key it is stands in keys.ts, only the pause is always the same. */
+const ONCE: Partial<Record<KeyAction, Action>> = { camera: 'camera', restart: 'restart', reset: 'reset', hud: 'hud', gearUp: 'shiftUp', gearDown: 'shiftDown' };
+const onceOf = (code: string): Action | undefined => { if (code === 'Escape' || code === 'KeyP') return 'pause'; const a = actionOf(code); return a ? ONCE[a] : undefined; };
 /** Keys that would do something in the browser: leave the page for its buttons, open the search. (Ctrl is not used at all: with W it closes the tab.) */
 const EAT = new Set(['Tab', 'Slash', 'Quote']);
 /** Standard layout, after pad.ts has applied the player's set-up: left stick steers, RT throttle, LT brake, A handbrake, B look back, X camera, Y back to the road, RB / LB gears, View restart, Menu pause, 16 (none of the pad itself) nitro. (A GameCube controller: A or R throttle, B or L brake, X handbrake, Y nitro, D-pad gears.) */
 const PAD: Record<number, Action> = { 5: 'shiftUp', 4: 'shiftDown', 2: 'camera', 3: 'reset', 8: 'restart', 9: 'pause' };
-/** The keys for driving */
-const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyX', 'KeyW', 'KeyA', 'KeyS', 'KeyD']), SIDE: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+/** The keys for driving are held. */
+const HOLD = new Set<KeyAction>(['throttle', 'brake', 'left', 'right', 'handbrake', 'nitro']), sideOf = (code: string, old: number) => { const a = actionOf(code); return a === 'left' ? -1 : a === 'right' ? 1 : old; };
 
 export class Input {
   private wheel = new Wheel();
@@ -40,9 +43,9 @@ export class Input {
     const on = (t: EventTarget, n: string, f: (e: any) => void, o?: AddEventListenerOptions) => { t.addEventListener(n, f, o); this.off.push(() => t.removeEventListener(n, f, o)); };
     on(win, 'keydown', (e: KeyboardEvent) => {
       // Cmd and Alt lie beside the space bar and are hit by mistake: with an arrow they would leave the page, with S open a window. So the keys for driving stay with the game; all others belong to the browser then
-      const hold = HOLD.has(e.code); if (!this.enabled || (!hold && (e.metaKey || e.altKey)) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '')) return; if (hold || KEYS[e.code] || (EAT.has(e.code) && !e.ctrlKey)) e.preventDefault();
+      const act = actionOf(e.code), hold = !!act && HOLD.has(act); if (!this.enabled || (!hold && (e.metaKey || e.altKey)) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '')) return; if (hold || onceOf(e.code) || (EAT.has(e.code) && !e.ctrlKey)) e.preventDefault();
       // a repeated key is still held: it was pressed before the game listened, or before the window lost the focus
-      this.down.add(e.code); if (e.repeat) return; this.fresh.add(e.code); const a = KEYS[e.code]; if (a) this.queue.push(a);
+      this.down.add(e.code); if (e.repeat) return; this.fresh.add(e.code); const a = onceOf(e.code); if (a) this.queue.push(a);
     });
     // macOS says nothing about keys that are let go while Cmd is down: better none is held then than one for ever
     on(win, 'keyup', (e: KeyboardEvent) => { this.down.delete(e.code); if (e.key === 'Meta') this.down.clear(); }); on(win, 'blur', () => { this.down.clear(); this.fresh.clear(); this.drag = false; }); if (win.document) on(win.document, 'visibilitychange', () => { if (win.document.hidden) this.queue.push('away'); });
@@ -58,12 +61,12 @@ export class Input {
   clear() { this.down.clear(); this.fresh.clear(); this.queue.length = 0; this.actions.clear(); this.hands.length = 0; }
   has(...k: string[]) { for (const q of k) if (this.down.has(q) || this.fresh.has(q)) return true; return false; }
   /** −1, 0 or 1. Both sides at once: the key that was pressed last counts, so a quick change from one side to the other does not wait for the first finger. */
-  private side() { let x = 0; for (const q of this.fresh) x = SIDE[q] ?? x; for (const q of this.down) x = SIDE[q] ?? x; return x; }
+  private side() { let x = 0; for (const q of this.fresh) x = sideOf(q, x); for (const q of this.down) x = sideOf(q, x); return x; }
 
   /** Once per frame, before the physics. */
   poll(dt: number) {
     const o = this.drive, L = this.look; this.actions.clear(); for (const a of this.queue) this.actions.add(a); this.queue.length = 0; this.analogSteer = this.analogPedals = this.rim = false;
-    let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has('ArrowUp', 'KeyW') ? 1 : 0, brake = this.enabled && this.has('ArrowDown', 'KeyS') ? this.firm : 0, hand = this.enabled && this.has('Space') ? 1 : 0, nitro = this.enabled && this.has('KeyX') ? 1 : 0, lx = (this.has('KeyL') ? 1 : 0) - (this.has('KeyJ') ? 1 : 0), ly = (this.has('KeyI') ? 1 : 0) - (this.has('KeyK') ? 1 : 0), back = this.has('KeyV', 'KeyB'); this.fresh.clear();
+    let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has(...keysOf('throttle')) ? 1 : 0, brake = this.enabled && this.has(...keysOf('brake')) ? this.firm : 0, hand = this.enabled && this.has(...keysOf('handbrake')) ? 1 : 0, nitro = this.enabled && this.has(...keysOf('nitro')) ? 1 : 0, lx = (this.has('KeyL') ? 1 : 0) - (this.has('KeyJ') ? 1 : 0), ly = (this.has('KeyI') ? 1 : 0) - (this.has('KeyK') ? 1 : 0), back = this.has(...keysOf('lookBack')); this.fresh.clear();
     const pads = this.enabled && typeof navigator !== 'undefined' ? navigator.getGamepads?.() ?? [] : [];
     const armed = this.wheel.active, wheel = this.focused && this.enabled ? this.wheel.poll(pads) : null;
     if (!this.enabled) { this.wheel.reset(); this.hands.length = 0; }

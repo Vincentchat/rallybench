@@ -41,7 +41,7 @@ fn screen_slope(rel: vec3f, n: vec3f, h: f32) -> vec3f { let a = dpdx(rel); let 
 fn land_ground(i0: LandIn) -> Ground {
   var i = i0; if (REF > 0) { let q = fract(noise4(i.pix.xy, F.frame).xy + fract(f32(F.frame) * vec2f(.7548777, .5698403))) - .5; i.xy += dpdx(i0.xy) * q.x + dpdy(i0.xy) * q.y; i.m += dpdx(i0.m) * q.x + dpdy(i0.m) * q.y; i.k += dpdx(i0.k) * q.x + dpdy(i0.k) * q.y; }
   let near = 1 - REF; var p: Spot; p.xy = i.xy; p.origin = i.origin; p.dx = dpdx(i0.xy) * near; p.dy = dpdy(i0.xy) * near; let geo = normalize(i.normal); var side = 0u;
-  if (STEEP) {                                                                                       // from above, from the east or from the north, whatever looks straighter at the surface; in between the pixels take turns
+  if (A.how.z > 0) {                                                                                       // from above, from the east or from the north, whatever looks straighter at the surface; in between the pixels take turns
     let a = pow(abs(geo), vec3f(8)); let up = i.rel.z + V.cam.z; let dz = vec2f(dpdx(i0.rel.z), dpdy(i0.rel.z)) * near; let t = noise4(i.pix.xy, F.frame).z * (a.x + a.y + a.z);
     if (t < a.x) { side = 1; p.xy = vec2f(i.xy.y, up); p.origin = vec2f(i.origin.y, 0); p.dx = vec2f(p.dx.y, dz.x); p.dy = vec2f(p.dy.y, dz.y); } else if (t < a.x + a.y) { side = 2; p.xy = vec2f(i.xy.x, up); p.origin = vec2f(i.origin.x, 0); p.dx = vec2f(p.dx.x, dz.x); p.dy = vec2f(p.dy.x, dz.y); }
   }

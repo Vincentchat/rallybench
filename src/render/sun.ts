@@ -10,16 +10,16 @@ import { shader, target } from '../core/gpu';
 import { mat4, type Mat4 } from '../core/math';
 import { DEPTH, VIEW_BYTES, entry, layoutOf } from './layouts';
 import { SHARED } from './shared';
-import { stageHere } from '../world/stages';
+import type { Stage } from '../world/stages';
 import type { Renderer } from './renderer';
-import type { FrameInput } from './parts';
+import type { FrameInput, Piece, StageSet } from './parts';
 import shaftCode from './wgsl/shaft.wgsl?raw';
 
 type Four = [number, number, number, number];
 /** box: u0, a0, u1, a1 in metres (u = to the right of the sun, a = towards it); vol, height, ground: x, y, w, h in the textures */
 interface Box { box: Four; vol: Four; height: Four; ground?: Four }
 interface BakedSun { name: string; azimuth: number; elevation: number; dir: number[]; right: number[]; ahead: number[]; fine: Box; wide: Box; mean: Box }
-interface SunMeta { layers: number; step: number; look: number; volume: { size: [number, number, number]; file: string; columns: number }; ground: { size: [number, number]; file: string }; height: [number, number]; suns: BakedSun[] }
+interface SunMeta { layers: number; step: number; look: number; /** half the width of the disc in degrees; missing = .8, the lamp of the film */ disc?: number; volume: { size: [number, number, number]; file: string; columns: number }; ground: { size: [number, number]; file: string }; height: [number, number]; suns: BakedSun[] }
 
 const AIR: GPUTextureFormat = 'rg16float', GRAY: GPUTextureFormat = 'r8unorm', RAD = Math.PI / 180, CAR_MAP = 1024;
 /** Light camera of CarLayer.prepare (cabin.ts): looks at this point of the car (metres in car space) from 6 m away, picture 5.2 m wide, depth from 3 to 9 m. */
@@ -31,10 +31,10 @@ const TRIANGLE = `struct O { @builtin(position) p: vec4f, @location(0) @interpol
 const SHRINK = `@group(0) @binding(0) var t: texture_depth_2d; ${TRIANGLE}
 @fragment fn f(o: O) -> @builtin(frag_depth) f32 { let q = vec2i(o.p.xy) * 2; return max(max(textureLoad(t, q, 0), textureLoad(t, q + vec2i(1, 0), 0)), max(textureLoad(t, q + vec2i(0, 1), 0), textureLoad(t, q + vec2i(1, 1), 0))); }`;
 
-export class Sun {
+export class Sun implements Piece {
   readonly uniform: GPUBuffer; private f = new Float32Array(64); private meta: SunMeta | null = null;
   /** number of the baked sun that belongs to the sun of this frame, -1 = none: then only the car throws a shadow */
-  active = -1; /** video memory of the baked data */ bytes = 0; /** false: load() has not finished, the renderer knows nothing of this */ ready = false;
+  active = -1; /** video memory of the baked data */ bytes = 0; 
   /** Beams. strength 0 = the even haze of the film, 1 = as deep as the shadows are; steps through the air, reach in metres; most = brightest place against the film; base = softens the contrast where hardly any sun arrives; wide, fine = how much is kept of the large differences (open road, dark wood) and of the beams themselves */
   readonly beams = { strength: 1, steps: 12, far: 240, most: 2.6, sharp: 6, base: .12, wide: .2, fine: 2.8 };
   private layout!: GPUBindGroupLayout; private pipes: Record<'march' | 'small' | 'mean' | 'blur' | 'done', GPURenderPipeline> | null = null; private bufs: GPUBuffer[] = []; private air: GPUTexture[] = []; private steps: { name: 'march' | 'small' | 'mean' | 'blur' | 'done'; out: GPUTextureView; group: GPUBindGroup }[] = []; private bound: GPUTexture | null = null;
@@ -42,13 +42,19 @@ export class Sun {
 
   constructor(private R: Renderer) { this.uniform = R.gpu.device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'sun' }); }
 
-  async load(loader: Loader) {
-    const R = this.R, d = R.gpu.device, dir = stageHere().sun, p = await loader.pack<SunMeta>(dir + 'sun.pack'), m = p.meta;
-    const [volume, ground, heights] = await Promise.all([loader.bytes(dir + m.volume.file).then(b => this.volume(b, m)), loader.bytes(dir + m.ground.file).then(b => this.flat(b, m.ground.size)), p.bytes('height'), this.car(), this.shafts().catch(e => { this.pipes = null; console.error('no beams in the haze:', String(e)); })]);
+  /** What all stages share: the shadow of the car and the shaders of the beams. */
+  async load(_: Loader) { await Promise.all([this.car(), this.shafts().catch(e => { this.pipes = null; console.error('no beams in the haze:', String(e)); })]); }
+  attach() { const R = this.R; R.setSun(this.carMap, this.uniform); R.before.unshift((enc, i) => { this.prepare(i); this.encodeCar(enc, i); }); if (this.pipes) R.air.push((enc, i) => this.encode(enc, i)); }
+
+  /** What the sun reaches on this stage. */
+  async stage(q: Stage, loader: Loader): Promise<StageSet> {
+    const R = this.R, d = R.gpu.device, dir = q.sun, p = await loader.pack<SunMeta>(dir + 'sun.pack'), m = p.meta;
+    const [volume, ground, heights] = await Promise.all([loader.bytes(dir + m.volume.file).then(b => this.volume(b, m)), loader.bytes(dir + m.ground.file).then(b => this.flat(b, m.ground.size)), p.bytes('height')]);
     const height = d.createTexture({ size: m.height, format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: 'sun, height of the ground' }); d.queue.writeTexture({ texture: height }, heights as BufferSource, { bytesPerRow: m.height[0] * 2 }, m.height);
-    this.bytes = m.volume.size.reduce((a, b) => a * b) + m.ground.size[0] * m.ground.size[1] * 4 / 3 + m.height[0] * m.height[1] * 2 + CAR_MAP * CAR_MAP * 4; this.meta = m; this.ready = true;
-    R.setSun(this.carMap, this.uniform, { volume, ground, height }); R.before.unshift((enc, i) => { this.prepare(i); this.encodeCar(enc, i); }); if (this.pipes) R.air.push((enc, i) => this.encode(enc, i));
+    return { free: () => { for (const t of [volume, ground, height]) t.destroy(); }, show: () => { this.meta = m; this.clear = 0; this.active = -1; R.sunBaked = { volume, ground, height }; this.bytes = m.volume.size.reduce((a, b) => a * b) + m.ground.size[0] * m.ground.size[1] * 4 / 3 + m.height[0] * m.height[1] * 2 + CAR_MAP * CAR_MAP * 4; } };
   }
+  /** Only the car throws a shadow. */
+  bare() { this.meta = null; this.clear = 0; this.active = -1; this.R.sunBaked = this.R.noSun; }
 
   // ---------------------------------------------------------------- once
   private pipe(label: string, code: string, format: GPUTextureFormat) { const d = this.R.gpu.device, module = shader(d, code, label), depth = format === DEPTH; return d.createRenderPipelineAsync({ label, layout: 'auto', vertex: { module, entryPoint: 'v' }, fragment: { module, entryPoint: 'f', targets: depth ? [] : [{ format }] }, ...(depth ? { depthStencil: { format, depthWriteEnabled: true, depthCompare: 'always' as const } } : {}) }); }
@@ -60,9 +66,7 @@ export class Sun {
     const R = this.R, d = R.gpu.device, { tex, uni } = entry; this.layout = layoutOf(R.gpu, 'shaft', [tex(0, 'float', '2d', 2), tex(1, 'depth', '2d', 2), tex(2, 'float', '2d', 2), uni(3, false, 2), tex(4, 'float', '2d', 2)]); this.bufs = [0, 1].map(() => d.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     const module = shader(d, SHARED + '\n' + shaftCode, 'shaft'), layout = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.layout] }), pipe = (entryPoint: string) => d.createRenderPipelineAsync({ label: entryPoint, layout, vertex: { module, entryPoint: 'shaft_vs' }, fragment: { module, entryPoint, targets: [{ format: AIR }] } }); const [march, small, mean, blur, done] = await Promise.all(['march', 'small', 'mean', 'blur', 'done'].map(n => pipe('shaft_' + n))); this.pipes = { march, small, mean, blur, done };
   }
-  private async picture(bytes: Uint8Array): Promise<GPUTexture> {
-    const d = this.R.gpu.device, b = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), size = [b.width, b.height], U = GPUTextureUsage, t = d.createTexture({ size, format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT, label: 'sun, file' }); d.queue.copyExternalImageToTexture({ source: b }, { texture: t }, size); b.close(); return t;
-  }
+  private picture(bytes: Uint8Array): Promise<GPUTexture> { return this.R.textures.plain(bytes, 'sun, file'); }
   /** One full-screen triangle. (Must not be called "draw": the scene takes parts with a method of that name for things that stand in the world.) */
   private blit(enc: GPUCommandEncoder, pipe: GPURenderPipeline, src: GPUTextureView, out: GPURenderPassColorAttachment, instance = 0) { const p = enc.beginRenderPass({ colorAttachments: [out] }); p.setPipeline(pipe); p.setBindGroup(0, this.R.gpu.device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: src }] })); p.draw(3, 1, 0, instance); p.end(); }
   /** A picture of tiles with three layers each (red, green, blue; square roots) becomes a volume with one channel. */
@@ -89,7 +93,7 @@ export class Sun {
       const s = m.suns[best], [W, H] = m.volume.size, [hw, hh] = m.height, [gw, gh] = m.ground.size, part = (r: Four, w: number, h: number) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h], box = (b: Box) => [b.box[0], b.box[1], 1 / (b.box[2] - b.box[0]), 1 / (b.box[3] - b.box[1]), ...part(b.vol, W, H), ...part(b.height, hw, hh)], B = s.fine.box, soft = 8;
       f.set([s.right[0], s.right[1], 1, 1 / m.step, s.ahead[0], s.ahead[1], 1 / m.layers, m.look, ...box(s.fine), ...box(s.wide), ...part(s.mean.vol, W, H), ...part(s.fine.ground!, gw, gh), (B[2] - B[0]) / soft, (B[3] - B[1]) / soft, .5 / s.wide.vol[2], .5 / s.wide.vol[3]]);
     }
-    f.set(this.carMatrix(i), 44); f.set([CAR.half * 2, CAR.far - CAR.near, i.sun > 0 && this.R.car.car.sets.size ? 1 : 0, .8 * RAD], 60); this.R.gpu.queue.writeBuffer(this.uniform, 0, f);
+    f.set(this.carMatrix(i), 44); f.set([CAR.half * 2, CAR.far - CAR.near, i.sun > 0 && this.R.car.car.sets.size ? 1 : 0, (m?.disc ?? .8) * RAD], 60); this.R.gpu.queue.writeBuffer(this.uniform, 0, f);
   }
   /** World to the depth map of the car, the same camera as in CarLayer.prepare. */
   private carMatrix(i: FrameInput): Mat4 {

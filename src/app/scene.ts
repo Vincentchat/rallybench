@@ -1,36 +1,44 @@
-/** The picture side of the game: canvas, renderer and everything that hangs on it. The game and the still pictures of the film both draw through here. */
+/**
+ * The picture side of the game: canvas, renderer and everything that hangs on it. The game and the still pictures of the film both draw through here.
+ *
+ *   await S.load(…)                     once: what all stages share, all parts side by side. The menu is open meanwhile
+ *   const set = await S.stage(q, …)     the data of a stage, while another one may be on the screen
+ *   S.show(track, set)                  from the next picture on it is this one
+ *   await S.attach(game, …)             once, with the first stage: hooks the parts in and looks whether the picture is right
+ */
 import type { HudState, Settings } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
+import { nextFrame } from '../core/flow';
 import type { Gpu } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import { Renderer } from '../render/renderer';
-import type { FrameInput } from '../render/parts';
-import { Game } from '../game/game';
+import type { FrameInput, Piece, StageSet, WorldPart } from '../render/parts';
+import type { Game } from '../game/game';
 import { DashDisplay } from '../ui';
+import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
-import { FilmMoment } from './film';
 import { FrameBuilder, type Moment, type Overrides } from './frame';
-import { inTurn } from './gate';
 import { brief, remember, tryOut } from './guard';
 import type { Loading } from './loading';
 import type { Preset } from './pace';
 
-/** A part of the picture that hooks itself into the renderer: `new C(renderer)`, `await load(loader)`. */
-interface Part { name: string; title: string; load: () => Promise<any>; cls: string; weight: number; /** the test picture is taken with sun */ sun?: boolean }
+/** The parts of the picture (Piece, src/render/parts.ts) in the order in which they are hooked in. */
+interface Part { name: string; load: () => Promise<any>; cls: string }
 const PARTS: Part[] = [
-  { name: 'ground', title: 'Road', load: () => import('../render/ground'), cls: 'Ground', weight: 3 },
-  { name: 'props', title: 'Land', load: () => import('../render/props'), cls: 'Props', weight: 1 },
-  { name: 'sun', title: 'Sun', load: () => import('../render/sun'), cls: 'Sun', weight: 2, sun: true },
-  { name: 'outside', title: 'Car', load: () => import('../render/outside'), cls: 'Outside', weight: 1 },
-  { name: 'bits', title: 'Water and smoke', load: () => import('../render/bits'), cls: 'Bits', weight: 1 },
-  { name: 'probes', title: 'Reflections', load: () => import('../render/probes'), cls: 'Probes', weight: 1 },
-  { name: 'rain', title: 'Rain', load: () => import('../render/windscreen'), cls: 'Windscreen', weight: 1 },
-  { name: 'fx', title: 'Water and smoke', load: () => import('../render/fx'), cls: 'Effects', weight: 1 },
-  { name: 'ghost', title: 'Car', load: () => import('../render/ghost'), cls: 'Ghost', weight: 1 },
+  { name: 'ground', load: () => import('../render/ground'), cls: 'Ground' },
+  { name: 'props', load: () => import('../render/props'), cls: 'Props' },
+  { name: 'sun', load: () => import('../render/sun'), cls: 'Sun' },
+  { name: 'outside', load: () => import('../render/outside'), cls: 'Outside' },
+  { name: 'bits', load: () => import('../render/bits'), cls: 'Bits' },
+  { name: 'probes', load: () => import('../render/probes'), cls: 'Probes' },
+  { name: 'rain', load: () => import('../render/windscreen'), cls: 'Windscreen' },
+  { name: 'fx', load: () => import('../render/fx'), cls: 'Effects' },
+  { name: 'ghost', load: () => import('../render/ghost'), cls: 'Ghost' },
 ];
-
-/** Pixels of all pictures of the car, the plants and the light, for the progress. */
-const LIGHT = 370e6;
+/** The core of the picture, which the renderer loads by itself: whichever is broken goes. */
+const CORE = ['film', 'plants', 'car'];
+/** textures of a visit, for the progress of the longest job */
+const TEXTURES = 40;
 
 export class Scene {
   readonly R: Renderer; readonly frame: FrameBuilder; readonly dash = new DashDisplay(); private context: GPUCanvasContext;
@@ -40,34 +48,44 @@ export class Scene {
   readonly parts = new Map<string, any>();
   readonly missing: string[] = [];
   /** the display has to be drawn again */
-  private stale = true; private probe: FilmMoment | null = null; /** for a stage without a film: somebody who drives there, only for the test pictures */ private trial: Game | null = null;
+  private stale = true;
 
-  constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, private track: Track, over: Overrides, private fixed: { w: number | null; h: number | null }) {
-    this.context = canvas.getContext('webgpu')!; this.context.configure({ device: gpu.device, format: gpu.canvasFormat, alphaMode: 'opaque' }); this.R = new Renderer(gpu); this.frame = new FrameBuilder(track, over);
+  constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, over: Overrides, private fixed: { w: number | null; h: number | null }) {
+    this.context = canvas.getContext('webgpu')!; this.context.configure({ device: gpu.device, format: gpu.canvasFormat, alphaMode: 'opaque' }); this.R = new Renderer(gpu); this.frame = new FrameBuilder(null, over);
     // the exact number of pixels that the canvas covers on the screen, also with a zoomed page
     try { this.box = new ResizeObserver(e => { const b = e[0].devicePixelContentBoxSize?.[0]; if (b) { this.device[0] = b.inlineSize; this.device[1] = b.blockSize; } }); this.box.observe(canvas, { box: 'device-pixel-content-box' }); } catch { this.box = null; }
   }
 
   // ---------------------------------------------------------------- parts
+  /** What all stages share. Everything is loaded side by side and nothing is hooked in yet; a part that cannot be loaded stays out. */
   async load(loader: Loader, loading: Loading, without: string[]) {
-    const R = this.R, d = this.gpu.device, had = (n: string) => R.parts.some(p => p.name === n); if (this.track.runMeta?.shots.hero) this.probe = new FilmMoment(this.track); else this.trial = new Game(this.track, null, DEFAULT_SETTINGS);
-    inTurn(R.textures, d.queue, n => loading.part('Light', n / LIGHT)); await loading.run('Light', 4, () => R.load(loader)); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0; await this.checkCore(without);
-    for (const q of PARTS) {
-      if (without.includes(q.name) || had(q.name)) continue;
-      await loading.run(q.title, q.weight, async () => {
-        const undo = remember(R, R.main, R.car, R.scatter); let gone = false, why = await tryOut(d, async () => { const C = (await q.load())?.[q.cls]; if (!C) { gone = true; throw new Error('no file'); } const p = new C(R); await p.load(loader).catch((e: unknown) => { gone = /^Error: 404/.test(String(e)); throw e; }); if (typeof p.draw === 'function' && !had(q.name)) R.parts.unshift(p); this.parts.set(q.name, p); });
-        why ||= await this.test(q.sun); if (!why) return; undo(); this.parts.delete(q.name); this.missing.push(q.name); if (gone) console.warn(`${q.name}: not there yet: ${brief(why)}`); else console.error(`${q.name} is broken and stays out: ${brief(why)}`);
-      });
-    }
+    const R = this.R, lose = (name: string, e: unknown) => { this.parts.delete(name); this.missing.push(name); if (/^Error: 404/.test(String(e))) console.warn(`${name}: not there yet: ${brief(String(e))}`); else console.error(`${name} is broken and stays out: ${brief(String(e))}`); };
+    // all of them exist before the first one loads, always in the same order: then every part knows all views of the world, and builds its programs for them ahead
+    const code = await Promise.all(PARTS.map(q => without.includes(q.name) ? null : q.load().catch(e => { lose(q.name, e); return null; }))); for (const [k, q] of PARTS.entries()) if (code[k]) { try { this.parts.set(q.name, new code[k][q.cls](R)); } catch (e) { lose(q.name, e); } await R.gpu.flow.rest(); /* it has just read a lot of shader code */ }
+    let n = 0; R.textures.arrived = () => loading.part('core', ++n / TEXTURES); const jobs = [loading.run('core', () => R.load(loader))]; jobs[0].catch(() => { /* heard below */ });
+    // one begins after the other, because each of them begins with its shader texts; then they go on side by side
+    for (const [name, p] of [...this.parts]) { await R.gpu.flow.rest(); jobs.push(loading.run(name, () => p.load(loader).catch((e: unknown) => lose(name, e)))); } await Promise.all(jobs);
+    for (const p of this.parts.values()) if (p.stage) R.staged.push(p);
   }
-  /** Two small pictures behind the loading screen, from the seat and from outside. Returns what the graphics card complains about. */
-  private async test(sun = false): Promise<string> {
-    const P = this.probe, G = this.trial; if (G) for (const mode of ['cockpit', 'trackside'] as const) { const why = await tryOut(this.gpu.device, () => { G.demo(this.track.stage.warm[sun ? 4 : 1]); G.camera = mode; for (let k = 0; k < 2; k++) { G.update(1 / 60); this.draw(G, G.hud, DEFAULT_SETTINGS, k / 60, 1 / 60, true); } }); if (why) return why; } if (!P) return ''; for (const mode of ['cockpit', 'trackside'] as const) { const why = await tryOut(this.gpu.device, () => { P.set(sun ? 560 : 150); if (mode === 'trackside') { P.view.mode = mode; P.view.inCar = null; P.view.matrix[14] += .9; } for (let k = 0; k < 2; k++) this.draw(P, P.hud, DEFAULT_SETTINGS, k / 60, 1 / 60, true); }); if (why) return why; } return ''; }
-  /** The parts that the renderer loads by itself: film, car, plants. Whichever is broken goes. */
-  private async checkCore(without: string[]) {
-    const R = this.R, off: Record<string, () => void> = { film: () => { R.useFilm = false; }, plants: () => { const k = R.parts.findIndex(p => p.name === 'plants'); if (k >= 0) R.parts.splice(k, 1); }, car: () => { R.car.car.sets.clear(); R.car.options.hull = false; } }; for (const n of without) off[n]?.();
-    let why = await this.test(true); if (!why) return; for (const n of ['film', 'plants', 'car']) { const undo = remember(R, R.main, R.car), sets = new Map(R.car.car.sets); off[n](); const now = await this.test(true); if (!now) { this.missing.push(n); console.error(`${n} is broken and stays out: ${brief(why)}`); return; } undo(); R.car.options.hull = true; for (const [k, v] of sets) R.car.car.sets.set(k, v); }
-    console.error('the picture is broken: ' + brief(why, 800));
+  /** Brings the data of a stage onto the graphics card; nobody sees it before show(). */
+  stage(q: Stage, loader: Loader): Promise<StageSet> { return this.R.stage(q, loader); }
+  show(track: Track, set: StageSet) { set.show(); this.frame.use(track); }
+
+  /** Hooks all parts in and takes small pictures behind the menu. If the graphics card complains about anything, they come in one at a time instead, and whoever is broken stays out. Needs a stage that is shown, and its game. */
+  async attach(G: Game, without: string[]) {
+    const R = this.R, all = PARTS.filter(q => this.parts.has(q.name)).map(q => q.name); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0;
+    for (const n of without) this.drop[n]?.(); const undo = remember(R, R.main, R.car); let why = await tryOut(this.gpu.device, () => { for (const n of all) this.hook(n); }) || await this.test(G); if (!why) return;
+    undo(); await this.checkCore(G, why); for (const n of all) { const back = remember(R, R.main, R.car); why = await tryOut(this.gpu.device, () => this.hook(n)) || await this.test(G); if (!why) continue; back(); this.parts.delete(n); this.missing.push(n); console.error(`${n} is broken and stays out: ${brief(why)}`); }
+  }
+  private hook(name: string) { const p = this.parts.get(name) as Piece & Partial<WorldPart>; p.attach?.(); if (typeof p.draw === 'function') this.R.parts.unshift(p as WorldPart); }
+  /** Small pictures from the seat and from outside, without sun and with it. Returns what the graphics card complains about. */
+  private async test(G: Game): Promise<string> {
+    const w = G.stage.warm; for (const s of [w[1], w[4]]) for (const mode of ['cockpit', 'trackside'] as const) { const why = await tryOut(this.gpu.device, () => { G.demo(s); G.camera = mode; for (let k = 0; k < 2; k++) { G.update(1 / 60); this.draw(G, G.hud, DEFAULT_SETTINGS, k / 60, 1 / 60, true); } }); if (why) return why; await nextFrame(); } return '';
+  }
+  private drop: Record<string, () => void> = { film: () => { this.R.useFilm = false; }, plants: () => { const P = this.R.parts, k = P.findIndex(p => p.name === 'plants'); if (k >= 0) P.splice(k, 1); }, car: () => { this.R.car.car.sets.clear(); this.R.car.options.hull = false; } };
+  private async checkCore(G: Game, first: string) {
+    const R = this.R; let why = await this.test(G); if (!why) return; for (const n of CORE) { const undo = remember(R, R.main, R.car), sets = new Map(R.car.car.sets); this.drop[n](); const now = await this.test(G); if (!now) { this.missing.push(n); console.error(`${n} is broken and stays out: ${brief(why)}`); return; } undo(); R.car.options.hull = true; for (const [k, v] of sets) R.car.car.sets.set(k, v); }
+    console.error('the picture is broken: ' + brief(why || first, 800));
   }
 
   // ---------------------------------------------------------------- picture

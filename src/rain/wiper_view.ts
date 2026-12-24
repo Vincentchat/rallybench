@@ -2,6 +2,7 @@
     From outside: solid() draws the parts like any other mesh. */
 import { mat4, norm, type Mat4 } from '../core/math';
 import { loadPack } from '../core/pack';
+import { Pipes } from '../core/pipes';
 import { SURFACE } from './surface';
 import { wiperFrames, type Wiper } from './wiper';
 import type { GlassView } from './rain';
@@ -16,12 +17,12 @@ const BUFFERS: GPUVertexBufferLayout[] = [{ arrayStride: 20, attributes: [{ shad
 export class WiperView {
   /** Mesh of the pane and the wiper as in the car sets; `pane` = the draw of WS_GLASS, positions = lo + size * xyz, uv for glass_shade(). */
   pane!: { first: number; count: number; lo: number[]; size: number[] }; vb!: GPUBuffer; ib!: GPUBuffer;
-  private meta!: GlassMeta; private parts: PartMeta[] = []; private inv: Mat4[] = []; private u: GPUBuffer; private data = new Float32Array(160); private ints = new Uint32Array(this.data.buffer); private module: GPUShaderModule; private layout: GPUBindGroupLayout; private layerPipe!: GPURenderPipeline; private solidPipes = new Map<string, GPURenderPipeline>(); private overPipes = new Map<string, GPURenderPipeline>(); private tex: GPUTexture[] = []; private shapes!: GPUBuffer; private smp: GPUSampler;
+  private meta!: GlassMeta; private parts: PartMeta[] = []; private inv: Mat4[] = []; private u: GPUBuffer; private data = new Float32Array(160); private ints = new Uint32Array(this.data.buffer); private module: GPUShaderModule; private layout: GPUBindGroupLayout; private layerPipe!: GPURenderPipeline; private pipes: Pipes; private tex: GPUTexture[] = []; private shapes!: GPUBuffer; private smp: GPUSampler;
   private color: GPUTexture | null = null; private depth!: GPUTexture; private layer!: GPUTexture; private groups = new WeakMap<GPUTextureView, [GPUBindGroup, GPUBindGroup]>(); private none: GPUTexture; private last: [GPUBindGroup, GPUBindGroup] | null = null; private seen = false; private downPipe!: GPUComputePipeline; private downs: GPUBindGroup[] = [];
 
   static async create(device: GPUDevice, base = 'assets/'): Promise<WiperView> { const w = new WiperView(device); await w.load(base); return w; }
   private constructor(private d: GPUDevice) {
-    const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT; this.module = d.createShaderModule({ code, label: 'wiper' }); this.u = d.createBuffer({ size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'wiper' }); this.smp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+    const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT; this.pipes = new Pipes(d); this.module = d.createShaderModule({ code, label: 'wiper' }); this.u = d.createBuffer({ size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'wiper' }); this.smp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
     this.layout = d.createBindGroupLayout({ label: 'wiper', entries: [{ binding: 0, visibility: V | F, buffer: {} }, { binding: 1, visibility: F, sampler: {} }, { binding: 2, visibility: F, texture: { viewDimension: 'cube' } }, ...[3, 4, 5].map(binding => ({ binding, visibility: F, texture: {} })), { binding: 6, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 7, visibility: F, texture: {} }] }); this.none = d.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
   }
   private async load(base: string) {
@@ -54,12 +55,16 @@ export class WiperView {
 
   /** The wiper over the picture behind the glass. The pass may have a depth buffer of the given format; it is neither read nor written. */
   draw(p: GPURenderPassEncoder, format: GPUTextureFormat = HDR, depth: GPUTextureFormat | null = 'depth32float') {
-    if (!this.seen || !this.last) return; const key = `${format} ${depth}`; let q = this.overPipes.get(key); if (!q) { const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }; q = this.d.createRenderPipeline({ label: 'wiper over the picture', layout: this.d.createPipelineLayout({ bindGroupLayouts: [this.layout] }), vertex: { module: this.module, entryPoint: 'fan' }, fragment: { module: this.module, entryPoint: 'smear', targets: [{ format, blend: { color: over, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }] }, primitive: { topology: 'triangle-strip' }, ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: false, depthCompare: 'always' as const } } : {}) }); this.overPipes.set(key, q); }
-    p.setPipeline(q); p.setBindGroup(0, this.last[1]); p.draw(4);
+    if (!this.seen || !this.last) return; p.setPipeline(this.pipes.get(...this.over(format, depth))); p.setBindGroup(0, this.last[1]); p.draw(4);
+  }
+  /** The program of draw(), built while everything loads. */
+  ahead(format: GPUTextureFormat = HDR, depth: GPUTextureFormat | null = 'depth32float') { return this.pipes.ahead(...this.over(format, depth)); }
+  private over(format: GPUTextureFormat, depth: GPUTextureFormat | null): [string, () => GPURenderPipelineDescriptor] {
+    const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }; return [`over ${format} ${depth}`, () => ({ label: 'wiper over the picture', layout: this.d.createPipelineLayout({ bindGroupLayouts: [this.layout] }), vertex: { module: this.module, entryPoint: 'fan' }, fragment: { module: this.module, entryPoint: 'smear', targets: [{ format, blend: { color: over, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }] }, primitive: { topology: 'triangle-strip' }, ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: false, depthCompare: 'always' as const } } : {}) })];
   }
   /** The parts as solid meshes into a pass with depth32float (reversed), for cameras outside of the car. prepare() first. */
   solid(p: GPURenderPassEncoder, format: GPUTextureFormat = HDR) {
-    if (!this.last) return; let q = this.solidPipes.get(format); if (!q) { q = this.d.createRenderPipeline({ label: 'wiper solid', layout: this.d.createPipelineLayout({ bindGroupLayouts: [this.layout] }), vertex: { module: this.module, entryPoint: 'part_full', buffers: BUFFERS }, fragment: { module: this.module, entryPoint: 'paint', targets: [{ format, writeMask: 7 }] }, primitive: { cullMode: 'back' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' } }); this.solidPipes.set(format, q); }
+    if (!this.last) return; const q = this.pipes.get(`solid ${format}`, () => ({ label: 'wiper solid', layout: this.d.createPipelineLayout({ bindGroupLayouts: [this.layout] }), vertex: { module: this.module, entryPoint: 'part_full', buffers: BUFFERS }, fragment: { module: this.module, entryPoint: 'paint', targets: [{ format, writeMask: 7 }] }, primitive: { cullMode: 'back' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' } }));
     p.setPipeline(q); p.setBindGroup(0, this.last[0]); this.mesh(p, true);
   }
 }

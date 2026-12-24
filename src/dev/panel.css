@@ -1,4 +1,4 @@
-/* The handling menu: the engraved plate and the yellow sign of ui.css, in pixels because it is a tool and not a part of the picture. */
+/* The F10 menu: the engraved plate and the yellow sign of ui.css, in pixels because it is a tool and not a part of the picture. */
 #dev-handling { --bone: #efeadd; --dim: rgba(239, 234, 221, .68); --faint: rgba(239, 234, 221, .24); --ink: #131615; --plate: #171b1a; --sign: #f7b71d; position: fixed; inset: 0 0 0 auto; width: min(420px, 100vw); height: 100%; max-width: none; max-height: none; margin: 0; padding: 20px 22px 16px; border: 0; border-left: 1px solid var(--faint); background: var(--plate); color: var(--bone); color-scheme: dark; font: 500 16px/1.3 Trollvei, Bahnschrift, Arial, sans-serif; }
 #dev-handling[open] { display: flex; flex-direction: column; gap: 14px; }
 #dev-handling::backdrop { background: none; }
@@ -14,7 +14,10 @@
 #dev-handling button:hover { border-color: var(--bone); }
 #dev-handling button:disabled { opacity: .4; cursor: default; border-color: var(--faint); }
 #dev-handling .close { margin-left: auto; padding: 4px 9px; font-size: 14px; }
-#dev-handling .dev-tabs { display: flex; gap: 4px; }
+#dev-handling .dev-kinds { display: flex; flex-wrap: wrap; gap: 4px; }
+#dev-handling .dev-kinds button { flex: 1 1 auto; }
+#dev-handling .dev-kinds [aria-pressed=true] { color: var(--ink); background: var(--bone); border-color: var(--bone); font-weight: 700; }
+#dev-handling .dev-tabs { display: flex; gap: 4px; padding-top: 14px; border-top: 1px solid var(--faint); }
 #dev-handling .dev-tabs button { flex: 1 1 auto; padding: 8px 4px; }
 #dev-handling .dev-tabs .changed::after { content: ' •'; color: var(--sign); }
 #dev-handling .dev-tabs [aria-selected=true] { color: var(--ink); background: var(--sign); border-color: var(--sign); font-weight: 700; }

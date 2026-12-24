@@ -1,0 +1,4 @@
+/* Poppins, Indian Type Foundry, SIL Open Font License 1.1 (public/licences.txt). Only Latin letters: tools/font.mjs. */
+@font-face { font-family: Menu; font-weight: 600; font-display: block; src: url(../fonts/poppins-600.woff) format('woff'); }
+@font-face { font-family: Menu; font-weight: 700; font-display: block; src: url(../fonts/poppins-700.woff) format('woff'); }
+@font-face { font-family: Menu; font-weight: 800; font-display: block; src: url(../fonts/poppins-800.woff) format('woff'); }

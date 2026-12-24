@@ -24,7 +24,7 @@ export class Throws {
   readonly f = new Float32Array(MOST_THROWS * THROW); private u = new Uint32Array(this.f.buffer); readonly time = new Float64Array(MOST_THROWS); readonly bits = new Uint16Array(MOST_THROWS); readonly site = new Int16Array(MOST_THROWS); readonly kind = new Uint8Array(MOST_THROWS); length = 0; /** goes up when everything starts again */ life = 0;
   /** surveys: corner x y, axis x y, steps along and across, height, place on the stage */
   private sites = new Float64Array(MOST_SITES * SITE); private count = 0;
-  private track: Track; private done = 0; private last: Burst | null = null; private rest = new Float64Array(11); private hint = NaN; private at = { s: 0, d: 0 }; private c = centrePoint(); private surface = surfacePoint(); private near: Solid[] = []; private slope = { x: 0, y: 0, z: 1 }; private ax = 1; private ay = 0;
+  readonly track: Track; private done = 0; private last: Burst | null = null; private rest = new Float64Array(11); private hint = NaN; private at = { s: 0, d: 0 }; private c = centrePoint(); private surface = surfacePoint(); private near: Solid[] = []; private slope = { x: 0, y: 0, z: 1 }; private ax = 1; private ay = 0;
 
   constructor(track: Track) { this.track = track; }
   clear() { this.life++; this.length = this.done = this.count = 0; this.last = null; this.rest.fill(0); }

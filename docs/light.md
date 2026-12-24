@@ -60,6 +60,24 @@ The last part of the stage (second sun, s > 1085) has the sky and the air of the
 
 Behind start and finish the world is its own mirror image: all functions look things up at the folded place (`ends.wgsl`).
 
+## Light sets: other times of the day
+
+A stage has two lights: the closed sky, and a bright one that shines as far as `weather.sun` lets it. The bright one is the evening. A **light set** takes its place, so all weathers go with every set: "Changing" by day is a sunny start and rain at the bottom, "Clear" is sun all the way.
+
+| Where | What |
+|---|---|
+| `src/world/lights.ts` | the numbers of every set: where the sun stands, its colour, the sky, clouds, haze, how dry the road looks, the film |
+| `stages/NAME.ts`, `lights: ['day']` | which sets a stage has. The menu offers no others |
+| `public/assets/NAME/SET/` | what is baked: `sun.pack`, `volume.avif`, `ground.avif` ([sun.md](sun.md)), `light.pack` (soft light under this sky, with what sunlit ground and leaves throw back), `made.txt` (fingerprint of the recipe and of the baked numbers; the test says when it is old) |
+
+* **In the game** `inLight(stage, 'day')` (`src/world/stages.ts`) gives the same stage with another `sun` folder. Whoever loads or draws it sees another stage, best times and tables find the same one: light changes nothing about the driving.
+* **In the shaders** `evening()` means "how much of the bright light there is", for the evening as for a set. What differs stands in the last rows of `AmbientParams` (`lightRows()`); no shader knows a set by its name. `set_sky` is the sky of a set and has a twin in JavaScript, `setSky` in `pipeline/builder/wood.mjs`: the bake has to see the same sky as the player.
+* **The clouds** are the picture of the evening read the other way round: its sky is nearly closed, so its gaps make the few torn clouds of a fair day. No further file.
+* **Try it**: `?stage=granlia&light=day`, and with `&sun=1&rain=0&fog=.85` in clear weather all the way.
+* **A new set** is an entry in `lights.ts`, its name in `lights` of a recipe, and `npm run stage NAME SET`. The upper half of an entry is baked in, the lower half may be changed at any time.
+
+Measured for `day` on `granlia` (2.2 km): 8.1 MB to download, 92 MB of graphics memory in place of the 37 MB that the evening sun takes there, 90 to 160 s to bake on a desktop with 16 threads.
+
 ## Running the pipeline
 
 `FILM_DIR` = the film project (assets, tex, sim), `BUILD_DIR` = folder for intermediate files. Blender 5.2, a graphics card with 12 GB; `B` = `blender -b --factory-startup --python`.

@@ -56,6 +56,8 @@ export const GROUPS: Group[] = [
     one('arcade.tug', 'Longest pull', 'ms', 100, 2000, 10, 'Whoever holds it longer only brakes.', 1000),
     one('arcade.stay', 'How long it stays', 's', .1, 4, .05, 'After the handbrake is let go, while the road is still tight.'),
     one('arcade.carry', 'Takes the bend by itself', '%', 0, 100, 5, 'After a good pull the car follows the road, even if you steer back for a moment.', 100),
+    one('arcade.hook', 'Slide: grip to the nose', 'm/s²', 0, 80, 1, 'On the throttle, while the tail is still out: the car goes more to where it points. Less of it forgives more. 0: off.'),
+    one('arcade.drive', 'Slide: push out', 'm/s²', 0, 20, .5, 'On the throttle, while the tail is still out: more speed out of the hairpin, and a wider way. 0: off.'),
     one('arcade.hand', 'Tail comes round', '°', 0, 80, 1, 'At full stick, in every bend.', DEG),
   ] },
   { name: 'Exit boost', only: ['boost'], hint: 'The brakes save speed for a second. The nitro button gives a part of it back.', fields: [

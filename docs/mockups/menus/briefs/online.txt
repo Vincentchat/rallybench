@@ -1,0 +1,5 @@
+ONLINE, a room in which friends meet before a race.
+Top left, large: Online. On the same line at the right margin: Room and behind it in yellow the code K7R4
+Middle, from margin to margin: four tall rectangular photo tiles of equal size side by side. The first three show the same car model from the front three-quarter on the wet road with its lamps on, very large in the tile, in three clearly different paints: white with red and navy, yellow with black, green with white. Names at the lower left: You / Kaisa / Birk. At the lower right of these three a white tick and the word Ready. The tile You has the solid yellow strip with black text. The fourth tile is empty and near-black, with a hairline outline, a big thin plus sign and the word Invite.
+Below, one row on the same grid: near-black rectangle Stage with the value Granlia between two small arrows; near-black rectangle Weather with the value Rain between two small arrows; the main action, solid yellow, twice as wide: Start race
+Background: the live scene, calm and darkened.

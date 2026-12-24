@@ -107,7 +107,7 @@ export class Director {
     if (q.kind === 'cockpit' || q.kind === 'clamp' || q.kind === 'chase') return true; const moves = q.kind === 'ride' || q.kind === 'track'; let hidden = 0;
     for (let i = a; i < b; i++) {
       if (moves && Math.abs(this.d[i]) > 2.9) return false; shotPlace(this.track, q, this.s[i], this.d[i], this.p); const dx = this.p.x - this.x[i], dy = this.p.y - this.y[i], sn = Math.sin(this.yaw[i]), cs = Math.cos(this.yaw[i]);
-      if (this.p.z - this.z[i] < 2.2 && Math.abs(dx * cs - dy * sn) < 1.75 && Math.abs(dx * sn + dy * cs) < 3.4) return false; if (q.kind !== 'drone' && this.behind(dx, dy, i)) hidden++;
+      if (this.p.z - this.z[i] < 2.2 && Math.abs(dx * cs - dy * sn) < 1.75 && Math.abs(dx * sn + dy * cs) < 3.4) return false; /* from above one sees the road between the crowns, but not a car that lies among the trees */ if ((q.kind !== 'drone' || Math.abs(this.d[i]) > 3.2) && this.behind(dx, dy, i)) hidden++;
     } return hidden < (b - a) * .22;
   }
   /** Stands a trunk between the camera (at dx, dy from the car) and the car? */

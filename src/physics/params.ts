@@ -149,8 +149,8 @@ export const ARCADE = {
   bite: .45, need: 3, fade: .7,
   // ---- throttle in the bend: how much more the car holds, how hard it pulls on top of the engine (m/s²), seconds until it is there and gone; too fast for the bend: how much the throttle takes away
   grab: .31, pull: 3, digIn: .30, digOut: .15, plough: .25,
-  // ---- a short pull of the handbrake in a tight bend: how much more the car holds; radius of the road in metres below which a bend is tight; seconds of pulling until all of it is there, and the longest pull that counts; how fast it goes away while the road stays tight, s; how much of the bend the car takes by itself meanwhile, whatever the stick does while the tail swings
-  whip: .50, tight: 52, throw: .20, tug: .5, stay: 2, carry: .9,
+  // ---- a short pull of the handbrake in a tight bend: how much more the car holds; radius of the road in metres below which a bend is tight; seconds of pulling until all of it is there, and the longest pull that counts; how fast it goes away while the road stays tight, s; how much of the bend the car takes by itself meanwhile, whatever the stick does while the tail swings; and as long as that slide lasts: how hard full throttle turns the car's way to where its nose points, and how hard it pushes the car on, m/s² (0 = tyres and engine alone)
+  whip: .71, tight: 52, throw: .20, tug: .5, stay: 2, carry: .9, hook: 40, drive: 14.5,
   // ---- how far the nose points into the bend, rad: by itself, with the weight on the nose, under power, with the handbrake
   nose: .045, trail: .22, power: .08, hand: .60,
   // ---- the spring between the nose and that angle (1/s²), what calms it (1/s), the most that it can do (rad/s²), how fast the angle may grow, and become less while the stick is held, rad/s

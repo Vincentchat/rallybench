@@ -1,0 +1,3 @@
+refs: menus/drawn/mods.png
+A sheet of exactly six separate photos in a strict grid, three columns and two rows, every photo exactly a third of the width and half of the height of the picture, separated by straight black lines of 10 pixels. REFERENCE 3 shows five of the motifs. No car anywhere, no text at all. In every photo the lower quarter is calm and dark.
+Upper row from left to right: a winter forest road beside a frozen lake from the air at blue dusk; a road along sea cliffs in the evening; a road through a red desert canyon. Lower row: a container harbour at night in the rain; a road through vineyards in summer; a narrow street of an old mountain village in the morning.

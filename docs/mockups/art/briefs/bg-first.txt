@@ -1,0 +1,2 @@
+refs: menus/drawn/results.png
+REFERENCE 3 is the finished results page. Give back exactly its scene without the interface: same car in the same place, driver with raised fist, confetti, cheering silhouettes, steam, same giant upright warm white characters 1ST behind the car. Removed: Trollvei, the time, New best, the table, the three buttons, the button hint. Behind them the scene simply continues: forest at the top right, calm dark wet road and grass at the lower left. 1ST is the only text.

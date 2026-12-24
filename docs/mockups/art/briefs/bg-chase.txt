@@ -1,0 +1,2 @@
+refs: menus/drawn/time-attack.png
+REFERENCE 3 is the finished time attack page. Give back exactly its scene without the interface: the car seen from behind in the middle, racing down the wet road into the low sun, red tail lamps mirrored on the road, spray. Removed: the title, the icons, all picture tiles at the left, the table and the button at the right, the button hints. Behind them the forest and the road simply continue. No text except number and plate on the car.

@@ -1,41 +1,42 @@
 # Interface
 
-`src/ui/`: loading screen, menu, entry form, settings, instruments, pause, time card, best times, error pages, the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). 190 kB of source including the typeface, plus `public/assets/ui/still.avif` (95 kB).
+`src/ui/`: menus, loading page, settings, instruments, pause, results, error pages, the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). The pictures of the menus are 1.3 MB in `public/assets/ui/menu`.
 
 ## Use
 
 ```ts
 import { UI, DashDisplay, loadSettings } from './ui';
-const ui = new UI(document.body, loadSettings(), { start, restart, resume, menu, replay, settings, fullscreen }, { test });   // test: nobody plays, see below
-ui.board = driving => fingerprint(track, driving);   // which table of the world belongs to this physics: 'normal', 'simulation', 'arcade', 'boost' (arcade with the exit boost) or 'ultra'; asked for when it is needed
+const ui = new UI(document.body, loadSettings(), stage, { start, restart, resume, menu, replay, settings, fullscreen, stage, board, par }, { test });   // test: nobody plays, see below
 ui.setTrack(x, y, z, length);                  // centre line of the stage in metres, any number of samples: all maps are drawn from it
 ui.loading(.4, 'Forest', '48 of 190 MB');      // the third argument is optional
-ui.ready();                                    // the loading screen goes away with the next update()
+ui.ready();                                    // the stage can be seen: its photo fades out, and whoever waits for the start may drive
+ui.setStage(other);                            // another stage: its photo, name and map; then setTrack, loading, ready again
+ui.sorry('Trollkleiva did not arrive.');       // a line at the edge of the menu for nine seconds
 // every frame
-game.input.enabled = !ui.modal; ui.update(game.hud, game.playRate);
+game.input.enabled = !ui.modal; ui.update(game.hud, game.playRate);      // ui.opaque = a menu picture covers everything, the game need not be drawn
 if (dash.draw(car, hud)) upload(dash.canvas);
 ```
 
+* `start(sky)` begins the drive with this weather; `stage(q)` asks for another stage, the interface shows it already; `board(q, driving)` says which table of the world belongs to a stage and a car; `par(driving)` is what the computer driver needs on the present stage, the rivals are measured by it (`src/game/race.ts`).
+* The menu can be used at once, before `ready()` and before there is a `hud`. A race is chosen first and only then its stage is loaded: meanwhile there is the loading page with the map, and the drive begins by itself; *back* leads to the menu again.
 * The pages follow `hud.phase`. `ui.modal` = a page is open: the interface reads keyboard, mouse and gamepad itself, keeps the keys away from the game, and also the release of a key that closed a page.
-* After the finish the instruments stand still for 1.6 s, as long as the game shows the car from inside; then the time card comes. Back from the replay it comes at once.
+* After the finish the instruments stand still for 1.6 s, as long as the game shows the car from inside; then the results come, over the running game. Back from the replay they come at once.
 * The second argument of `update()` only names the speed of the replay (`4×`, `Slow motion`, `Held`).
-* `F` (full screen) and `H` (instruments) are handled here, in every phase.
-* `ui.setSettings(s)`: settings that were changed somewhere else. The interface stores its own changes (`localStorage`: `trollvei84.settings`, `trollvei84.times`, `trollvei84.times.sim`, `trollvei84.times.arcade2`, `trollvei84.times.arcade2b` (with the exit boost), `trollvei84.times.arcade` (Ultra arcade), `trollvei84.driver`, `trollvei84.world`) and reports them through `settings(s)`. Graphics and sharpness are stored only after somebody has chosen them; until then they follow from the measurement at the start.
+* `F` (full screen) is handled here, in every phase. The keys for driving are in `src/game/keys.ts` and can be changed under Settings, Controls.
+* `ui.setSettings(s)`: settings that were changed somewhere else. The interface stores its own changes (`localStorage`: `openrally.plan` (rivals, level, weather, stage of the race pages), `openrally.mods` (stages that are switched off), `trollvei84.keys`, `trollvei84.settings`, `trollvei84.times`, `trollvei84.times.sim`, `trollvei84.times.arcade2`, `trollvei84.times.arcade2b` (with the exit boost), `trollvei84.times.arcade` (Ultra arcade), `trollvei84.driver`, `trollvei84.world`) and reports them through `settings(s)`. Graphics and sharpness are stored only after somebody has chosen them; until then they follow from the measurement at the start.
 * `ui.unsupported(reason)`, `ui.deviceLost(reason)`, `ui.fatal(title, text)` end everything with a page. `ui.slowGpu(name)`: menu and pause say how to give the browser the faster graphics card.
-* `hud: false` hides all instruments, also the start clock; the time at the finish and the time card still come. `pedals: false` hides only throttle and brake above the revs. They show what the person presses (`hud.throttle`, `hud.brake`), before the steering help or the gearbox changes anything; after the finish and in a demo what the computer presses.
-* Runs of the computer (`result.driver`) get into no list. With `test: true`, or in a browser that is steered by a program, there is no entry form and nothing is sent.
+* `hud: false` hides all instruments, also the start clock; the time at the finish and the results still come. `pedals: false` hides only throttle and brake above the revs. They show what the person presses (`hud.throttle`, `hud.brake`), before the steering help or the gearbox changes anything; after the finish and in a demo what the computer presses.
+* Runs of the computer (`result.driver`) get into no list. With `test: true`, or in a browser that is steered by a program, nobody is asked for a name and nothing is sent. The same goes for sending when *World times* is off (`settings.share`).
 * Penalties are explained when `hud.penalties` grows: "Back on the road" when the car stands, "Corner cut" below the clock when it drives on.
 * `result.time` contains the penalties, `hud.time` and `splits[].time` do not.
 
 ## How many are online
 
-Menu and pause say under the title, in low windows in the corner, how many have the game open right now. `src/net/online.ts` tells the server every 30 s that this page can still be seen and gets the number back; a page that is hidden or closed says goodbye, and after 75 s without a sign the server forgets it. What is sent is a random number of this one visit, nothing else. `tools/online.ts` counts, in memory: in `npm run dev`, `npm run preview` and `tools/serve.ts`, not at Cloudflare Pages. Without an answer there is no line, and after a 404 nobody asks again. Tests and browsers that are steered by a program are not counted. Test: `node test/online.test.ts`.
+The main menu and the page Online say how many have the game open right now. `src/net/online.ts` tells the server every 30 s that this page can still be seen and gets the number back; a page that is hidden or closed says goodbye, and after 75 s without a sign the server forgets it. What is sent is a random number of this one visit, nothing else. `tools/online.ts` counts, in memory: in `npm run dev`, `npm run preview` and `tools/serve.ts`, not at Cloudflare Pages. Without an answer there is no line, and after a 404 nobody asks again. Tests and browsers that are steered by a program are not counted. Test: `node test/online.test.ts`.
 
 ## The first start, and phones
 
-* The first "Start stage" opens the entry form: a name for the time card (2 to 16 Latin letters or figures, an empty field takes "Driver 4821") and the step that the author asks for, a link to the own page on X. Nothing is checked: whoever comes back, or waits six seconds, is entered. It is never shown again; the name can be changed under *Driver*.
-* `author.ts` holds name, links and logo. `ask: false` leaves only the name in the form. No script and no picture comes from X.
-* Who made it stands on every screen (`madeBy()`, the last child of `.ui`): in the corner, during the drive above the pedals and the rev bar, also when H hides the instruments. A new page must leave the corner at the bottom right free, or move `.made`.
+* The first start of a race asks for a name (2 to 16 Latin letters or figures, an empty field takes "Driver 4821"). It is never asked again; the name can be changed under Settings, Game.
 * On the form all letters go into the name, none reaches the game. A gamepad turns a wheel of letters: up and down, A next, X delete, B done.
 * `index.html` asks `device.ts` first: phones and tablets get `handheld.ts` (30 kB with the letters, 97 kB for the picture) and nothing of the game. Laptops with a touch screen, Chromebooks and Macs get the game; `?pc=1` does it everywhere. Browsers without `navigator.gpu` get `nogpu.ts`: the interface with the page of `ui.unsupported()`, without the game, whose modules cannot even be loaded there.
 
@@ -43,29 +44,57 @@ Menu and pause say under the title, in low windows in the corner, how many have 
 
 | File | Content |
 | --- | --- |
-| `ui.ts` | class `UI`: pages, keyboard, gamepad, scale |
-| `entry.ts`, `letters.ts`, `driver.ts`, `author.ts` | entry form, the name field, what is stored about the driver, who made it |
-| `times.ts` | best times: the world and this computer |
+| `ui.ts` | class `UI`: which page is open, keyboard, gamepad, scale, the race that is under way |
+| `menus/kit.ts` | the building blocks of all menus: page, tile, box, row, slider, switch, tabs, icons; where the arrow keys lead |
+| `menus/race.ts` | main menu, rally cup, single race, time attack |
+| `menus/more.ts` | garage, online, mods, credits |
+| `menus/settings.ts`, `settings.ts` | the settings page; its rows as data, what is stored, valid ranges |
+| `gamepad.ts`, `wheel.ts` | setting up a gamepad and a steering wheel |
+| `menus/end.ts` | pause and results |
+| `menus/plan.ts` | what was chosen on the race pages, stages that are switched off |
+| `menus/menu.css`, `menus/face.css`, `fonts/` | all styles of the menus; Poppins, cut down by `tools/font.mjs` |
+| `entry.ts`, `letters.ts`, `driver.ts` | the name of the driver |
+| `times.ts`, `results.ts` | place in the world table; best times of this computer |
+| `stages.ts`, `roads.ts` | picture and road of a stage (`roads.ts` is written by the stage builder) |
 | `handheld.ts`, `handheld.css`, `device.ts` | the page for phones and tablets, and who gets it |
 | `nogpu.ts` | the page for browsers without WebGPU |
-| `pages.ts`, `widgets.ts` | the pages; lists, rows of settings, key caps |
+| `pages.ts`, `widgets.ts` | loading page and error pages; key caps and gamepad buttons |
 | `hud.ts`, `digits.ts`, `clock.ts` | instruments, rolling figures, start clock |
 | `arcade.ts`, `arcade.css` | grip of brake and throttle, exit boost of the [arcade mode](arcade.md) |
 | `ultra.ts`, `ultra.css` | tank, drift and points of [Ultra arcade](ultra.md) |
 | `map.ts` | drawing of the stage, finds the corners in the centre line; start, finish and splits come from `src/game/stage.ts` |
-| `paper.ts`, `drawings.ts` | paper of the time card, arrows and signs |
+| `drawings.ts` | arrows and boards |
 | `dash.ts`, `dashfont.ts` | display on the steering wheel |
-| `settings.ts`, `results.ts` | what is stored, valid ranges |
-| `ui.css`, `typeface.css` | all styles; the letters |
+| `ui.css`, `typeface.css` | instruments, loading page, errors; their letters |
 | `build/` | scripts that made the letters and the still (below) |
 
 ## Design
 
-* Four materials, each with one meaning: bare type on the picture (instruments, menu), a yellow direction sign (what is chosen), an engraved dark plate (settings, controls, credits), printed paper (times). Red and white tape means that something is wrong. Nothing else has a frame.
+* **Menus: The Big Word** ([mockups](mockups/menus/README.md)). Photo tiles on one grid, one gigantic word behind the car. The big word is part of a picture, every other text is real. Four text sizes (60, 28, 23, 18 of 1080), the same everywhere; title, icons and button hints stand in the same place on every page.
+* Yellow means chosen, or the main action. White means that the cursor is there.
+* Generated pictures stand behind the menus only. Settings, pause and results show the running game: a picture cannot show what a setting changes, and the finish belongs to the race that was driven.
+* What does not exist yet is not shown as if it did: an empty place says what will stand there.
 * The picture stays free: instruments sit in the corners and along the upper edge, where the cockpit has its roof. The pace note waits until the start clock is gone. Texts on the picture have a tight dark shadow instead of a box, checked on the brightest frames of the film.
 * `1rem` = 100 px of a layout of 1920 x 1080, in steps of 1/24, so that lines and figures stay sharp in the usual windows. Classes for other shapes: `short` (low), `tight` (no key bar at the start), `narrow` (upright phone).
 * The hints name keys or gamepad buttons, whichever was used last (`data-input` on `.ui`). There are no touch controls.
 * `prefers-reduced-motion` switches the animations of the pages off.
+
+## A new page or row
+
+* **A setting** is a field in `Settings` (`src/types.ts`) and one line in `ROWS` (`src/ui/settings.ts`) with tab, group, name and help. The page draws itself from that, stores it and can reset it. A field without a line is neither stored nor read: `driving`, `exitBoost` and `steeringHelp` belong to the F10 menu and are back at their defaults after a reload. Rows of the controls that mean nothing to the present car (nitro, steering speed) are left out (`hasNitro`, `hasHands` in `src/types.ts`).
+* **A page** is a function that returns a `Menu`:
+
+```ts
+export function jukebox(d: Desk): Page {
+  const m = new Menu(d, 'jukebox', { title: 'Jukebox', art: 'calm' }); m.icons();
+  m.main.append(tiles('body', m.spot(tile('Rain', art('tile-paint')), { ok: () => play('rain') })), bar(m.box('Loop', pick([[true, 'On'], [false, 'Off']], () => loop, v => { loop = v; })), m.spot(go('Play'), { ok: start })));
+  m.tips(); return m;
+}
+```
+
+`d.open(jukebox(d))` shows it. `m.spot()` makes a place that can be chosen; the way of the arrow keys and the gamepad follows from where it stands on the screen. The mouse chooses with a click only: there is no hover anywhere in the menus. Its styles go under `.menu`, because the instruments use some of the same short names.
+* **A cup** is one line in `src/world/cups.ts`. A new stage stands on all race pages by itself.
+* **A picture** for the menus: `tools/mockup.mjs` draws it, `tools/menu_art.py` makes the small file.
 
 ## Speed
 
@@ -96,5 +125,6 @@ python src/ui/build/still.py FRAME.png public/assets/ui/still.avif 50           
 ## Test
 
 * `test/ui.html?screen=menu` shows every page with invented data, without the game; the parameters are listed in the file. `&bg=` puts any picture behind it. It keeps its data in the session storage, away from the best times of the game.
-* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks 96 steps, entry form and best times among them. Both need the dev server.
+* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks about 120 steps: a whole cup, settings, keys, the name, world times. Both need the dev server.
+* `node test/race.test.ts`: rivals, places, cups and the keys that can be changed, without a browser.
 * `node test/scores.test.ts`: the leaderboard, without a browser.

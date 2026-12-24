@@ -8,9 +8,8 @@
 import { bufferOf, shader, target } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import { KIND, LAND_U, LAND_V, MOST_THROWS, SURVEY, THROW, Throws } from '../fx/throws';
-import { Track } from '../world/track';
 import { DEPTH, HDR, VIEW_BYTES, depthState, entry, layoutOf } from './layouts';
-import type { FrameInput, WorldPart, WorldView } from './parts';
+import type { FrameInput, Piece, WorldPart, WorldView } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED_GROUND } from './shared';
 import code from './wgsl/bits.wgsl?raw';
@@ -20,7 +19,7 @@ const MOST = 6144, THROWS = 1024, SURVEYS = 32, NEW = 2, FAR = 70, GLOW = 1, AIR
 /** Bytes of a bit and of the uniform, corners of a bit and of a spark. */
 const BIT = 128, FRAME = 160, CORNERS = 18, NOWHERE = 0xffffffff;
 
-export class Bits implements WorldPart {
+export class Bits implements WorldPart, Piece {
   readonly name = 'bits'; /** bits in this picture */ total = 0; private throws: Throws | null = null; private life = -1; private sent = 0; private last = 0; private back = 0; private flying = false; private glowing = false; private moved = false; /** which of the two sets of lists is made now; does the other one hold those of the last picture, with sparks? */ private set = 0; private old = false; private glowed = false; private eye = new Float64Array(3);
   private f = new Float32Array(FRAME / 4); private u = new Uint32Array(this.f.buffer); private listF = new Float32Array(THROWS * 4); private listU = new Uint32Array(this.listF.buffer); private one = new Float32Array(SURVEY); private slots = new Int16Array(SURVEYS).fill(-1); private used = new Uint32Array(SURVEYS); private turn = 0;
   private uniform!: GPUBuffer; private thrown!: GPUBuffer; private shown!: GPUBuffer; private land!: GPUBuffer; private made!: GPUBuffer[]; private lists!: GPUBuffer[]; private args!: GPUBuffer[]; private moveGroup!: GPUBindGroup[]; private layout!: GPUBindGroupLayout; private none!: GPUTexture; /** no mist */ private air!: GPUTexture; private lie!: GPUBindGroup[]; private shaded!: GPUBindGroup[]; private mirrored!: GPUBindGroup[]; private flown!: GPUBindGroup[]; private glow!: GPUBindGroup[]; private bound: (GPUTexture | null)[] = [];
@@ -41,15 +40,15 @@ export class Bits implements WorldPart {
     const sum: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' }, dim: GPUBlendComponent = { srcFactor: 'zero', dstFactor: 'src-alpha' }, over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
     const compute = (entryPoint: string) => d.createComputePipelineAsync({ label: entryPoint, layout: d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, move] }), compute: { module, entryPoint } });
     [this.clearPipe, this.movePipe, this.shadePipe, this.liePipe, this.flyPipe, this.glowPipe, this.mirrorPipe] = await Promise.all([compute('clear_lists'), compute('move_bits'), draw('shade', { color: dim, alpha: dim }, 7, depthState(false)), draw('lying', undefined, 15, depthState()), draw('flying', { color: over, alpha: over }, 7), draw('spark', { color: sum, alpha: sum }, 7), draw('spark_mirror', { color: sum, alpha: sum }, 7, depthState())]);
-    R.over.push((enc, _i, picture, front) => { if (!this.held) this.over(enc, picture, front); });
   }
+  attach() { this.held = false; this.R.over.push((enc, _i, picture, front) => { if (!this.held) this.over(enc, picture, front); }); }
   /** list: 0 what lies, 1 what flies, 2 sparks, 3 what lies and throws a shadow */
   private groups(list: number, depth: GPUTexture, front: GPUTexture, mist: readonly [GPUTexture, GPUTexture] = [this.air, this.air]) { return [0, 1].map(s => this.R.gpu.device.createBindGroup({ label: 'bits draw', layout: this.layout, entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: { buffer: this.made[s] } }, { binding: 2, resource: { buffer: this.lists[s], offset: list * MOST * 4, size: MOST * 4 } }, { binding: 3, resource: depth.createView() }, { binding: 4, resource: front.createView() }, { binding: 5, resource: mist[0].createView() }, { binding: 6, resource: mist[1].createView() }] })); }
 
   /** Which throws belong into this picture. */
   prepare(i: FrameInput) {
-    this.old = this.moved; this.glowed = this.old && this.glowing; this.moved = false; this.set = 1 - this.set; this.total = 0; const D = i.damage, step = D ? D.t - this.last : 0; if (!D) return; this.last = D.t; this.back = step; if (!D.state.bursts.length || !Track.last) return;
-    const T = this.throws ??= new Throws(Track.last), q = this.R.gpu.queue, f = T.f, F = this.listF, u = this.listU, x = i.camera[12], y = i.camera[13], slots = this.slots; T.follow(D.state); if (T.life !== this.life) { this.life = T.life; this.sent = 0; slots.fill(-1); this.old = false; }
+    this.old = this.moved; this.glowed = this.old && this.glowing; this.moved = false; this.set = 1 - this.set; this.total = 0; const D = i.damage, step = D ? D.t - this.last : 0; if (!D) return; this.last = D.t; this.back = step; if (!D.state.bursts.length || !i.track) return; if (this.throws?.track !== i.track) { this.throws = new Throws(i.track); this.life = -1; }
+    const T = this.throws, q = this.R.gpu.queue, f = T.f, F = this.listF, u = this.listU, x = i.camera[12], y = i.camera[13], slots = this.slots; T.follow(D.state); if (T.life !== this.life) { this.life = T.life; this.sent = 0; slots.fill(-1); this.old = false; }
     if (T.length > this.sent) { q.writeBuffer(this.thrown, this.sent * THROW * 4, f, this.sent * THROW, (T.length - this.sent) * THROW); this.sent = T.length; } let n = 0, total = 0, room = NEW; const turn = ++this.turn; this.flying = this.glowing = false;
     for (let k = T.length - 1; k >= 0 && n < THROWS && total < MOST; k--) {
       const age = D.t - T.time[k], spark = T.kind[k] === KIND.spark, site = T.site[k]; if (age < 0 || (spark && age > GLOW) || Math.abs(f[k * THROW] - x) > FAR || Math.abs(f[k * THROW + 1] - y) > FAR) continue; let slot = 0;

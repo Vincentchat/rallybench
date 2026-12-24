@@ -1,6 +1,9 @@
 /** Pictures to GPU textures: decode, mip-maps and block compression (BC7, BC5, BC4) in compute shaders at load time. */
 import type { Gpu } from './gpu';
 import { shader } from './gpu';
+import { hand } from './hands';
+import type { Loader } from './loader';
+import { word, type Plan, type Ready } from './ready';
 
 /** What the picture means:  'color' sRGB, 'data' linear RGBA, 'normal' xy in RG (z is rebuilt), 'gray' one channel (red). */
 export type Kind = 'color' | 'data' | 'normal' | 'gray';
@@ -86,49 +89,101 @@ fn bc4(c: u32) -> vec2u {
   out[at] = vec4u(bc4(0u), bc4(1u));
 }`;
 
+const HALF = /* wgsl */`@group(0) @binding(0) var<storage, read> a: array<vec4u>; @group(0) @binding(1) var<storage, read_write> b: array<vec2u>; @group(0) @binding(2) var<uniform> P: vec4u; @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) { let y = id.x / P.y; let x = id.x % P.y; if (y < P.z) { b[y * P.x + x] = a[id.x].xy; } }`;
+
+const LARGE = 4096 * 4096, LIMIT = 4 * LARGE, /** pixels that go to the graphics card in one piece */ STRIP = 1 << 20;
+/** Number of pixels out of the head of an AVIF file (box "ispe": width, height); any other file counts as a large one. */
+export function pixels(b: Uint8Array): number {
+  let most = 0; const v = new DataView(b.buffer, b.byteOffset, b.byteLength), n = Math.min(b.length - 16, 4096); for (let i = 4; i < n; i++) if (b[i] === 0x69 && b[i + 1] === 0x73 && b[i + 2] === 0x70 && b[i + 3] === 0x65) most = Math.max(most, v.getUint32(i + 8) * v.getUint32(i + 12)); return most || LARGE;
+}
+/** Fingerprint of the contents of a file. */
+const print = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b as BufferSource)).subarray(0, 8), x => x.toString(16).padStart(2, '0')).join('');
+
 export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number }
 
+/** the programs that make the smaller levels and the blocks */
+interface Tools { mip: GPUComputePipeline; bc: GPUComputePipeline; half: GPUComputePipeline }
+
 export class Textures {
-  private mipPipe: GPUComputePipeline; private bcPipe: GPUComputePipeline; private modes: Record<string, GPUBuffer> = {}; bytes = 0;
+  /** textures that were made on an earlier visit */ ready: Ready | null = null; /** called with every texture of file(), for the progress */ arrived: () => void = () => {};
+  private made: Promise<Tools> | null = null; private modes: Record<string, GPUBuffer> = {}; bytes = 0;
   constructor(private gpu: Gpu) {
-    const d = gpu.device; this.mipPipe = d.createComputePipeline({ layout: 'auto', compute: { module: shader(d, MIP, 'mip') }, label: 'mip' }); this.bcPipe = d.createComputePipeline({ layout: 'auto', compute: { module: shader(d, BC, 'bc') }, label: 'bc' });
-    for (const [k, v] of [['data', 0], ['gray', 0], ['color', 1], ['normal', 2]] as const) { const b = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(b, 0, new Uint32Array([v, 0, 0, 0])); this.modes[k] = b; }
+    const d = gpu.device; for (const [k, v] of [['data', 0], ['gray', 0], ['color', 1], ['normal', 2]] as const) { const b = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(b, 0, new Uint32Array([v, 0, 0, 0])); this.modes[k] = b; }
+  }
+
+  /** A picture out of the folder of the game; several of the same size become the layers of an array. This is the way for everything that belongs to the game: what was unpacked once comes out of the store (ready.ts), and then the file is not even read. */
+  async file(loader: Loader, path: string | string[], o: TextureOptions): Promise<GPUTexture> {
+    const many = Array.isArray(path), paths = many ? path : [path], store = this.ready, read = () => Promise.all(paths.map(p => loader.bytes(p))); let files: Uint8Array[] | null = null, name = '', from: string[] = [];
+    if (store) {
+      let hashes = paths.map(p => loader.hash(p)); if (hashes.some(h => !h)) { files = await read(); hashes = await Promise.all(files.map(print)); }       // without a list of the files only their contents tell whether they are still the same
+      from = paths.map((p, i) => `${p}?${hashes[i]}`); name = paths[0].replace(/\.\w+$/, '').replace(/\W+/g, '_') + '-' + word([...from, o.kind, o.mips !== false, o.compress !== false, many ? 'array' : o.layers ?? 1, MIP, BC].join('|')); const t = await this.turn(paths.length * 4e6, () => store.get(name)); if (t) { this.arrived(); return t; }
+    }
+    files ??= await read(); const t = await (many ? this.array(files, o) : this.image(files[0], o)), plan: Plan = { from, format: t.format, w: t.width, h: t.height, layers: t.depthOrArrayLayers, mips: t.mipLevelCount, label: o.label }; store?.keep(name, plan, t); this.arrived(); return t;
+  }
+
+  /** Decoded pictures are large: 4096 x 4096 pixels are 64 MB, and on their way to the compressed texture the graphics card needs twice as much again for a moment. All parts of the game ask for their pictures at the same time, so they wait for each other here: never more than LIMIT
+   *  pixels are on the way. A picture makes room for the next one when the graphics card is done with it; if the card is busy with other things, a quarter of a second later. */
+  private async turn<X>(n: number, work: () => Promise<X>): Promise<X> {
+    await new Promise<void>(go => { this.line.push({ n, go }); this.next(); }); const free = () => { this.busy -= n; this.next(); }; try { return await work(); } finally { Promise.race([this.gpu.device.queue.onSubmittedWorkDone(), new Promise(r => setTimeout(r, 250))]).then(free, free); }
+  }
+  private busy = 0; private line: { n: number; go: () => void }[] = [];
+  private next() { while (this.line.length && (this.busy === 0 || this.busy + this.line[0].n <= LIMIT)) { const q = this.line.shift()!; this.busy += q.n; q.go(); } }
+
+  /** Only built when a picture has to be unpacked. */
+  private tools(): Promise<Tools> {
+    const d = this.gpu.device, one = async (label: string, code: string, entryPoint: string) => { const module = await this.gpu.flow.alone(() => shader(d, code, label)); return d.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint }, label }); };
+    return this.made ??= Promise.all([one('mip', MIP, 'mip'), one('bc', BC, 'main'), one('half', HALF, 'main')]).then(([mip, bc, half]) => ({ mip, bc, half }));
+  }
+
+  /** Pixels into level 0 of a texture that nobody sees yet, a strip at a time. from = row of the picture where it begins. */
+  async put(img: ImageBitmap | { width: number; height: number; data: Uint8Array | Uint8ClampedArray }, texture: GPUTexture, w = img.width, h = img.height, from = 0) {
+    const q = this.gpu.queue, step = Math.max(1, Math.floor(STRIP / w)); for (let y = 0; y < h; y += step) {
+      const n = Math.min(step, h - y); await this.gpu.flow.send(w * n * 4, () => {
+        if ('data' in img) q.writeTexture({ texture, origin: [0, y] }, img.data as BufferSource, { offset: (from + y) * w * 4, bytesPerRow: w * 4, rowsPerImage: n }, [w, n]);
+        else q.copyExternalImageToTexture({ source: img, origin: [0, from + y] }, { texture, origin: [0, y], premultipliedAlpha: false }, [w, n]);
+      });
+    }
+  }
+  /** A picture as it is in the file: one level, no blocks, for a shader that makes something else out of it. */
+  async plain(bytes: Uint8Array, label: string): Promise<GPUTexture> {
+    const b = await hand('picture', bytes), U = GPUTextureUsage, t = this.gpu.device.createTexture({ size: [b.width, b.height], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT, label }); try { await this.put(b, t); } finally { b.close(); } return t;
   }
 
   /** File bytes (AVIF, WebP, PNG, JPEG) to a texture. */
-  async image(bytes: Uint8Array, o: TextureOptions): Promise<GPUTexture> {
-    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' }); const t = this.source(bmp, o); bmp.close(); return t;
+  image(bytes: Uint8Array, o: TextureOptions): Promise<GPUTexture> { return this.turn(pixels(bytes), () => this.unpack(bytes, o)); }
+  private async unpack(bytes: Uint8Array, o: TextureOptions): Promise<GPUTexture> {
+    const bmp = await hand('picture', bytes); try { return await this.source(bmp, o); } finally { bmp.close(); }
   }
 
   /** Several files of the same size become the layers of one array texture. */
-  async array(files: Uint8Array[], o: TextureOptions): Promise<GPUTexture> {
-    const b = await Promise.all(files.map(f => createImageBitmap(new Blob([f as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' }))); const t = this.source(b, { ...o, layers: b.length }); b.forEach(x => x.close()); return t;
+  array(files: Uint8Array[], o: TextureOptions): Promise<GPUTexture> { return this.turn(files.reduce((a, b) => a + pixels(b), 0), () => this.unpackAll(files, o)); }
+  private async unpackAll(files: Uint8Array[], o: TextureOptions): Promise<GPUTexture> {
+    const b = await Promise.all(files.map(f => hand('picture', f))); try { return await this.source(b, { ...o, layers: b.length }); } finally { b.forEach(x => x.close()); }
   }
 
   /** Picture or raw RGBA8 pixels to a texture with mip-maps, block compressed when the device can do it. */
-  source(src: ImageBitmap | ImageBitmap[] | { width: number; height: number; data: Uint8Array | Uint8ClampedArray }, o: TextureOptions): GPUTexture {
-    const list = Array.isArray(src) ? src : null, img = list ? list[0] : src as ImageBitmap | { width: number; height: number; data: Uint8Array }, d = this.gpu.device, w = img.width, layers = o.layers ?? 1, h = list ? img.height : img.height / layers, big = Math.max(w, h), mips = o.mips === false ? 1 : Math.max(1, Math.floor(Math.log2(big)) + 1), U = GPUTextureUsage;
+  async source(src: ImageBitmap | ImageBitmap[] | { width: number; height: number; data: Uint8Array | Uint8ClampedArray }, o: TextureOptions): Promise<GPUTexture> {
+    const list = Array.isArray(src) ? src : null, img = list ? list[0] : src as ImageBitmap | { width: number; height: number; data: Uint8Array }, d = this.gpu.device, { mip, bc, half } = await this.tools(), w = img.width, layers = o.layers ?? 1, h = list ? img.height : img.height / layers, big = Math.max(w, h), mips = o.mips === false ? 1 : Math.max(1, Math.floor(Math.log2(big)) + 1), U = GPUTextureUsage;
     if (h !== Math.floor(h)) throw new Error(`${o.label}: height ${img.height} is not divisible by ${layers}`);
     const comp = o.compress !== false && this.gpu.bc && w % 4 === 0 && h % 4 === 0, srgb = o.kind === 'color';
     const raw: GPUTextureFormat = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', fmt: GPUTextureFormat = !comp ? raw : o.kind === 'normal' ? 'bc5-rg-unorm' : o.kind === 'gray' ? 'bc4-r-unorm' : srgb ? 'bc7-rgba-unorm-srgb' : 'bc7-rgba-unorm';
     // block compressed levels must be made of whole blocks at level 0 only; smaller levels are padded
-    const out = d.createTexture({ size: [w, h, layers], format: fmt, mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.COPY_DST, label: o.label });
+    const out = d.createTexture({ size: [w, h, layers], format: fmt, mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.COPY_DST | U.COPY_SRC, label: o.label });
     const tmp = d.createTexture({ size: [w, h], format: 'rgba8unorm', mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.STORAGE_BINDING | U.COPY_DST | U.COPY_SRC | U.RENDER_ATTACHMENT, label: 'staging' });
     const unit = o.kind === 'gray' ? 8 : 16, trash: GPUBuffer[] = []; let bytes = 0;
     for (let layer = 0; layer < layers; layer++) {
-      if ('data' in img) d.queue.writeTexture({ texture: tmp }, img.data as BufferSource, { offset: layer * h * w * 4, bytesPerRow: w * 4, rowsPerImage: h }, [w, h]);
-      else d.queue.copyExternalImageToTexture({ source: list ? list[layer] : img, origin: [0, list ? 0 : layer * h] }, { texture: tmp, premultipliedAlpha: false }, [w, h]);
+      await this.put(list ? list[layer] : img, tmp, w, h, list ? 0 : layer * h);
       const enc = d.createCommandEncoder();
       for (let m = 1; m < mips; m++) {
-        const p = enc.beginComputePass(); p.setPipeline(this.mipPipe); p.setBindGroup(0, d.createBindGroup({ layout: this.mipPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m - 1, mipLevelCount: 1 }) }, { binding: 1, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 2, resource: { buffer: this.modes[o.kind] } }] }));
+        const p = enc.beginComputePass(); p.setPipeline(mip); p.setBindGroup(0, d.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m - 1, mipLevelCount: 1 }) }, { binding: 1, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 2, resource: { buffer: this.modes[o.kind] } }] }));
         p.dispatchWorkgroups(Math.ceil(Math.max(1, w >> m) / 8), Math.ceil(Math.max(1, h >> m) / 8)); p.end();
       }
       for (let m = 0; m < mips; m++) {
         const mw = Math.max(1, w >> m), mh = Math.max(1, h >> m); if (!comp) { enc.copyTextureToTexture({ texture: tmp, mipLevel: m }, { texture: out, mipLevel: m, origin: [0, 0, layer] }, [mw, mh]); bytes += mw * mh * 4; continue; }
         const bw = Math.ceil(mw / 4), bh = Math.ceil(mh / 4), row = Math.ceil(bw / 16) * 16, st = d.createBuffer({ size: row * bh * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), u = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); trash.push(st, u);
-        d.queue.writeBuffer(u, 0, new Uint32Array([row, unit === 8 || o.kind === 'normal' ? 1 : 0, bh, bw])); const p = enc.beginComputePass(); p.setPipeline(this.bcPipe);
-        p.setBindGroup(0, d.createBindGroup({ layout: this.bcPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 1, resource: { buffer: st } }, { binding: 2, resource: { buffer: u } }] })); p.dispatchWorkgroups(Math.ceil(bw / 8), Math.ceil(bh / 8)); p.end();
-        if (unit === 16) enc.copyBufferToTexture({ buffer: st, bytesPerRow: row * 16, rowsPerImage: bh }, { texture: out, mipLevel: m, origin: [0, 0, layer] }, [bw * 4, bh * 4]); else this.copyHalf(enc, st, out, m, layer, row, bw, bh, trash);
+        d.queue.writeBuffer(u, 0, new Uint32Array([row, unit === 8 || o.kind === 'normal' ? 1 : 0, bh, bw])); const p = enc.beginComputePass(); p.setPipeline(bc);
+        p.setBindGroup(0, d.createBindGroup({ layout: bc.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 1, resource: { buffer: st } }, { binding: 2, resource: { buffer: u } }] })); p.dispatchWorkgroups(Math.ceil(bw / 8), Math.ceil(bh / 8)); p.end();
+        if (unit === 16) enc.copyBufferToTexture({ buffer: st, bytesPerRow: row * 16, rowsPerImage: bh }, { texture: out, mipLevel: m, origin: [0, 0, layer] }, [bw * 4, bh * 4]); else this.copyHalf(half, enc, st, out, m, layer, row, bw, bh, trash);
         bytes += bw * bh * unit;
       }
       d.queue.submit([enc.finish()]);
@@ -137,11 +192,10 @@ export class Textures {
   }
 
   /** BC4 uses 8 byte blocks, the compressor writes 16: keep the first half. */
-  private copyHalf(enc: GPUCommandEncoder, st: GPUBuffer, out: GPUTexture, m: number, layer: number, row: number, bw: number, bh: number, trash: GPUBuffer[]) {
-    const d = this.gpu.device; this.halfPipe ??= d.createComputePipeline({ layout: 'auto', compute: { module: shader(d, `@group(0) @binding(0) var<storage, read> a: array<vec4u>; @group(0) @binding(1) var<storage, read_write> b: array<vec2u>; @group(0) @binding(2) var<uniform> P: vec4u; @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) { let y = id.x / P.y; let x = id.x % P.y; if (y < P.z) { b[y * P.x + x] = a[id.x].xy; } }`, 'half') } });
+  private copyHalf(half: GPUComputePipeline, enc: GPUCommandEncoder, st: GPUBuffer, out: GPUTexture, m: number, layer: number, row: number, bw: number, bh: number, trash: GPUBuffer[]) {
+    const d = this.gpu.device;
     const r8 = Math.ceil(bw / 32) * 32, b = d.createBuffer({ size: r8 * bh * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), u = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); trash.push(b, u); d.queue.writeBuffer(u, 0, new Uint32Array([r8, row, bh, 0]));
-    const p = enc.beginComputePass(); p.setPipeline(this.halfPipe); p.setBindGroup(0, d.createBindGroup({ layout: this.halfPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: st } }, { binding: 1, resource: { buffer: b } }, { binding: 2, resource: { buffer: u } }] })); const n = Math.ceil(row * bh / 64); p.dispatchWorkgroups(Math.min(n, 65535)); p.end();
+    const p = enc.beginComputePass(); p.setPipeline(half); p.setBindGroup(0, d.createBindGroup({ layout: half.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: st } }, { binding: 1, resource: { buffer: b } }, { binding: 2, resource: { buffer: u } }] })); const n = Math.ceil(row * bh / 64); p.dispatchWorkgroups(Math.min(n, 65535)); p.end();
     enc.copyBufferToTexture({ buffer: b, bytesPerRow: r8 * 8, rowsPerImage: bh }, { texture: out, mipLevel: m, origin: [0, 0, layer] }, [bw * 4, bh * 4]);
   }
-  private halfPipe?: GPUComputePipeline;
 }

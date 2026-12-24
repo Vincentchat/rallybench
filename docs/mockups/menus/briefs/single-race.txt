@@ -1,0 +1,6 @@
+refs: menus/refs/stages.jpg
+SINGLE RACE, the page where one chooses a stage and its weather. REFERENCE 3 shows the three stages from left to right with their road drawn as a white line: a misty fast forest road, a hairpin climb seen from above in low sun, a downhill road in evening sun.
+Top left, large: Single race
+Middle, from margin to margin: three rectangular photo tiles with the photo and the white road line of reference 3, names at the lower left Trollvei / Trollkleiva / Granlia, lengths at the lower right 1.49 km / 1.73 km / 2.24 km. The third tile Granlia is selected: clearly wider and taller than the others, with the solid yellow strip and its name and length in black.
+Below, one row on the same grid: four near-black rectangles, each with a plain white icon, a small label and a large white value between two small arrows: Time / Evening, Weather / Rain, Rivals / 7, Level / Medium. At the right end of the row the main action, solid yellow: Start race
+Background: the live scene, calm and darkened.

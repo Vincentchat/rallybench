@@ -99,3 +99,5 @@ python pipeline/audio/compare.py pictures=out     # tables and spectrograms
 - `node test/audio_crash.ts folder only=ladder,drag cam=in`: single crashes as WAV without a game, and their loudness.
 - `node test/audio_game.ts out.wav from=line seconds=30 auto=1`: the real game drives without a picture, the sound goes into a file. Keys can be pressed (`keys=ArrowUp:5-12,KeyC:8`), a replay can follow (`replay=20`), the car can be struck (`blow=8@front:12`) or put in front of a tree (`crash=1@tree15`); with `shots=0` nothing explodes in the exhaust, so whatever still crackles is a mistake.
 - `node test/audio_render.ts out.wav`: the drive of the film, one part or one camera.
+
+How open the wood is and where repair patches lie comes from `audio.pack` for the first stage and from the road itself (`Controls.road`) for any other.

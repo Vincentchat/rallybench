@@ -4,9 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parsePack } from '../src/core/pack.ts';
 import { Track } from '../src/world/track.ts';
+import { STAGES } from '../src/world/stages.ts';
+import { DEFAULT_SETTINGS, type Settings } from '../src/types.ts';
 
-const dir = path.join(import.meta.dirname, '../public/assets/stage/');
-export const loadTrack = async (): Promise<Track> => Track.from(parsePack(new Uint8Array(fs.readFileSync(dir + 'track.pack'))), parsePack(new Uint8Array(fs.readFileSync(dir + 'run.pack'))));
+/** Settings with the normal car, which most of the physics was measured with. Players have Arcade. */
+export const NORMAL: Settings = { ...DEFAULT_SETTINGS, driving: 'normal' };
+
+const read = (file: string) => parsePack(new Uint8Array(fs.readFileSync(path.join(import.meta.dirname, '../public/assets', file))));
+/** The road of a stage; only the first one has the run of the film. */
+export const loadTrack = async (stage = 'valley'): Promise<Track> => { const q = STAGES[stage]; return Track.from(read(q.dir + 'track.pack'), q.film ? read(q.dir + 'run.pack') : undefined); };
 export const deg = (x: number) => x * 180 / Math.PI;
 /** number with n decimals in w characters */
 export const f = (x: number, n = 2, w = 7) => x.toFixed(n).padStart(w);

@@ -64,33 +64,8 @@ export const SHOTS: Shot[] = [
 ];
 /** The car comes to rest in front of this one; s = 16 m behind the place where that happens (stopFor). */
 export const STOP: Shot = { name: 'stop', kind: 'stand', from: 1538, to: 9999, s: 1592, d: 2.7, h: .85, fov: 20, fov2: 34, near: 12 };
-/** The same for the climb: every hairpin from another side, from its outer edge, out of its middle or from above. pipeline/climb/scatter.mjs keeps the views of the tripods free. */
-export const CLIMB_SHOTS: Shot[] = [
-  { name: 'start', kind: 'stand', from: -99, to: 98, s: 53.4, d: 3.0, h: .62, fov: 24, fov2: 54, near: 9 },
-  { name: 'chase', kind: 'ride', from: 98, to: 188, lead: -7.6, x: -.5, z: .95, fov: 46 },
-  { name: 'bend', kind: 'stand', from: 188, to: 286, s: 262, d: -3.5, h: 1.2, fov: 22, fov2: 44, near: 12 },
-  { name: 'cabin', kind: 'cockpit', from: 286, to: 346, fov: 66 },
-  { name: 'hairpin 1', kind: 'stand', from: 346, to: 450, s: 420, d: -8.6, h: 1.7, fov: 27, fov2: 44, near: 10 },
-  { name: 'front', kind: 'ride', from: 450, to: 540, lead: 12.6, lead2: 9, x: 1.4, y: -1.6, z: .46, fov: 30, aim: [0, 1.6, .74] },
-  { name: 'hairpin 2', kind: 'stand', from: 540, to: 626, s: 597, d: 8.4, h: 1.4, fov: 29, fov2: 44, near: 9 },
-  { name: 'side', kind: 'track', from: 626, to: 712, lead: 1.8, lead2: -1.2, d: -4.7, h: .8, fov: 50, aim: [-.5, .4, .62] },
-  { name: 'hairpin 3', kind: 'drone', from: 712, to: 822, lead: -13, lead2: -22, h: 8, h2: 15, fov: 58 },
-  { name: 'hairpin 4', kind: 'stand', from: 822, to: 908, s: 880, d: 8.4, h: 1.9, fov: 28, fov2: 44, near: 10 },
-  { name: 'wheel', kind: 'clamp', from: 908, to: 972, x: 1.66, y: .02, z: .56, fov: 62, aim: [.86, 1.34, .33] },
-  { name: 'rear', kind: 'ride', from: 972, to: 1032, lead: -8.2, lead2: -7.3, x: .6, y: 2, z: .66, fov: 42, aim: [.1, -1.5, .8] },
-  { name: 'hairpin 5', kind: 'stand', from: 1032, to: 1118, s: 1084, d: -8.4, h: 1.5, fov: 29, fov2: 46, near: 9 },
-  { name: 'cabin', kind: 'cockpit', from: 1118, to: 1204, fov: 66 },
-  { name: 'hairpin 6', kind: 'stand', from: 1204, to: 1304, s: 1257, d: -11, h: 2.6, fov: 40, fov2: 52, near: 11 },
-  { name: 'side', kind: 'track', from: 1304, to: 1366, lead: 2.6, lead2: -2.6, d: -4.6, h: .9, fov: 46, aim: [-.3, .2, .62] },
-  { name: 'hairpin 7', kind: 'drone', from: 1366, to: 1462, lead: -14, lead2: -20, h: 9, h2: 17, fov: 56 },
-  { name: 'front', kind: 'ride', from: 1462, to: 1518, lead: 11, lead2: 9.5, x: -1.2, y: -1.6, z: .5, fov: 32, aim: [0, 1.6, .74] },
-  { name: 'hairpin 8', kind: 'stand', from: 1518, to: 1606, s: 1574, d: 8.8, h: 1.6, fov: 28, fov2: 44, near: 10 },
-  { name: 'final', kind: 'stand', from: 1606, to: 1688, s: 1664, d: -3.4, h: .7, fov: 30, fov2: 42, near: 9 },
-  { name: 'drone', kind: 'drone', from: 1688, to: 1766, lead: -12.5, lead2: -34, h: 6.5, h2: 19, fov: 58 },
-  { name: 'finish', kind: 'stand', from: 1766, to: 1828, s: 1839, d: -3.3, h: 1.5, fov: 20, fov2: 42, near: 14 },
-];
-const CLIMB_STOP: Shot = { ...STOP, from: 1828, s: 1882 };
-export const shotsOf = (q: Stage): Shot[] => q.id === 'climb' ? CLIMB_SHOTS : SHOTS, stopOf = (q: Stage): Shot => q.id === 'climb' ? CLIMB_STOP : STOP;
+/** Every stage has its own (stages/, pipeline/builder/shots.mjs), the last one for the car that has stopped behind the finish. */
+export const shotsOf = (q: Stage): readonly Shot[] => q.shots ?? SHOTS, stopOf = (q: Stage): Shot => q.stop ?? STOP;
 /** The last camera for somebody who crosses the finish line at v m/s. */
 export const stopFor = (v: number, q: Stage): Shot => { const o = stopOf(q); return { ...o, s: clamp(q.finish + 18 + v * v / 16.8, o.s!, q.length - 1) }; };
 /** Cameras that fit everywhere, and the slow look at the car on the start line: x, y, z in car space, moving by d2, lead2, h2 in two seconds. It looks ahead: behind the start the land ends. */

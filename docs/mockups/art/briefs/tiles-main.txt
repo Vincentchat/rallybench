@@ -1,0 +1,4 @@
+refs: main-menu/D2.png
+A sheet of exactly four separate photos in a strict grid, two columns and two rows, every photo exactly half as wide and half as high as the picture, separated by one straight black line of 10 pixels. In every photo the subject is small enough to stand completely inside with a clear margin of 15 percent of the height above it, and it ends above the lower third, which is calm and dark. REFERENCE 3 shows the four motifs in small.
+Upper left: a golden cup on a wet stone podium in the evening forest. Upper right: the white car of the references and a red rally car of the same kind side by side on the wet road, from the front, lamps on. Lower left: the white car alone, from behind, at high speed, motion blur. Lower right: four small rally cars in white, blue, red and yellow close together on the wet road, seen from above.
+No text except numbers on the cars.

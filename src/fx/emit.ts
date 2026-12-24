@@ -4,7 +4,7 @@
  */
 import type { FrameInput } from '../render/parts';
 import { CAR } from '../physics/params';
-import { surfacePoint, Track } from '../world/track';
+import { surfacePoint } from '../world/track';
 
 export const TICK = 1 / 240, JOB = 24, DROP_JOBS = 640, PUFF_JOBS = 320;
 /** What a job makes. 1 – 5 drops: off the tread, beside the tyre, out of puddles, beside the bonnet, in front of a sliding wheel. 6 and 8 solid bits: dirt, leaves. From 10 on mist: behind the wheels, off the sheets, off the water beside the bonnet, tyre steam, exhaust, dark puff. */
@@ -35,7 +35,7 @@ export class Emitter {
 
   /** The four wheels as they are now. */
   private look(i: FrameInput, o: Float64Array) {
-    const c = i.state!, m = i.car, T = Track.last, v = Math.hypot(c.vx, c.vy), lost = c.wheels.every(w => w.x === 0 && w.y === 0);
+    const c = i.state!, m = i.car, T = i.track, v = Math.hypot(c.vx, c.vy), lost = c.wheels.every(w => w.x === 0 && w.y === 0);
     for (let k = 0; k < 4; k++) {
       const w = c.wheels[k], at = k * W, a = c.yaw + w.steer; let { x, y, z, water, dirt, soft } = w, on = w.contact;
       if (lost) { const lx = k & 1 ? CAR.trackHalf : -CAR.trackHalf, ly = k < 2 ? CAR.yFront : CAR.yRear; x = m[0] * lx + m[4] * ly + m[12]; y = m[1] * lx + m[5] * ly + m[13]; z = w.z; on = true; }

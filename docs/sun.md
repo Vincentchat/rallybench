@@ -2,6 +2,16 @@
 
 Files: `src/render/sun.ts`, `src/render/wgsl/{sun,shaft}.wgsl`, `public/assets/sun/*`, `pipeline/sun/*`, proof page `test/sun.html`.
 
+The other stages have files of their own in the same format, made by `pipeline/builder/sun.mjs` ([stages.md](stages.md)); the numbers here are those of the first.
+
+**A high sun** (light sets, [light.md](light.md)) uses the same format and the same shaders. What the script does differently then:
+
+* The whole road is in the fine box, not only its sunny part.
+* Shadows are as sharp along the sun as across it, so the ground map has square texels, 12.5 cm. The volume has cells of .5 x 1 m.
+* The disc is nearly that of the real sun (`disc` in `sun.pack`, half its width in degrees), so the edges stay sharp. The shadow of the car uses the same number.
+* Every sheet of a tree crown stands at its own place towards the sun. At a low sun they may all stand in the middle, at a high one the crown would shrink to a line.
+* Farther than 26 m from the road the ground map only keeps how bright it is, and the file stays small.
+
 The sun shines in two parts of the stage: s = 395 ... 670 (azimuth -41°, 9° high) and from s = 1085 to the finish (-76.5°, 6.9°).
 Trees and sun stand still, so nobody has to draw the wood a second time from the sun: how much of the sun's disc can be seen from every place is baked with the trees of the film.
 Only the car throws a shadow that is made in every frame (from the depth map that `CarLayer` draws anyway).

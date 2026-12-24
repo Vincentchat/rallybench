@@ -3,9 +3,9 @@
 // @ts-nocheck – runs in Node, and the project does without the types of Node
 import { Game } from '../src/game/game.ts';
 import { FINISH, START } from '../src/game/stage.ts';
-import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { centrePoint } from '../src/world/track.ts';
 import * as P from '../src/physics/params.ts';
+import { NORMAL } from './physics.lib.ts';
 
 /** Other numbers for one test: "p.tarmac.mu:1.05,h.rate:3", p = CAR, h = HANDS of params.ts. */
 export function change(text = '') {
@@ -142,7 +142,7 @@ export interface Setup { help?: number; fps?: number; /** pictures of uneven len
 
 /** One person plays the stage once. */
 export function play(track: any, road: Road, L: Level, seed: number, o: Setup = {}): Run {
-  const g = new Game(track, null, { ...DEFAULT_SETTINGS, steeringHelp: o.help ?? DEFAULT_SETTINGS.steeringHelp, gearbox: o.gearbox ?? 'auto' }), K = new Keyboard(), p = new Person(g, road, L, seed, K), rnd = random(seed + 991), r: Run = { level: L.name, seed, done: false, time: 0, resets: 0, hits: 0, hard: 0, off: 0, spins: 0, free: 0, stuck: 0, stuckAt: 0, stuckD: 0, lock: 0, scrub: 0, flips: 0, caught: 0, lost: 0, slide: 0, top: 0, frights: 0, where: [], me: p.me }; g.input.attach(K.door as any, null); g.start();
+  const g = new Game(track, null, { ...NORMAL, steeringHelp: o.help ?? NORMAL.steeringHelp, gearbox: o.gearbox ?? 'auto' }), K = new Keyboard(), p = new Person(g, road, L, seed, K), rnd = random(seed + 991), r: Run = { level: L.name, seed, done: false, time: 0, resets: 0, hits: 0, hard: 0, off: 0, spins: 0, free: 0, stuck: 0, stuckAt: 0, stuckD: 0, lock: 0, scrub: 0, flips: 0, caught: 0, lost: 0, slide: 0, top: 0, frights: 0, where: [], me: p.me }; g.input.attach(K.door as any, null); g.start();
   const base = 1 / (o.fps ?? 60), B = g.body, limit = o.limit ?? 180; let t = 0, lastHit = -9, lastDir = 0, spin = false, sliding = 0, slideMax = 0, slideT = 0, pen = 0, driven = 0, fastT = 0, mistake = 9, moved: number[][] = [], prevS = B.s;
   while (t < limit + 6) {
     const dt = o.jitter ? base * (1 + o.jitter * (rnd() * 2 - 1)) * (rnd() < .01 ? 3 : 1) : base; p.look(dt); g.update(dt); t += dt; if (g.hud.phase === 'finish') { r.done = true; break; } if (g.hud.phase !== 'drive') continue; o.watch?.(p, g, t);

@@ -4,7 +4,7 @@ import { bufferOf, shader } from '../core/gpu';
 import type { Mat4 } from '../core/math';
 import { StageFloor } from '../damage/fall';
 import { FIRST_LAMP } from '../damage/types';
-import { Track } from '../world/track';
+import type { Track } from '../world/track';
 import { HDR, depthState, entry, layoutOf } from './layouts';
 import { SHARED } from './shared';
 import code from './wgsl/lying.wgsl?raw';
@@ -34,8 +34,8 @@ export class Lying {
   }
 
   /** Part k is there now: m = car space at the moment of the loss → world. */
-  place(k: number, m: Mat4, boxes: Boxes) {
-    const T = Track.last, was = this.were[k] ??= new Float64Array(16); if (!T || !boxes.length || this.boxes[k] === boxes && was.every((x, i) => x === m[i])) return; was.set(m); this.boxes[k] = boxes; const s = this.slot, floor = this.floors[k] ??= new StageFloor(T); let low = 1e9, x = 0, y = 0, long = 0, dx = 1, dy = 0; s.fill(0);
+  place(k: number, m: Mat4, boxes: Boxes, T: Track) {
+    if (this.floors[k]?.track !== T) { this.floors[k] = new StageFloor(T); this.boxes[k] = undefined; } const was = this.were[k] ??= new Float64Array(16); if (!boxes.length || this.boxes[k] === boxes && was.every((x, i) => x === m[i])) return; was.set(m); this.boxes[k] = boxes; const s = this.slot, floor = this.floors[k]; let low = 1e9, x = 0, y = 0, long = 0, dx = 1, dy = 0; s.fill(0);
     boxes.forEach(([lo, hi], i) => {
       // a turned box seen from above, as an upright one; no part fills its corners
       const half = [0, 1, 2].map(j => (hi[j] - lo[j]) / 2), mid = [0, 1, 2].map(j => (hi[j] + lo[j]) / 2), c = [0, 1, 2].map(j => m[j] * mid[0] + m[4 + j] * mid[1] + m[8 + j] * mid[2] + m[12 + j]); let most = 0, ux = 1, uy = 0; for (let j = 0; j < 3; j++) { const l = Math.hypot(m[j * 4], m[j * 4 + 1]); if (l * half[j] > most) { most = l * half[j]; ux = m[j * 4] / l; uy = m[j * 4 + 1] / l; } }

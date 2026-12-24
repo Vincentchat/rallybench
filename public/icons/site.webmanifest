@@ -1,7 +1,7 @@
 {
-  "name": "Trollvei 84",
-  "short_name": "Trollvei 84",
-  "description": "A rally stage in the rain, in real time in the browser",
+  "name": "Open Rally",
+  "short_name": "Open Rally",
+  "description": "An open arcade rally game, in real time in the browser",
   "start_url": "../",
   "scope": "../",
   "display": "fullscreen",

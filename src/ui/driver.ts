@@ -1,5 +1,5 @@
 /**
- * Who drives: the name on the time card, a random number of this browser and whether the entry form is done. It stays in this browser. Name and number go to the server together with a run that is sent to the table of
+ * Who drives: the name in the results, a random number of this browser and whether the name was asked for. It stays in this browser. Name and number go to the server together with a run that is sent to the table of
  * the world (src/net/scores.ts); nothing else about the player is kept or sent.
  */
 import { cleanName } from '../net/name';

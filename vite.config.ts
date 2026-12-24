@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import fs from 'fs';
 import path from 'path';
 import { scores } from './tools/scores_server.ts';
+import settings from './build-settings.json' with { type: 'json' };
 
 /** During development the data files change all the time: look at the disk for every request, answer 404 when they are missing and 304 when the browser has the same version already. */
 const assets = (): Plugin => ({
@@ -26,9 +27,11 @@ export function removeStyle(id) { all.get(id)?.remove(); all.delete(id); }
 export const createHotContext = () => new Proxy({ data: {} }, { get: (t, k) => t[k] ?? none }), injectQuery = (url, q) => url + (url.includes('?') ? '&' : '?') + q;
 export class ErrorOverlay extends HTMLElement {}`;
 
-export default defineConfig({
+/** true = the game as players get it: no F10 menu, only Arcade, no parameters in the address, nothing for tests. "release" in build-settings.json does it everywhere, also in the dev server (start it again after a change); `npm run release` does it for one build. docs/app.md */
+export default defineConfig(({ mode }) => ({
+  define: { 'import.meta.env.RELEASE': JSON.stringify(settings.release || mode === 'release') },
   base: './',
   plugins: [quiet(), assets(), scores()],
   server: { port: 5199, strictPort: true, hmr: false, ws: false, watch: { ignored: ['**/public/assets/**', '**/shots/**', '**/pipeline/**', '**/ref/**', '**/docs/**'] } },
   build: { target: 'es2023', chunkSizeWarningLimit: 4000, assetsDir: 'code' },
-});
+}));

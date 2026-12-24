@@ -2,9 +2,9 @@
 /**
  * Drives the best runs of a leaderboard again with the physics of this copy of the game and finds the ones that nobody can have driven.
  *
- *   node tools/check_runs.mjs https://your-game.pages.dev/ [sim=1 | arcade=1 [boost=1] | ultra=1] [n=100] [out=check.sql] [remove=3,17]
+ *   node tools/check_runs.mjs https://your-game.pages.dev/ [stage=climb] [sim=1 | arcade=1 [boost=1] | ultra=1] [n=100] [out=check.sql] [remove=3,17]
  *
- * sim=1, arcade=1, arcade=1 boost=1, ultra=1: the table of the simulation, of the arcade mode, of that with the exit boost or of Ultra arcade instead of the normal one. It only reads. The changes are written into a file as SQL (right runs are marked as checked, wrong ones and the places after remove= taken out), the last step is yours:
+ * stage=climb: the tables of the second stage. sim=1, arcade=1, arcade=1 boost=1, ultra=1: the table of the simulation, of the arcade mode, of that with the exit boost or of Ultra arcade instead of the normal one. It only reads. The changes are written into a file as SQL (right runs are marked as checked, wrong ones and the places after remove= taken out), the last step is yours:
  *   npx wrangler d1 execute trollvei84-board --remote --file check.sql
  * On this computer (dev server or preview) the server does all this by itself with every run.
  */
@@ -16,10 +16,11 @@ import { fingerprint } from '../src/game/record.ts';
 import { cut } from '../src/net/rules.ts';
 import { MAKE } from '../src/net/table.ts';
 import { drivingOf } from '../src/types.ts';
+import { STAGES, stageOf } from '../src/world/stages.ts';
 import { Track } from '../src/world/track.ts';
 
-const [site, ...rest] = process.argv.slice(2), o = Object.fromEntries(rest.map(a => a.split('='))), n = Number(o.n ?? 100), out = o.out ?? 'check.sql', away = new Set((o.remove ?? '').split(',').filter(Boolean).map(Number)); if (!/^https?:/.test(site ?? '')) { console.log('node tools/check_runs.mjs https://address-of-the-game/ [sim=1 | arcade=1 [boost=1] | ultra=1] [n=100] [out=check.sql] [remove=3,17]'); process.exit(2); }
-const stage = path.join(import.meta.dirname, '../public/assets/stage/'), read = f => parsePack(new Uint8Array(fs.readFileSync(stage + f)), f), track = await Track.from(read('track.pack'), read('run.pack')), board = fingerprint(track, drivingOf({ sim: o.sim === '1', arcade: o.arcade === '1', boost: o.boost === '1', ultra: o.ultra === '1' }));
+const [site, ...rest] = process.argv.slice(2), o = Object.fromEntries(rest.map(a => a.split('='))), n = Number(o.n ?? 100), out = o.out ?? 'check.sql', away = new Set((o.remove ?? '').split(',').filter(Boolean).map(Number)); if (!/^https?:/.test(site ?? '') || (o.stage && !Object.hasOwn(STAGES, o.stage))) { console.log('node tools/check_runs.mjs https://address-of-the-game/ [stage=climb] [sim=1 | arcade=1 [boost=1] | ultra=1] [n=100] [out=check.sql] [remove=3,17]'); process.exit(2); }
+const stage = stageOf(o.stage), read = f => parsePack(new Uint8Array(fs.readFileSync(path.join(import.meta.dirname, '../public/assets', stage.dir, f))), f), track = await Track.from(read('track.pack'), stage.film ? read('run.pack') : undefined), board = fingerprint(track, drivingOf({ sim: o.sim === '1', arcade: o.arcade === '1', boost: o.boost === '1', ultra: o.ultra === '1' }));
 const get = async q => { const r = await fetch(new URL('api/scores?board=' + board + q, site)); if (!(r.headers.get('content-type') ?? '').includes('json')) throw new Error('no leaderboard at ' + r.url); return r.json(); };
 const { top, n: all } = await get(''), sql = [], text = s => `'${String(s).replace(/'/g, "''")}'`, clock = t => (t / 1000).toFixed(3); let wrong = 0; console.log(`board ${board}, ${all} drivers, checking ${Math.min(n, top.length)}`);
 for (const [i, l] of top.slice(0, n).entries()) {
