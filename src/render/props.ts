@@ -6,6 +6,7 @@ import type { Renderer } from './renderer';
 import type { FrameInput, WorldPart, WorldView } from './parts';
 import { SHARED_GROUND } from './shared';
 import { Track } from '../world/track';
+import { stageHere } from '../world/stages';
 import code from './wgsl/props.wgsl?raw';
 
 /** opaque = boards, posts, timber; thin = round sticks; tape = two-sided ribbons; wire = fence wires, only near the camera of the picture */
@@ -112,7 +113,7 @@ export class Props implements WorldPart {
   }
 
   async load(loader: Loader) {
-    const d = this.R.gpu.device, U = GPUBufferUsage, T = this.R.textures, image = async (n: string, kind: 'color' | 'data' | 'normal') => T.image(await loader.bytes(`stage/props_${n}.avif`), { kind, label: 'props ' + n }), p = await loader.pack<PropsMeta>('stage/props.pack'), m = this.meta = p.meta;
+    const d = this.R.gpu.device, U = GPUBufferUsage, T = this.R.textures, image = async (n: string, kind: 'color' | 'data' | 'normal') => T.image(await loader.bytes(`stage/props_${n}.avif`), { kind, label: 'props ' + n }), p = await loader.pack<PropsMeta>(stageHere().dir + 'props.pack'), m = this.meta = p.meta;
     const [vb, wh, ib, pc, base, nrm, orm] = await Promise.all([p.bytes('vb'), p.bytes('wh'), p.bytes('ib'), p.get<Float32Array>('pieces'), image('base', 'color'), image('nrm', 'normal'), image('orm', 'data')]);
     this.vb = bufferOf(d, vb, U.VERTEX, 'props vertices'); this.at = bufferOf(d, wh, U.VERTEX, 'props places'); this.ib = bufferOf(d, ib, U.INDEX, 'props indices');
     const nodes = new Float32Array(m.nodes.length * 8); m.nodes.forEach((n, i) => { nodes.set(n.lo, i * 8); nodes.set(n.size, i * 8 + 4); for (const q of n.draws) q.node = i; });

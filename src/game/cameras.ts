@@ -3,7 +3,7 @@ import type { CameraMode, CarState, Settings } from '../types.ts';
 import { centrePoint, type Solid, type StagePoint, type Track } from '../world/track.ts';
 import { turn } from '../physics/state.ts';
 import type { Jerk } from '../damage/model.ts';
-import { FINISH, START } from './stage.ts';
+import type { Stage } from '../world/stages.ts';
 import { carMatrix, clamp, lookAt, m4, mul, nudge, sst, vnoise, type M4 } from './mat.ts';
 
 export interface View {
@@ -64,18 +64,44 @@ export const SHOTS: Shot[] = [
 ];
 /** The car comes to rest in front of this one; s = 16 m behind the place where that happens (stopFor). */
 export const STOP: Shot = { name: 'stop', kind: 'stand', from: 1538, to: 9999, s: 1592, d: 2.7, h: .85, fov: 20, fov2: 34, near: 12 };
+/** The same for the climb: every hairpin from another side, from its outer edge, out of its middle or from above. pipeline/climb/scatter.mjs keeps the views of the tripods free. */
+export const CLIMB_SHOTS: Shot[] = [
+  { name: 'start', kind: 'stand', from: -99, to: 98, s: 53.4, d: 3.0, h: .62, fov: 24, fov2: 54, near: 9 },
+  { name: 'chase', kind: 'ride', from: 98, to: 188, lead: -7.6, x: -.5, z: .95, fov: 46 },
+  { name: 'bend', kind: 'stand', from: 188, to: 286, s: 262, d: -3.5, h: 1.2, fov: 22, fov2: 44, near: 12 },
+  { name: 'cabin', kind: 'cockpit', from: 286, to: 346, fov: 66 },
+  { name: 'hairpin 1', kind: 'stand', from: 346, to: 450, s: 420, d: -8.6, h: 1.7, fov: 27, fov2: 44, near: 10 },
+  { name: 'front', kind: 'ride', from: 450, to: 540, lead: 12.6, lead2: 9, x: 1.4, y: -1.6, z: .46, fov: 30, aim: [0, 1.6, .74] },
+  { name: 'hairpin 2', kind: 'stand', from: 540, to: 626, s: 597, d: 8.4, h: 1.4, fov: 29, fov2: 44, near: 9 },
+  { name: 'side', kind: 'track', from: 626, to: 712, lead: 1.8, lead2: -1.2, d: -4.7, h: .8, fov: 50, aim: [-.5, .4, .62] },
+  { name: 'hairpin 3', kind: 'drone', from: 712, to: 822, lead: -13, lead2: -22, h: 8, h2: 15, fov: 58 },
+  { name: 'hairpin 4', kind: 'stand', from: 822, to: 908, s: 880, d: 8.4, h: 1.9, fov: 28, fov2: 44, near: 10 },
+  { name: 'wheel', kind: 'clamp', from: 908, to: 972, x: 1.66, y: .02, z: .56, fov: 62, aim: [.86, 1.34, .33] },
+  { name: 'rear', kind: 'ride', from: 972, to: 1032, lead: -8.2, lead2: -7.3, x: .6, y: 2, z: .66, fov: 42, aim: [.1, -1.5, .8] },
+  { name: 'hairpin 5', kind: 'stand', from: 1032, to: 1118, s: 1084, d: -8.4, h: 1.5, fov: 29, fov2: 46, near: 9 },
+  { name: 'cabin', kind: 'cockpit', from: 1118, to: 1204, fov: 66 },
+  { name: 'hairpin 6', kind: 'stand', from: 1204, to: 1304, s: 1257, d: -11, h: 2.6, fov: 40, fov2: 52, near: 11 },
+  { name: 'side', kind: 'track', from: 1304, to: 1366, lead: 2.6, lead2: -2.6, d: -4.6, h: .9, fov: 46, aim: [-.3, .2, .62] },
+  { name: 'hairpin 7', kind: 'drone', from: 1366, to: 1462, lead: -14, lead2: -20, h: 9, h2: 17, fov: 56 },
+  { name: 'front', kind: 'ride', from: 1462, to: 1518, lead: 11, lead2: 9.5, x: -1.2, y: -1.6, z: .5, fov: 32, aim: [0, 1.6, .74] },
+  { name: 'hairpin 8', kind: 'stand', from: 1518, to: 1606, s: 1574, d: 8.8, h: 1.6, fov: 28, fov2: 44, near: 10 },
+  { name: 'final', kind: 'stand', from: 1606, to: 1688, s: 1664, d: -3.4, h: .7, fov: 30, fov2: 42, near: 9 },
+  { name: 'drone', kind: 'drone', from: 1688, to: 1766, lead: -12.5, lead2: -34, h: 6.5, h2: 19, fov: 58 },
+  { name: 'finish', kind: 'stand', from: 1766, to: 1828, s: 1839, d: -3.3, h: 1.5, fov: 20, fov2: 42, near: 14 },
+];
+const CLIMB_STOP: Shot = { ...STOP, from: 1828, s: 1882 };
+export const shotsOf = (q: Stage): Shot[] => q.id === 'climb' ? CLIMB_SHOTS : SHOTS, stopOf = (q: Stage): Shot => q.id === 'climb' ? CLIMB_STOP : STOP;
 /** The last camera for somebody who crosses the finish line at v m/s. */
-export const stopFor = (v: number): Shot => ({ ...STOP, s: clamp(FINISH + 18 + v * v / 16.8, STOP.s!, 1603) });
+export const stopFor = (v: number, q: Stage): Shot => { const o = stopOf(q); return { ...o, s: clamp(q.finish + 18 + v * v / 16.8, o.s!, q.length - 1) }; };
 /** Cameras that fit everywhere, and the slow look at the car on the start line: x, y, z in car space, moving by d2, lead2, h2 in two seconds. It looks ahead: behind the start the land ends. */
 export const CHASE: Shot = { name: 'chase', kind: 'chase', from: 0, to: 0, fov: 60 }, CABIN: Shot = { name: 'cabin', kind: 'cockpit', from: 0, to: 0, fov: 66 }, LINE: Shot = { name: 'line', kind: 'line', from: 0, to: 0, x: 2.5, y: -5.0, z: .58, d2: -.5, h2: .18, lead2: 1.5, fov: 46, aim: [-.15, 1.0, .72] };
 
-/** Behind the menu: the car stands in the dark wood, its lamps shine on the wet road and into the mist. Place of the car (s, d) and how far its front wheels are turned (-1 ... 1). */
-export const MENU = { s: 388, d: .25, steer: -.45 };
-/** The camera of the menu: x, y, z = middle of its slow way, and aim, in car space. */
+/** The camera of the menu; the place of the car stands in src/world/stages.ts: x, y, z = middle of its slow way, and aim, in car space. */
 export const POSTER: Shot = { name: 'poster', kind: 'poster', from: 0, to: 0, x: -3.6, y: 8.4, z: .62, fov: 40, aim: [0, .4, .66] };
 
 /** Place of the camera of a shot while the car is at s, d. Shots that are fixed to the car are not meant. The director of the replay uses it to look ahead. */
 export function shotPlace(T: Track, q: Shot, s: number, d: number, o: { x: number; y: number; z: number }) {
+  const { start: START, finish: FINISH } = T.stage;
   const a = Math.max(q.from, START), u = clamp((s - a) / Math.max(Math.min(q.to, FINISH + 60) - a, 1), 0, 1), e = sst(0, 1, u), mix = (p: number, r: number | undefined, t: number) => r === undefined ? p : p + (r - p) * t;
   if (q.kind === 'stand') { T.toWorld(q.s!, q.d!, o); o.z += q.h!; }
   else if (q.kind === 'drone') { const at = Math.max(s + mix(q.lead!, q.lead2, e), 1); T.toWorld(at, .3 + 1.7 * e, o); o.z = T.profile(at) + mix(q.h!, q.h2, e); }
@@ -125,7 +151,7 @@ export class Cameras {
     // whoever looks back out of the car sees it from in front: the cabin has no picture behind the seats
     if (look.back && (mode === 'cockpit' || mode === 'bonnet')) mode = 'chase';
     const V = this.view, k = st.cameraShake; this.time += dt; V.mode = mode; V.cut = false; carMatrix(c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.car); this.zoom += (look.zoom - this.zoom) * (1 - Math.exp(-dt * 8)); this.rush += (clamp(c.boost - 1, 0, 1) - this.rush) * (1 - Math.exp(-dt * (c.boost > 1 ? 7 : 3.2))); let shot: Shot | null = null;
-    if (mode === 'trackside') { shot = this.shot ?? SHOTS.find(q => c.s >= q.from && c.s < q.to) ?? STOP; if (shot.kind === 'cockpit' && this.outside) shot = CHASE; if (shot.kind === 'cockpit' || shot.kind === 'chase') mode = shot.kind; }
+    if (mode === 'trackside') { shot = this.shot ?? shotsOf(this.track.stage).find(q => c.s >= q.from && c.s < q.to) ?? stopOf(this.track.stage); if (shot.kind === 'cockpit' && this.outside) shot = CHASE; if (shot.kind === 'cockpit' || shot.kind === 'chase') mode = shot.kind; }
     const name = shot ? shot.kind + shot.name + shot.from + '/' + (shot.s ?? 0) : mode, fresh = name !== this.last; if (fresh) { this.last = name; V.cut = true; this.shotTime = 0; } this.hit(); this.shotTime += dt; V.shot = shot?.name ?? ''; V.inCar = null;
     if (mode === 'cockpit' || mode === 'bonnet') this.onCar(c, mode, st, look, dt, fresh, k); else if (mode === 'chase') this.chase(c, st, look, dt, fresh, k); else if (mode === 'free') this.orbit(c, st, look, dt, fresh); else if (shot) this.trackside(c, shot, dt * Math.abs(rate), fresh, k, still, Math.sign(rate));
     if (fresh) this.sideNow = this.side; this.sideNow += (this.side - this.sideNow) * (1 - Math.exp(-dt * 3)); if (this.sideNow && shot && !V.inCar) nudge(V.matrix, 0, 0, 0, 0, Math.atan(this.sideNow * Math.tan(V.fov * Math.PI / 360)), 0);
@@ -198,7 +224,7 @@ export class Cameras {
   }
 
   private trackside(c: CarState, q: Shot, dt: number, fresh: boolean, k: number, still: boolean, way: number) {
-    const V = this.view, C = V.car, u = clamp((c.s - Math.max(q.from, START)) / (Math.min(q.to, FINISH + 60) - Math.max(q.from, START)), 0, 1), e = sst(0, 1, u), on = (x: number, y: number, z: number) => { const w = this.w; w.x = C[0] * x + C[4] * y + C[8] * z + C[12]; w.y = C[1] * x + C[5] * y + C[9] * z + C[13]; w.z = C[2] * x + C[6] * y + C[10] * z + C[14]; }, n = (f: number, s: number) => vnoise(this.time * f, s * 3.7, 60 + s), T = this.track, mixN = (a: number, b: number | undefined, t: number) => b === undefined ? a : a + (b - a) * t;
+    const { start: START, finish: FINISH } = this.track.stage, V = this.view, C = V.car, u = clamp((c.s - Math.max(q.from, START)) / (Math.min(q.to, FINISH + 60) - Math.max(q.from, START)), 0, 1), e = sst(0, 1, u), on = (x: number, y: number, z: number) => { const w = this.w; w.x = C[0] * x + C[4] * y + C[8] * z + C[12]; w.y = C[1] * x + C[5] * y + C[9] * z + C[13]; w.z = C[2] * x + C[6] * y + C[10] * z + C[14]; }, n = (f: number, s: number) => vnoise(this.time * f, s * 3.7, 60 + s), T = this.track, mixN = (a: number, b: number | undefined, t: number) => b === undefined ? a : a + (b - a) * t;
     if (q.kind === 'clamp') { const o = this.inCar; lookAt(q.x!, q.y!, q.z!, q.aim![0], q.aim![1], q.aim![2], 0, o); const h = 1 + 1.6 * Math.min(Math.abs(c.az), 16) / 16; nudge(o, .0012 * n(9, 1) * h, .0010 * n(8, 2) * h, .0022 * n(11, 3) * h, .0030 * n(12, 4) * h, .0022 * n(10, 6) * h + .025 * this.thrown[0] * k, .0030 * n(9, 7) * h - .05 * this.thrown[1] * k); mul(C, o, V.matrix); V.inCar = o; V.fov = q.fov; return; }
     if (q.kind === 'poster') {
       // to and fro on an arc around the car, never the same way twice, so slowly that one hardly sees it move

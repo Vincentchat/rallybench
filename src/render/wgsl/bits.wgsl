@@ -225,7 +225,7 @@ fn worth(rel: vec3f, v: vec3f, half: vec3f) -> bool {
   let lean = rnd(h, 50u) * 6.2832; let up = normalize(m.up + vec3f(cos(lean), sin(lean), 0) * tilt(h)); let a = rnd(h, 52u) * 6.2832; let u = basis(up); let x = u[0] * cos(a) + u[1] * sin(a);
   let axis = normalize(vec3f(sway(h, 53u), sway(h, 54u), .5 * sway(h, 55u)) + cross(vec3f(0, 0, 1), s.v) * .06 + 1e-4); b.x = turned(x, axis, -m.left); b.z = turned(up, axis, -m.left);
   // soft light of the wood; on the ground it follows the shade that is baked into the road. Close to the lamps of the car it is limited, or the bits would be blinding
-  let c = soft_fetch(m.sd, max(m.height, .03)); let near = 1 - smoothstep(.1, .5, m.height); let level = lum(c.e) * (1 + c.g.z + c.g.w * .6667); let here = clamp(lum(ground_light(m.sd, 0)) / max(level, 1e-5), .35, 1.5) * beside_sky(rel);
+  let at = light_place(m.sd, rel + V.cam); let c = soft_fetch(at, max(m.height, .03)); let near = 1 - smoothstep(.1, .5, m.height); let level = lum(c.e) * (1 + c.g.z + c.g.w * .6667); let here = clamp(lum(ground_light(at, 0)) / max(level, 1e-5), .35, 1.5) * beside_sky(rel);
   b.light = c.e * mix(1, here, near) * (1 + vec3f(c.tint.x, 0, c.tint.y) * .6); let lamps = beside_lamps(rel, vec3f(0, 0, 1), 1); b.light += lamps * min(1, .3 / max(lamps.r, 1e-4)); b.g = c.g; b.sun = sun_visible_vertex(rel); let mat = stuff(t, h, s.half.x); b.color = mat.rgb; b.rough = mat.a; b.ground = pack2x16snorm(m.up.xy); made[i] = b;
   if (t.kind == DROP && (m.since >= 0 || F.wet < .05)) { return; }
   // it is drawn with the world from the moment it lies, and over the picture until the anti-aliasing has got used to it

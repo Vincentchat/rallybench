@@ -1,7 +1,7 @@
 // Dark peaty water in the ditches: mirrors sky and trees, rings from the rain. Port of water_material() of the film; comes after road_common.wgsl.
 struct WaterVertex { @location(0) pos: vec3f, @location(1) depth: f32, @location(2) sd: vec2f }                    // rows of water_vb in land.pack: world place, depth in metres, stage coordinates
 struct WaterIn { @builtin(position) pix: vec4f, @location(0) rel: vec3f, @location(1) xy: vec2f, @location(2) k: vec3f }
-fn water_vertex(v: WaterVertex, id: u32) -> WaterIn { var o: WaterIn; o.rel = world_image(v.pos - V.cam, id >> END_SHIFT); o.pix = V.viewProj * vec4f(o.rel, 1); o.xy = v.pos.xy; o.k = vec3f(v.depth, v.sd); return o; }
+fn water_vertex(v: WaterVertex, id: u32) -> WaterIn { var o: WaterIn; o.rel = world_image(v.pos - V.cam, id >> END_SHIFT); o.pix = V.viewProj * vec4f(o.rel, 1); o.xy = v.pos.xy; o.k = vec3f(v.depth, light_place(v.sd, v.pos)); return o; }
 
 fn water_ground(i: WaterIn) -> Ground {
   let p = i.xy; let dx = dpdx(p); let dy = dpdy(p); let t = F.time * .11; let a = textureSampleGrad(noiseTex, softRepeat, p * .5 + vec2f(.35, .9) * t, N_WATER, dx * .5, dy * .5); let b = textureSampleGrad(noiseTex, softRepeat, p * .5 + vec2f(-.31, .22) * t + .37, N_WATER, dx * .5, dy * .5);

@@ -5,6 +5,7 @@ import type { Gpu } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import { Renderer } from '../render/renderer';
 import type { FrameInput } from '../render/parts';
+import { Game } from '../game/game';
 import { DashDisplay } from '../ui';
 import type { Track } from '../world/track';
 import { FilmMoment } from './film';
@@ -39,7 +40,7 @@ export class Scene {
   readonly parts = new Map<string, any>();
   readonly missing: string[] = [];
   /** the display has to be drawn again */
-  private stale = true; private probe: FilmMoment | null = null;
+  private stale = true; private probe: FilmMoment | null = null; /** for a stage without a film: somebody who drives there, only for the test pictures */ private trial: Game | null = null;
 
   constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, private track: Track, over: Overrides, private fixed: { w: number | null; h: number | null }) {
     this.context = canvas.getContext('webgpu')!; this.context.configure({ device: gpu.device, format: gpu.canvasFormat, alphaMode: 'opaque' }); this.R = new Renderer(gpu); this.frame = new FrameBuilder(track, over);
@@ -49,7 +50,7 @@ export class Scene {
 
   // ---------------------------------------------------------------- parts
   async load(loader: Loader, loading: Loading, without: string[]) {
-    const R = this.R, d = this.gpu.device, had = (n: string) => R.parts.some(p => p.name === n); if (this.track.runMeta?.shots.hero) this.probe = new FilmMoment(this.track);
+    const R = this.R, d = this.gpu.device, had = (n: string) => R.parts.some(p => p.name === n); if (this.track.runMeta?.shots.hero) this.probe = new FilmMoment(this.track); else this.trial = new Game(this.track, null, DEFAULT_SETTINGS);
     inTurn(R.textures, d.queue, n => loading.part('Light', n / LIGHT)); await loading.run('Light', 4, () => R.load(loader)); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0; await this.checkCore(without);
     for (const q of PARTS) {
       if (without.includes(q.name) || had(q.name)) continue;
@@ -60,7 +61,8 @@ export class Scene {
     }
   }
   /** Two small pictures behind the loading screen, from the seat and from outside. Returns what the graphics card complains about. */
-  private async test(sun = false): Promise<string> { const P = this.probe; if (!P) return ''; for (const mode of ['cockpit', 'trackside'] as const) { const why = await tryOut(this.gpu.device, () => { P.set(sun ? 560 : 150); if (mode === 'trackside') { P.view.mode = mode; P.view.inCar = null; P.view.matrix[14] += .9; } for (let k = 0; k < 2; k++) this.draw(P, P.hud, DEFAULT_SETTINGS, k / 60, 1 / 60, true); }); if (why) return why; } return ''; }
+  private async test(sun = false): Promise<string> {
+    const P = this.probe, G = this.trial; if (G) for (const mode of ['cockpit', 'trackside'] as const) { const why = await tryOut(this.gpu.device, () => { G.demo(this.track.stage.warm[sun ? 4 : 1]); G.camera = mode; for (let k = 0; k < 2; k++) { G.update(1 / 60); this.draw(G, G.hud, DEFAULT_SETTINGS, k / 60, 1 / 60, true); } }); if (why) return why; } if (!P) return ''; for (const mode of ['cockpit', 'trackside'] as const) { const why = await tryOut(this.gpu.device, () => { P.set(sun ? 560 : 150); if (mode === 'trackside') { P.view.mode = mode; P.view.inCar = null; P.view.matrix[14] += .9; } for (let k = 0; k < 2; k++) this.draw(P, P.hud, DEFAULT_SETTINGS, k / 60, 1 / 60, true); }); if (why) return why; } return ''; }
   /** The parts that the renderer loads by itself: film, car, plants. Whichever is broken goes. */
   private async checkCore(without: string[]) {
     const R = this.R, off: Record<string, () => void> = { film: () => { R.useFilm = false; }, plants: () => { const k = R.parts.findIndex(p => p.name === 'plants'); if (k >= 0) R.parts.splice(k, 1); }, car: () => { R.car.car.sets.clear(); R.car.options.hull = false; } }; for (const n of without) off[n]?.();

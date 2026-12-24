@@ -11,6 +11,7 @@ import { Game } from '../game/game';
 import { STATE_SIZE, loadCar, newCarState, storeCar } from '../physics/state';
 import { fingerprint } from '../game/record';
 import { UI, chosen, loadSettings, saveSettings } from '../ui';
+import { stageHere } from '../world/stages';
 import { Track } from '../world/track';
 import { Files } from './files';
 import { FilmMoment } from './film';
@@ -54,7 +55,7 @@ export class App {
 
   private async load() {
     const p = this.p, loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('This browser has no WebGPU.'); const gpu = this.gpu = await initGpu(r => this.lost(r)), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
-    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return Track.from(a, b); }); if (this.ui) this.ui.board = driving => fingerprint(track, driving);
+    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack(stageHere().dir + 'track.pack'), stageHere().id === 'valley' ? loader.pack('stage/run.pack') : undefined]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return Track.from(a, b); }); if (this.ui) this.ui.board = driving => fingerprint(track, driving);
     const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
     await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('Sound', 1, () => this.sound.load(loader)) : null]);
     if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); return; }
@@ -63,7 +64,7 @@ export class App {
 
   /** Everything that will be drawn is drawn once behind the loading screen: shaders are compiled, textures arrive, buffers get their size. */
   private async warmUp(tell: (done: number) => void) {
-    const G = this.game!, S = this.scene, st = this.settings; await this.settleSize(); const places: [number, Settings['quality'] | null, typeof G.camera][] = this.p.test ? [[Math.max(this.p.s ?? 20, 11), null, 'cockpit']] : [[20, null, 'cockpit'], [520, null, 'cockpit'], [560, null, 'chase'], [900, null, 'trackside'], [1200, null, 'cockpit'], [1200, null, 'trackside'], [60, null, 'trackside']];
+    const G = this.game!, S = this.scene, st = this.settings, w = this.track.stage.warm; await this.settleSize(); const places: [number, Settings['quality'] | null, typeof G.camera][] = this.p.test ? [[Math.max(this.p.s ?? w[0], this.track.stage.start + 1), null, 'cockpit']] : [[w[0], null, 'cockpit'], [w[1], null, 'cockpit'], [w[2], null, 'chase'], [w[3], null, 'trackside'], [w[4], null, 'cockpit'], [w[4], null, 'trackside'], [w[5], null, 'trackside']];
     let n = 0; const steps = places.length + 4; for (const [s, , cam] of places) { tell(n++ / steps); G.demo(s); G.camera = cam; for (let k = 0; k < 3; k++) { G.update(1 / 60); this.time += 1 / 60; S.fit(st.maxPixels, this.first, this.pace.scale, performance.now()); S.draw(G, G.hud, st, this.time, 1 / 60); } await S.done(); await nextFrame(); if (this.dead) return; }
     await this.calibrate(() => tell(n++ / steps)); if (this.dead) return; this.choose(); this.preset(); G.camera = this.p.cam ?? 'cockpit'; G.toMenu(); S.restart(G);
     // the pictures in the size that was chosen

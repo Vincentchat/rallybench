@@ -126,10 +126,10 @@ fn road_surface(i: RoadIn) -> Surface { let g = road_ground(i); var s = g.s; let
 /** Mean colour of the road by its masks, for the mirror and the cube around the car. */
 fn road_simple(i: RoadIn) -> vec3f {
   let over = i.a.y; let on = smoothstep(.05, -.05, over); let sand = smoothstep(.45, .85, i.b.x); let wet = sat(.6 + i.a.x * 60); var c = mix(vec3f(.040, .040, .039), vec3f(.075, .058, .040), sand); c = mix(vec3f(.070, .054, .035), c, on) * mix(1, .6, wet * on);
-  let sd = vec2f(i.p.y + i.s0, i.p.x); let n = normalize(i.normal); let k = max(dot(n, normalize(-i.rel)), .03); let r = mix(.3, .52, smoothstep(5.0, 35.0, length(i.rel))); let w = on * (film_share(k, r, .02) + .04);
+  let sd = light_place(vec2f(i.p.y + i.s0, i.p.x), i.rel + V.cam); let n = normalize(i.normal); let k = max(dot(n, normalize(-i.rel)), .03); let r = mix(.3, .52, smoothstep(5.0, 35.0, length(i.rel))); let w = on * (film_share(k, r, .02) + .04);
   return c * ground_light(sd, 1) * (1 - w) + shine_at(i.rel, n, n, r, .02) * w;     // what the wet road mirrors comes from the cube of the last frame
 }
 
 @vertex fn road_vs(v: RoadVertex, @builtin(instance_index) id: u32) -> RoadIn { return road_vertex(v, id); }
-@fragment fn road_fs(i: RoadIn) -> @location(0) vec4f { let sd = vec2f(i.p.y + i.s0, i.p.x); return vec4f(shade_ground(road_ground(i), i.rel, sd, i.pix.xy, 0), 1); }
+@fragment fn road_fs(i: RoadIn) -> @location(0) vec4f { let sd = light_place(vec2f(i.p.y + i.s0, i.p.x), i.rel + V.cam); return vec4f(shade_ground(road_ground(i), i.rel, sd, i.pix.xy, 0), 1); }
 @fragment fn road_far(i: RoadIn) -> @location(0) vec4f { return vec4f(road_simple(i), 1); }

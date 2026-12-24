@@ -56,7 +56,7 @@ fn props_way(k: PropsPiece) -> vec3f { if (k.foot.w == 0) { return vec3f(0); } r
   }
   if (V.kind == 1) { let below = dot(V.mirrorClip.xyz, rel + V.cam) + V.mirrorClip.w; if (below < 0) { rel -= V.mirrorClip.xyz * below; } }
   o.pos = V.viewProj * vec4f(rel, 1); if (o.k.x < .05) { o.pos = vec4f(0, 0, -1, 1); }
-  o.rel = rel; o.n = n; o.t = vec4f(t, v.tan.z); o.uv = v.uv; o.place = vec3f(f32(v.at.x) * .05, f32(v.at.y) * .005, height); o.level = f32(v.at.w) * .01; return o;
+  o.rel = rel; o.n = n; o.t = vec4f(t, v.tan.z); o.uv = v.uv; o.place = vec3f(light_place(vec2f(f32(v.at.x) * .05, f32(v.at.y) * .005), rel + V.cam), height); o.level = f32(v.at.w) * .01; return o;
 }
 
 /** Noise whose values are spread evenly in every 3 x 3 pixels, the size of the window that the anti-aliasing looks at. */

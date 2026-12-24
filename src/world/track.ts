@@ -7,9 +7,11 @@
  *  Stage coordinates: s = metres along the centre line, d = metres to the right of it. World: X east, Y north, Z up; heading 0 = +Y, clockwise positive.
  *  Every function that returns an object takes a last argument `out` to write into; with it nothing is allocated.
  *
- *  Behind both ends the world goes on as its own mirror image (ends.ts): s < 0 and s > length are places like all others, for 300 m each. Only the drive of the film knows nothing of them. */
+ *  Behind both ends the world goes on as its own mirror image (ends.ts): s < 0 and s > length are places like all others, for 300 m each. Only the drive of the film knows nothing of them.
+ *  A stage without mirrors (stages.ts) has straight road behind its ends instead. */
 import type { Pack } from '../core/pack.ts';
 import { endAt, foldS, reflect, reflectDir } from './ends.ts';
+import { stageOf, type Stage } from './stages.ts';
 import { cos, sin } from '../physics/num.ts';
 
 /** One place of the centre line. */
@@ -62,7 +64,7 @@ export interface RunPoint {
 
 interface GridMeta { ds: number; d0: number; dd: number; unit: number; ns: number; nd: number }
 export interface TrackMeta {
-  length: number; ds: number; n: number; halfWidth: number; jump: number;
+  length: number; ds: number; n: number; halfWidth: number; jump: number; /** which one of src/world/stages.ts; the first one has no name */ stage?: string;
   road: GridMeta; land: GridMeta; surf: { ds: number; d0: number; dd: number; ns: number; nd: number; waterUnit: number };
   sdmap: { x0: number; y0: number; step: number; w: number; h: number; sUnit: number; dUnit: number };
   solidTypes: string[]; solidInfo: { name: string; kind: SolidKind; mass: number }[];
@@ -88,6 +90,8 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
 export class Track {
   readonly meta: TrackMeta;
+  /** start, finish, weather, … */
+  readonly stage: Stage; private mirror: boolean;
   /** null when only the road was loaded */
   readonly runMeta: RunMeta | null;
   /** length of the stage in metres */
@@ -108,7 +112,7 @@ export class Track {
   private gx = 0; private gy = 0; private gw = 1; private gh = 1; private start = new Int32Array(2); private items = new Int32Array(0); private rMax = 0;
 
   constructor(meta: TrackMeta, a: Record<string, any>, runMeta: RunMeta | null, r: Record<string, any>) {
-    this.meta = meta; this.length = meta.length; this.ds = meta.ds; this.n = a.x.length; this.X = a.x; this.Y = a.y; this.Z = a.z; this.H = a.head; this.K = a.k; this.B = a.bank; this.EL = a.edgeL; this.ER = a.edgeR; this.OP = a.open; this.LD = a.line_d; this.LV = a.line_v;
+    this.meta = meta; this.stage = stageOf(meta.stage); this.mirror = this.stage.mirror; this.length = meta.length; this.ds = meta.ds; this.n = a.x.length; this.X = a.x; this.Y = a.y; this.Z = a.z; this.H = a.head; this.K = a.k; this.B = a.bank; this.EL = a.edgeL; this.ER = a.edgeR; this.OP = a.open; this.LD = a.line_d; this.LV = a.line_v;
     this.road = a.h_road; this.land = a.h_land; this.surf = a.surf; this.map = a.sdmap; this.runMeta = runMeta; this.runTime = runMeta?.duration ?? 0;
     if (runMeta) { this.hz = runMeta.hz; this.runN = runMeta.n; this.wz = r.wz; for (const k of RUN_KEYS) this.run[k] = r[RUN[k]]; for (const k in r) if (/^(cam|fov|focus)_/.test(k)) this.cams[k] = r[k]; }
     this.indexSolids(a.solids); Track.last = this;
@@ -128,19 +132,22 @@ export class Track {
   // ---------------------------------------------------------------- centre line
   /** The centre line at s. */
   sample(s: number, out: CentrePoint = centrePoint()): CentrePoint {
-    if (s < 0 || s > this.length) { const end = s < 0 ? 1 : 2; this.sample(clamp(foldS(s), 0, this.length), out); reflect(end, out); out.heading = 2 * this.H[end === 1 ? 0 : this.n - 1] - out.heading; out.slope = -out.slope; out.s = s; return out; }
+    if (s < 0 || s > this.length) { const end = s < 0 ? 1 : 2; if (!this.mirror) { const o = end === 1 ? 0 : this.length, e = s - o; this.sample(o, out); out.x += sin(out.heading) * e; out.y += cos(out.heading) * e; out.slope = out.curvature = 0; out.s = s; return out; } this.sample(clamp(foldS(s), 0, this.length), out); reflect(end, out); out.heading = 2 * this.H[end === 1 ? 0 : this.n - 1] - out.heading; out.slope = -out.slope; out.s = s; return out; }
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i, w = 1 - u, j = i + 1;
     out.s = f * this.ds; out.x = this.X[i] * w + this.X[j] * u; out.y = this.Y[i] * w + this.Y[j] * u; out.z = this.Z[i] * w + this.Z[j] * u; out.heading = this.H[i] * w + this.H[j] * u; out.curvature = this.K[i] * w + this.K[j] * u; out.bank = this.B[i] * w + this.B[j] * u;
     out.edgeL = this.EL[i] * w + this.EL[j] * u; out.edgeR = this.ER[i] * w + this.ER[j] * u; out.open = this.OP[i] * w + this.OP[j] * u; out.lineD = this.LD[i] * w + this.LD[j] * u; out.lineV = this.LV[i] * w + this.LV[j] * u;
     const a = Math.max(i - 1, 0), b = Math.min(i + 2, this.n - 1), g0 = (this.Z[j] - this.Z[a]) / ((j - a) * this.ds), g1 = (this.Z[b] - this.Z[i]) / ((b - i) * this.ds); out.slope = g0 * w + g1 * u; return out;
   }
 
+  /** Place whose numbers hold at s; without mirrors every table keeps its last row. */
+  private fold(s: number) { return this.mirror ? foldS(s) : s; }
+
   /** Height of the centre line profile. */
-  profile(s: number): number { const f = clamp(foldS(s) / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i; return this.Z[i] * (1 - u) + this.Z[i + 1] * u; }
+  profile(s: number): number { const f = clamp(this.fold(s) / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i; return this.Z[i] * (1 - u) + this.Z[i + 1] * u; }
 
   /** World position of (s, d) on the ground. */
   toWorld(s: number, d: number, out: Vec3 = { x: 0, y: 0, z: 0 }): Vec3 {
-    if (s < 0 || s > this.length) return reflect(s < 0 ? 1 : 2, this.toWorld(clamp(foldS(s), 0, this.length), d, out));
+    if (s < 0 || s > this.length) { if (this.mirror) return reflect(s < 0 ? 1 : 2, this.toWorld(clamp(foldS(s), 0, this.length), d, out)); const o = s < 0 ? 0 : this.length, h = this.H[s < 0 ? 0 : this.n - 1]; this.toWorld(o, d, out); out.x += sin(h) * (s - o); out.y += cos(h) * (s - o); return out; }
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i, h = this.H[i] + (this.H[i + 1] - this.H[i]) * u, c = cos(h), q = sin(h);
     out.x = this.X[i] + (this.X[i + 1] - this.X[i]) * u + c * d; out.y = this.Y[i] + (this.Y[i + 1] - this.Y[i]) * u - q * d; out.z = this.height(s, d); return out;
   }
@@ -148,7 +155,7 @@ export class Track {
   /** Stage coordinates of a world position. hintS = s of the last call for the same thing (the car, a wheel): then the result is exact, continuous and costs two or three steps. Without it the place is looked up on a map of the stage.
    *  Behind the start s is negative, behind the finish it is larger than the length. */
   project(x: number, y: number, hintS = NaN, out: StagePoint = { s: 0, d: 0 }): StagePoint {
-    const end = endAt(x, y); if (end) { const p = this.place; p.x = x; p.y = y; reflect(end, p); this.find(p.x, p.y, foldS(hintS), out); out.s = end === 1 ? -out.s : 2 * this.length - out.s; return out; }
+    if (!this.mirror) return this.find(x, y, hintS, out); const end = endAt(x, y); if (end) { const p = this.place; p.x = x; p.y = y; reflect(end, p); this.find(p.x, p.y, foldS(hintS), out); out.s = end === 1 ? -out.s : 2 * this.length - out.s; return out; }
     return this.find(x, y, foldS(hintS), out);
   }
   private place = { x: 0, y: 0 };
@@ -177,20 +184,20 @@ export class Track {
 
   /** World height of the ground that carries a wheel. */
   height(s: number, d: number): number {
-    s = foldS(s); const a = Math.abs(d), z = this.profile(s); if (a <= BLEND0) return z + this.grid(this.road, this.meta.road, s, d); if (a >= BLEND1) return z + this.grid(this.land, this.meta.land, s, d);
+    s = this.fold(s); const a = Math.abs(d), z = this.profile(s); if (a <= BLEND0) return z + this.grid(this.road, this.meta.road, s, d); if (a >= BLEND1) return z + this.grid(this.land, this.meta.land, s, d);
     const k = (a - BLEND0) / (BLEND1 - BLEND0); return z + this.grid(this.road, this.meta.road, s, d) * (1 - k) + this.grid(this.land, this.meta.land, s, d) * k;
   }
 
   /** Unit normal of the ground in the world, taken over a patch of the size of a tyre print (2e, metres). */
   normal(s: number, d: number, out: Vec3 = { x: 0, y: 0, z: 1 }, e = .09): Vec3 {
-    if (s < 0 || s > this.length) return reflectDir(s < 0 ? 1 : 2, this.normal(clamp(foldS(s), 0, this.length), d, out, e));
+    if (this.mirror && (s < 0 || s > this.length)) return reflectDir(s < 0 ? 1 : 2, this.normal(clamp(foldS(s), 0, this.length), d, out, e));
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), dh = this.H[i + 1] - this.H[i], h = this.H[i] + dh * (f - i), sn = sin(h), cs = cos(h);
     const ga = (this.height(s + e, d) - this.height(s - e, d)) / (2 * e) / Math.max(1 - d * dh / this.ds, .25), gr = (this.height(s, d + e) - this.height(s, d - e)) / (2 * e), nx = -(ga * sn + gr * cs), ny = -(ga * cs - gr * sn), l = 1 / Math.sqrt(nx * nx + ny * ny + 1); out.x = nx * l; out.y = ny * l; out.z = l; return out;
   }
 
   /** Water, dirt, softness at (s, d). Further than 8 m from the centre line the values of the border are used. */
   surface(s: number, d: number, out: SurfacePoint = surfacePoint()): SurfacePoint {
-    s = foldS(s); const g = this.meta.surf, a = this.surf, f = clamp(s / g.ds, 0, g.ns - 1.000001), i = Math.floor(f), u = f - i, e = clamp((d - g.d0) / g.dd, 0, g.nd - 1.000001), j = Math.floor(e), v = e - j, p = 4 * (i * g.nd + j), q = p + 4 * g.nd, w00 = (1 - u) * (1 - v), w01 = (1 - u) * v, w10 = u * (1 - v), w11 = u * v, k = 1 / 255;
+    s = this.fold(s); const g = this.meta.surf, a = this.surf, f = clamp(s / g.ds, 0, g.ns - 1.000001), i = Math.floor(f), u = f - i, e = clamp((d - g.d0) / g.dd, 0, g.nd - 1.000001), j = Math.floor(e), v = e - j, p = 4 * (i * g.nd + j), q = p + 4 * g.nd, w00 = (1 - u) * (1 - v), w01 = (1 - u) * v, w10 = u * (1 - v), w11 = u * v, k = 1 / 255;
     out.water = (a[p] * w00 + a[p + 4] * w01 + a[q] * w10 + a[q + 4] * w11) * g.waterUnit; out.dirt = (a[p + 1] * w00 + a[p + 5] * w01 + a[q + 1] * w10 + a[q + 5] * w11) * k; out.soft = (a[p + 2] * w00 + a[p + 6] * w01 + a[q + 2] * w10 + a[q + 6] * w11) * k; out.patch = (a[p + 3] * w00 + a[p + 7] * w01 + a[q + 3] * w10 + a[q + 7] * w11) * k; return out;
   }
 

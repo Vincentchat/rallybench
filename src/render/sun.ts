@@ -10,6 +10,7 @@ import { shader, target } from '../core/gpu';
 import { mat4, type Mat4 } from '../core/math';
 import { DEPTH, VIEW_BYTES, entry, layoutOf } from './layouts';
 import { SHARED } from './shared';
+import { stageHere } from '../world/stages';
 import type { Renderer } from './renderer';
 import type { FrameInput } from './parts';
 import shaftCode from './wgsl/shaft.wgsl?raw';
@@ -42,8 +43,8 @@ export class Sun {
   constructor(private R: Renderer) { this.uniform = R.gpu.device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'sun' }); }
 
   async load(loader: Loader) {
-    const R = this.R, d = R.gpu.device, p = await loader.pack<SunMeta>('sun/sun.pack'), m = p.meta;
-    const [volume, ground, heights] = await Promise.all([loader.bytes('sun/' + m.volume.file).then(b => this.volume(b, m)), loader.bytes('sun/' + m.ground.file).then(b => this.flat(b, m.ground.size)), p.bytes('height'), this.car(), this.shafts().catch(e => { this.pipes = null; console.error('no beams in the haze:', String(e)); })]);
+    const R = this.R, d = R.gpu.device, dir = stageHere().sun, p = await loader.pack<SunMeta>(dir + 'sun.pack'), m = p.meta;
+    const [volume, ground, heights] = await Promise.all([loader.bytes(dir + m.volume.file).then(b => this.volume(b, m)), loader.bytes(dir + m.ground.file).then(b => this.flat(b, m.ground.size)), p.bytes('height'), this.car(), this.shafts().catch(e => { this.pipes = null; console.error('no beams in the haze:', String(e)); })]);
     const height = d.createTexture({ size: m.height, format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: 'sun, height of the ground' }); d.queue.writeTexture({ texture: height }, heights as BufferSource, { bytesPerRow: m.height[0] * 2 }, m.height);
     this.bytes = m.volume.size.reduce((a, b) => a * b) + m.ground.size[0] * m.ground.size[1] * 4 / 3 + m.height[0] * m.height[1] * 2 + CAR_MAP * CAR_MAP * 4; this.meta = m; this.ready = true;
     R.setSun(this.carMap, this.uniform, { volume, ground, height }); R.before.unshift((enc, i) => { this.prepare(i); this.encodeCar(enc, i); }); if (this.pipes) R.air.push((enc, i) => this.encode(enc, i));

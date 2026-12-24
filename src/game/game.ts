@@ -14,11 +14,12 @@ import { Driver, newInput, type DriverMode } from '../physics/driver.ts';
 import { Ai, BRISK, PACE, Plan, WILD } from '../physics/ai.ts';
 import { lerpCar, newCarState, turn } from '../physics/state.ts';
 import { ARCADE, ULTRA, CAR, CARS, DT, G, HANDS, SIM } from '../physics/params.ts';
-import { Cameras, reach, lowest, LINE, MENU, POSTER, STOP, stopFor, type Shot, type View } from './cameras.ts';
+import { Cameras, reach, lowest, LINE, POSTER, STOP, stopFor, stopOf, type Shot, type View } from './cameras.ts';
 import { Director } from './director.ts';
 import { Helmet } from './helmet.ts';
 import { Input } from './input.ts';
-import { FINISH, newWeather, paceNotes, SPLITS, START, weatherAt, type Note } from './stage.ts';
+import { newWeather, paceNotes, weatherAt, type Note } from './stage.ts';
+import type { Stage } from '../world/stages.ts';
 import { carOf, fingerprint, NITRO, Recorder, round, type Recorded } from './record.ts';
 import { Ghost, loadBest, saveBest, Tape, TAPE_HZ, type Best } from './tape.ts';
 import { clamp, sst } from './mat.ts';
@@ -41,7 +42,7 @@ const PLAYS: DriverMode = { analogSteer: true, analogPedals: true, help: 0, gear
 const CYCLE: CameraMode[] = ['cockpit', 'bonnet', 'chase'], WATCH: CameraMode[] = ['trackside', 'cockpit', 'chase', 'free'];
 
 export class Game {
-  readonly track: Track; settings: Settings; readonly input = new Input();
+  readonly track: Track; readonly stage: Stage; settings: Settings; readonly input = new Input();
   /** state of the car for this picture */
   readonly car: CarState = newCarState();
   /** what happened since the last picture */
@@ -64,7 +65,7 @@ export class Game {
   auto = false;
   /** Do the times count? false = nothing is read from the browser or kept there, no ghost (tests). */
   get counts() { return this.keep; }
-  set counts(v: boolean) { this.keep = v; this.best = v ? loadBest(this.driving) : null; this.hud.best = this.best?.time ?? null; if (!v) this.ghost = null; }
+  set counts(v: boolean) { this.keep = v; this.best = v ? loadBest(this.driving, this.stage) : null; this.hud.best = this.best?.time ?? null; if (!v) this.ghost = null; }
   /** The car or the hands have other numbers than params.ts (src/dev): a run that was driven with them, even for a moment, does not count and is not recorded. */
   get tuned() { return this.changed; }
   set tuned(v: boolean) { this.changed = v; if (v) this.other = true; }
@@ -73,7 +74,7 @@ export class Game {
   get driving(): Driving { return drivingOf(this.mode); }
   /** Another car, with a best run of its own. */
   private equip(to = carFor(this.settings)) {
-    if (to === this.driving) return; const w = marksOf(to), m = this.mode; m.sim = !!w.sim; m.ultra = !!w.ultra; m.arcade = !!w.arcade; m.boost = !!w.boost; refill(this.body.p, CARS[to]); refill(this.driver.hands, HANDS); refill(this.driver.ultra.a, ULTRA); refill(this.driver.arcade.a, ARCADE); this.body.refit(); this.ai.plan = this.plans[w.ultra ? 1 : w.arcade ? 2 : 0] ??= new Plan(this.track, w.ultra ? WILD : BRISK, FINISH + 74); this.changed = this.other = false; this.best = this.keep ? loadBest(to) : null; this.hud.best = this.best?.time ?? null;
+    if (to === this.driving) return; const w = marksOf(to), m = this.mode; m.sim = !!w.sim; m.ultra = !!w.ultra; m.arcade = !!w.arcade; m.boost = !!w.boost; refill(this.body.p, CARS[to]); refill(this.driver.hands, HANDS); refill(this.driver.ultra.a, ULTRA); refill(this.driver.arcade.a, ARCADE); this.body.refit(); this.ai.plan = this.plans[w.ultra ? 1 : w.arcade ? 2 : 0] ??= new Plan(this.track, w.ultra ? WILD : BRISK, this.stage.finish + 74); this.changed = this.other = false; this.best = this.keep ? loadBest(to, this.stage) : null; this.hud.best = this.best?.time ?? null;
   }
   /** what the computer drives: another one in each of the arcade modes, made when it is needed */ private plans: Plan[] = [];
   /** seconds of the replay; speed of the replay, 0 = stands */
@@ -84,7 +85,7 @@ export class Game {
 
   /** `run` is not needed any more (the track knows the run of the film) and may be null. */
   constructor(track: Track, run: unknown = null, settings: Settings = DEFAULT_SETTINGS) {
-    void run; this.track = track; this.settings = { ...settings }; this.body = new Car(track, structuredClone(CAR)); this.body.events = this.events; const hurt = this.hurt = new Damage(track); this.damage = { state: hurt, t: 0 }; hurt.onEvent = e => { this.events.push(e); }; this.body.body.onTouch = q => { if (this.phase !== 'menu') hurt.touch(q, this.tick / 480, this.body); }; this.broken = this.body.body.broken; this.driver = new Driver(this.body, { ...HANDS }, { ...ULTRA }, { ...ARCADE }); this.plans[0] = new Plan(track, PACE, FINISH + 74); this.ai = new Ai(this.body, this.plans[0]); this.cams = new Cameras(track); this.director = new Director(track); this.view = this.cams.view; this.notes = paceNotes(track); this.best = loadBest();
+    void run; this.track = track; const { start: START, finish: FINISH } = this.stage = track.stage; this.settings = { ...settings }; this.body = new Car(track, structuredClone(CAR)); this.body.events = this.events; const hurt = this.hurt = new Damage(track); this.damage = { state: hurt, t: 0 }; hurt.onEvent = e => { this.events.push(e); }; this.body.body.onTouch = q => { if (this.phase !== 'menu') hurt.touch(q, this.tick / 480, this.body); }; this.broken = this.body.body.broken; this.driver = new Driver(this.body, { ...HANDS }, { ...ULTRA }, { ...ARCADE }); this.plans[0] = new Plan(track, PACE, FINISH + 74); this.ai = new Ai(this.body, this.plans[0]); this.cams = new Cameras(track); this.director = new Director(track); this.view = this.cams.view; this.notes = paceNotes(track); this.best = loadBest('normal', track.stage);
     this.hud = { phase: 'menu', countdown: COUNT, time: 0, speed: 0, gear: 1, rpm: 0, throttle: 0, brake: 0, progress: 0, toGo: FINISH - START, splits: [], best: this.best?.time ?? null, note: null, wrongWay: false, offRoad: false, arcade: null, ultra: null, result: null, fps: 60, penalties: 0 }; this.toMenu(); this.update(0);
   }
 
@@ -94,9 +95,9 @@ export class Game {
   /** Once more, with a shorter countdown. */
   restart() { this.line(AGAIN); }
   /** The computer drives the stage with clock and instruments, from the place `s` at full speed or from the start line. */
-  demo(s = START) { this.line(COUNT); this.auto = true; if (s > START) { this.count = 0; this.phase = 'drive'; this.put(s, this.ai.plan.offset(s), this.ai.plan.speed(s)); this.clock = 0; this.nextSplit = SPLITS.filter(q => q * this.track.length < s).length; } this.update(0); }
+  demo(s = this.stage.start) { const START = this.stage.start, SPLITS = this.stage.splits; this.line(COUNT); this.auto = true; if (s > START) { this.count = 0; this.phase = 'drive'; this.put(s, this.ai.plan.offset(s), this.ai.plan.speed(s)); this.clock = 0; this.nextSplit = SPLITS.filter(q => q * this.track.length < s).length; } this.update(0); }
   /** The car stands in the wood behind the menu. */
-  toMenu() { this.phase = 'menu'; this.auto = false; this.ghost = null; this.equip(); this.clear(); this.body.body.mend(); this.count = 0; this.put(MENU.s, MENU.d, 0); }
+  toMenu() { this.phase = 'menu'; this.auto = false; this.ghost = null; this.equip(); this.clear(); this.body.body.mend(); this.count = 0; this.put(this.stage.menu.s, this.stage.menu.d, 0); }
   pause() { if (this.phase === 'drive' || this.phase === 'countdown') { this.before = this.phase; this.phase = 'pause'; this.input.clear(); } }
   resume() { if (this.phase === 'pause') { this.phase = this.before; this.input.clear(); } }
   /** Watch the last run. */
@@ -110,7 +111,7 @@ export class Game {
   /** Put the car back on the road (key R): where it left the road, not where it came to rest. Costs five seconds. */
   reset() { if (this.running) this.record.back(); this.back(); }
   private back() {
-    const on = this.running, at = this.body.s, s = clamp((on ? Math.min(at, this.outS) : at) - 4, START, on ? FINISH - 12 : FINISH + 60), d = this.track.sample(s, this.P).lineD * .6; this.put(s, d, 0); if (on) this.fine(RESET);
+    const { start: START, finish: FINISH } = this.stage, on = this.running, at = this.body.s, s = clamp((on ? Math.min(at, this.outS) : at) - 4, START, on ? FINISH - 12 : FINISH + 60), d = this.track.sample(s, this.P).lineD * .6; this.put(s, d, 0); if (on) this.fine(RESET);
   }
   /** The clock runs and somebody drives. (`phase` changes with the picture, this with the step of the physics.) */
   private get running() { return this.phase === 'drive' || (this.phase === 'countdown' && this.count <= 0); }
@@ -127,14 +128,14 @@ export class Game {
 
   private fine(sec: number) { this.pen += sec; }
   private clear() { this.driver.ultra.fresh(); this.driver.arcade.fresh(); this.other = this.changed; this.clock = 0; this.pen = 0; this.totals = []; this.nextSplit = 0; this.top = 0; this.counting = false; this.tape.clear(); this.hurt.clear(); this.tick = 0; this.wrong = this.out = this.flip = this.stuck = this.rest = this.rocking = 0; this.noteAt = 0; const h = this.hud; h.splits = []; h.result = null; h.wrongWay = h.offRoad = false; h.note = null; h.penalties = 0; h.time = 0; }
-  private line(count: number, driving?: Driving) { this.equip(driving); this.phase = 'countdown'; this.count = count; this.intro = false; this.clear(); this.body.body.mend(); this.put(START, 0, 0); this.cams.jump(); this.input.clear(); this.inp.shiftUp = this.inp.shiftDown = false; this.listen(); this.record.start(Math.round(count / DT), this.mode, fingerprint(this.track, this.driving)); if (this.keep) this.best ??= loadBest(this.driving); this.hud.best = this.best?.time ?? null; }
+  private line(count: number, driving?: Driving) { this.equip(driving); this.phase = 'countdown'; this.count = count; this.intro = false; this.clear(); this.body.body.mend(); this.put(this.stage.start, 0, 0); this.cams.jump(); this.input.clear(); this.inp.shiftUp = this.inp.shiftDown = false; this.listen(); this.record.start(Math.round(count / DT), this.mode, fingerprint(this.track, this.driving)); if (this.keep) this.best ??= loadBest(this.driving, this.stage); this.hud.best = this.best?.time ?? null; }
   private put(s: number, d: number, v: number) { this.body.place(s, d, 0, v); this.driver.reset(); this.ai.reset(); this.helmet.reset(); this.body.write(this.a); this.body.write(this.b); this.left = 0; this.lastS = s; this.flip = this.stuck = this.out = this.away = this.wrong = 0; this.outS = s; this.anchorX = this.anchorY = this.rockX = this.rockY = 1e9; this.tape.jump(); this.hurt.lift(this.tick / 480); this.cams.jump(); }
 
   // ---------------------------------------------------------------- one picture
   update(realDt: number) {
     const dt = clamp(realDt, 0, .1), I = this.input; this.events.length = 0; this.events.push(...this.struck.splice(0)); if (realDt > 0) this.fps += (1 / Math.max(realDt, 1e-3) - this.fps) * .05; const G = this.car; I.moving = this.phase !== 'countdown' && Math.hypot(G.vx, G.vy) > 1.6; I.reach = reach(this.view.mode); I.low = lowest(this.view.mode, this.cams.open); I.manual = this.settings.gearbox === 'manual'; const sim = this.driving === 'simulation'; I.firm = sim ? SIM.firm : 1; I.travel = !this.auto && !this.mode.ultra && !this.mode.arcade && (this.phase === 'drive' || this.phase === 'countdown') ? this.driver.travel(sim) : null; I.poll(dt); this.commands();
     if (this.phase === 'replay') this.play(dt); else if (this.phase !== 'pause') this.simulate(dt);
-    const c = this.car; weatherAt(c.s, this.weather); const ph = this.phase, film = ph === 'replay', line = this.intro && ph === 'countdown' && this.count > COUNT - 2, watch = film ? this.watch : ph === 'menu' ? this.menuCamera : line || (ph === 'finish' && this.endT > 1.6) ? 'trackside' : this.camera, V = this.cams; V.shot = ph === 'menu' ? POSTER : line ? LINE : film ? this.director.at(this.playT).shot : ph === 'finish' && c.s > STOP.from ? this.last : this.director.shotAt(c.s); V.side = ph === 'menu' ? .3 : ph === 'finish' ? -.14 : 0; V.outside = ph === 'menu'; I.keep = watch === 'free'; V.jerks = this.hurt.jerks; V.now = film ? this.playT : this.tick / 480;
+    const c = this.car; weatherAt(c.s, this.weather, this.stage); const ph = this.phase, film = ph === 'replay', line = this.intro && ph === 'countdown' && this.count > COUNT - 2, watch = film ? this.watch : ph === 'menu' ? this.menuCamera : line || (ph === 'finish' && this.endT > 1.6) ? 'trackside' : this.camera, V = this.cams; V.shot = ph === 'menu' ? POSTER : line ? LINE : film ? this.director.at(this.playT).shot : ph === 'finish' && c.s > stopOf(this.stage).from ? this.last : this.director.shotAt(c.s); V.side = ph === 'menu' ? .3 : ph === 'finish' ? -.14 : 0; V.outside = ph === 'menu'; I.keep = watch === 'free'; V.jerks = this.hurt.jerks; V.now = film ? this.playT : this.tick / 480;
     if (this.phase !== 'pause' || realDt === 0) this.cams.update(c, watch, this.settings, I.look, dt, this.phase === 'pause', film ? this.playRate : 1); this.show(); if (this.phase === 'drive' || this.phase === 'countdown') this.shake(dt);
   }
 
@@ -166,7 +167,7 @@ export class Game {
     const T = this.tape, rec = this.phase !== 'menu' && !(this.phase === 'finish' && (this.endT > 16 || this.rest > 2));
     for (let i = 0; i < n; i++) {
       if (i === n - 1) this.save(this.a); let c: Controls;
-      if (computer) { const w = this.driver.ultra; c = m.ultra ? this.driver.step(this.ai.wild(w.a.corner * G * (w.dir ? 1 + w.a.hook : 1), this.count > 0 || this.phase === 'finish' ? 0 : w.tank), RAVES) : m.arcade ? this.driver.step(this.ai.wild(this.driver.arcade.full, 0), PLAYS) : this.ai.step(); if (this.count > 0) { c.clutch = 1; c.brake = 1; c.steer = 0; c.throttle = clamp((4700 - B.drive.rpm) / 500, 0, 1); this.ai.hold(); } else if (this.phase === 'menu') { c.clutch = 1; c.brake = 1; c.throttle = 0; c.steer = MENU.steer * CAR.steerMax; this.ai.hold(); } }
+      if (computer) { const w = this.driver.ultra; c = m.ultra ? this.driver.step(this.ai.wild(w.a.corner * G * (w.dir ? 1 + w.a.hook : 1), this.count > 0 || this.phase === 'finish' ? 0 : w.tank), RAVES) : m.arcade ? this.driver.step(this.ai.wild(this.driver.arcade.full, 0), PLAYS) : this.ai.step(); if (this.count > 0) { c.clutch = 1; c.brake = 1; c.steer = 0; c.throttle = clamp((4700 - B.drive.rpm) / 500, 0, 1); this.ai.hold(); } else if (this.phase === 'menu') { c.clutch = 1; c.brake = 1; c.throttle = 0; c.steer = this.stage.menu.steer * CAR.steerMax; this.ai.hold(); } }
       else { inp.clutch = this.count > 0 ? 1 : 0; c = this.driver.step(inp, m); if (this.count > 0) c.brake = 1; inp.shiftUp = inp.shiftDown = false; }
       B.step(c); this.hurt.step(this.tick / 480, B); this.helmet.step(B); this.rules(); if (this.tick++ % (480 / TAPE_HZ) === 0 && rec) { this.save(this.b); T.add(this.b); }
     }
@@ -176,7 +177,7 @@ export class Game {
 
   /** Clock, splits, finish, wrong way, automatic reset; once per step of the physics. */
   private rules() {
-    if (this.phase === 'menu') return; const B = this.body, s = B.s, v = B.speed; if (this.count > 0) { this.count -= DT; if (this.count <= 0) { this.count = 0; this.counting = true; this.t0 = this.tape.seconds; } }
+    if (this.phase === 'menu') return; const { splits: SPLITS, finish: FINISH } = this.stage, B = this.body, s = B.s, v = B.speed; if (this.count > 0) { this.count -= DT; if (this.count <= 0) { this.count = 0; this.counting = true; this.t0 = this.tape.seconds; } }
     else if (this.running) this.counting = true; const on = this.running; if (this.phase === 'finish') { this.endT += DT; this.rest = Math.abs(v) < .5 ? this.rest + DT : 0; }
     if (this.counting && this.phase !== 'finish') {
       this.clock += DT; this.top = Math.max(this.top, v);
@@ -190,13 +191,13 @@ export class Game {
     const rx = B.pos[0] - this.rockX, ry = B.pos[1] - this.rockY; if (rx * rx + ry * ry > ROCKED * ROCKED || Math.abs(B.d) < 2.6 || this.phase === 'finish' || this.count > 0) { this.rockX = B.pos[0]; this.rockY = B.pos[1]; this.rocking = 0; } else if (wants) this.rocking += DT;
     if (far || this.flip > 1.6 || this.stuck > STUCK || this.rocking > ROCKING || this.away > LOST) this.back();
     if (on) {
-      const P = T.sample(clamp(s, 0, T.length), this.P), away = Math.abs(turn(P.heading, B.yaw)) > 1.9; this.wrong = away && (v > 2 || hypot(B.vel[0], B.vel[1]) < 2) ? this.wrong + DT : 0; this.hud.wrongWay = this.wrong > 1.2; const off = B.d < -P.edgeL - .4 || B.d > P.edgeR + .4; if (off) { this.out += hypot(B.vel[0], B.vel[1]) * DT; this.away += DT; } else { if (this.out > 0 && s - this.outS - this.out > GAIN) this.fine(CUT); this.out = this.away = 0; this.outS = s; } this.hud.offRoad = off;
+      const P = T.sample(clamp(s, 0, T.length), this.P), away = Math.abs(turn(P.heading, B.yaw)) > 1.9; this.wrong = away && (v > 2 || hypot(B.vel[0], B.vel[1]) < 2) ? this.wrong + DT : 0; this.hud.wrongWay = this.wrong > 1.2; const off = B.d < -P.edgeL - .4 || B.d > P.edgeR + .4; if (off) { this.out += hypot(B.vel[0], B.vel[1]) * DT; this.away += DT; } else if (this.out > 0 && s - this.outS - this.out > this.stage.shortcut) { this.back(); this.hud.offRoad = false; return; } else { if (this.out > 0 && s - this.outS - this.out > GAIN) this.fine(CUT); this.out = this.away = 0; this.outS = s; } this.hud.offRoad = off;
     }
   }
 
   private finish(time: number) {
-    const total = time + this.pen, splits = this.hud.splits.map(q => q.time), person = !this.auto && this.keep, player = person && !this.other, old = player ? this.best : null, best = player && (!old || total < old.time); this.phase = 'finish'; this.last = stopFor(this.body.speed); this.endT = 0; this.counting = false; this.clock = time; this.hud.wrongWay = this.hud.offRoad = false; this.hud.result = { time: total, splits, penalties: this.pen, best, previousBest: old?.time ?? null, topSpeed: this.top, driver: player ? 'player' : person ? 'tuned' : 'computer', ...marksOf(this.driving), ...(this.mode.ultra ? { points: this.driver.ultra.total } : {}) }; this.record.stop(); if (!this.auto && !this.other) this.hud.result.record = this.record.text();
-    const d = this.driver.out, a = this.ai.out; if (!this.auto) { this.ai.reset(); a.steer = d.steer; a.throttle = 0; a.brake = d.brake; } if (best) { this.best = { time: total, splits: this.totals, ghost: Ghost.from(this.tape, this.t0, this.tape.seconds) }; saveBest(this.best, this.driving); }
+    const total = time + this.pen, splits = this.hud.splits.map(q => q.time), person = !this.auto && this.keep, player = person && !this.other, old = player ? this.best : null, best = player && (!old || total < old.time); this.phase = 'finish'; this.last = stopFor(this.body.speed, this.stage); this.endT = 0; this.counting = false; this.clock = time; this.hud.wrongWay = this.hud.offRoad = false; this.hud.result = { time: total, splits, penalties: this.pen, best, previousBest: old?.time ?? null, topSpeed: this.top, driver: player ? 'player' : person ? 'tuned' : 'computer', ...marksOf(this.driving), ...(this.mode.ultra ? { points: this.driver.ultra.total } : {}) }; this.record.stop(); if (!this.auto && !this.other) this.hud.result.record = this.record.text();
+    const d = this.driver.out, a = this.ai.out; if (!this.auto) { this.ai.reset(); a.steer = d.steer; a.throttle = 0; a.brake = d.brake; } if (best) { this.best = { time: total, splits: this.totals, ghost: Ghost.from(this.tape, this.t0, this.tape.seconds) }; saveBest(this.best, this.driving, this.stage); }
   }
 
   private play(dt: number) {
@@ -207,7 +208,7 @@ export class Game {
 
   // ---------------------------------------------------------------- interface
   private show() {
-    this.damage.t = this.phase === 'replay' ? this.playT : this.tick / 480; const h = this.hud, c = this.car, replay = this.phase === 'replay'; if (this.phase === 'countdown' && this.count <= 0 && h.countdown <= 0) this.phase = 'drive'; h.phase = this.phase; h.countdown = this.count; h.time = replay ? clamp(this.playT - this.t0, 0, this.clock) : this.clock; h.speed = Math.abs(c.speed); h.gear = c.gear; h.rpm = c.rpm; const foot = this.auto || this.phase === 'finish' ? this.ai.out : this.inp; h.throttle = foot.throttle; h.brake = foot.brake; h.progress = clamp(c.s / this.track.length, 0, 1); h.toGo = Math.max(0, FINISH - c.s); h.penalties = this.pen; h.fps = this.fps; this.weight(h); this.wild(h); this.note(c, h);
+    this.damage.t = this.phase === 'replay' ? this.playT : this.tick / 480; const h = this.hud, c = this.car, replay = this.phase === 'replay'; if (this.phase === 'countdown' && this.count <= 0 && h.countdown <= 0) this.phase = 'drive'; h.phase = this.phase; h.countdown = this.count; h.time = replay ? clamp(this.playT - this.t0, 0, this.clock) : this.clock; h.speed = Math.abs(c.speed); h.gear = c.gear; h.rpm = c.rpm; const foot = this.auto || this.phase === 'finish' ? this.ai.out : this.inp; h.throttle = foot.throttle; h.brake = foot.brake; h.progress = clamp(c.s / this.track.length, 0, 1); h.toGo = Math.max(0, this.stage.finish - c.s); h.penalties = this.pen; h.fps = this.fps; this.weight(h); this.wild(h); this.note(c, h);
     const at = this.phase === 'pause' ? this.before : this.phase; if ((at === 'drive' || (at === 'countdown' && this.count <= 0)) && this.best?.ghost && !this.auto) { this.ghost = this.clock < this.best.ghost.seconds ? this.ghostCar : null; if (this.ghost) { this.best.ghost.at(this.clock, this.ghost); this.ghostShow = sst(4.5, 11, hypot(this.ghost.x - c.x, this.ghost.y - c.y)); } } else this.ghost = null;
   }
 

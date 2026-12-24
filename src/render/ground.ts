@@ -5,6 +5,7 @@ import { depthState, entry, layoutOf } from './layouts';
 import type { Renderer } from './renderer';
 import type { WorldPart, WorldView } from './parts';
 import { LENGTH, REACH, reflect, type End } from '../world/ends';
+import { stageHere } from '../world/stages';
 import { SHARED_GROUND } from './shared';
 import { trackTexture } from './outside_tracks';
 import rings from '../rain/rings.wgsl?raw';
@@ -36,7 +37,7 @@ const PLANES_AT = 92;
 const inView = (f: ArrayLike<number>, x: number, y: number, z: number, r: number) => { for (let o = PLANES_AT; o < PLANES_AT + 20; o += 4) if (f[o] * x + f[o + 1] * y + f[o + 2] * z + f[o + 3] < -r) return false; return true; };
 const SHIFT = 14, idOf = (q: { i: number; end: End }) => q.i + (q.end << SHIFT);
 /** The copies of a piece of the stage from s0 to s1. */
-const copies = (s0: number, s1: number): End[] => [0, ...(s0 < REACH ? [1 as End] : []), ...(s1 > LENGTH - REACH ? [2 as End] : [])];
+const copies = (s0: number, s1: number): End[] => !stageHere().mirror ? [0] : [0, ...(s0 < REACH ? [1 as End] : []), ...(s1 > LENGTH - REACH ? [2 as End] : [])];
 type Kind = 'road' | 'land' | 'water';
 
 const A = (format: GPUVertexFormat, offset: number, shaderLocation: number): GPUVertexAttribute => ({ format, offset, shaderLocation });
@@ -62,7 +63,7 @@ export class Ground implements WorldPart {
   }
 
   async load(loader: Loader) {
-    const d = this.R.gpu.device, U = GPUBufferUsage, [road, land, tex] = await Promise.all([loader.pack<RoadMeta>('stage/road.pack'), loader.pack<LandMeta>('stage/land.pack'), loader.json<Record<string, TexInfo>>('stage/tex.json')]);
+    const d = this.R.gpu.device, U = GPUBufferUsage, { dir } = stageHere(), [road, land, tex] = await Promise.all([loader.pack<RoadMeta>(dir + 'road.pack'), loader.pack<LandMeta>(dir + 'land.pack'), loader.json<Record<string, TexInfo>>('stage/tex.json')]);
     const [rv, ri, rc, lv, li, lc, wv, wi] = await Promise.all([road.bytes('vb'), road.bytes('ib'), road.get<Float32Array>('chunks'), land.bytes('vb'), land.bytes('ib'), land.get<Float32Array>('chunks'), land.get<Float32Array>('water_vb'), land.get<Uint32Array>('water_ib')]);
     this.roadMeta = road.meta; this.landMeta = land.meta; this.landChunks = lc; const vertex = (a: ArrayBufferView, l: string) => bufferOf(d, a, U.VERTEX, l), index = (a: ArrayBufferView, l: string) => bufferOf(d, a, U.INDEX, l);
     this.vb = { road: vertex(rv, 'road vertices'), land: vertex(lv, 'land vertices'), water: vertex(wv, 'ditch vertices') }; this.ib = { road: index(ri, 'road indices'), land: index(li, 'land indices'), water: index(wi, 'ditch indices') };

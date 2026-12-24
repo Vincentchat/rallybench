@@ -12,6 +12,7 @@ import { loadAmbient, type Ambient } from './ambient';
 import { CarLayer } from './cabin';
 import { FilmPost, HERO, OUTSIDE } from './post/film';
 import { SHARED } from './shared';
+import { stageHere } from '../world/stages';
 import type { FrameInput, ViewTarget, WorldPart, WorldView } from './parts';
 import passCode from './wgsl/passes.wgsl?raw';
 import taaCode from './wgsl/taa.wgsl?raw';
@@ -49,7 +50,8 @@ export class Renderer {
     this.noise = blueNoise(gpu); this.sunMap = target(d, { w: 16, h: 16, layers: 2, format: DEPTH, label: 'sun map' });
     const one = (dimension: GPUTextureDimension) => { const t = d.createTexture({ size: [1, 1, 1], dimension, format: 'rgba8unorm', usage: 6, label: 'white' }); gpu.queue.writeTexture({ texture: t }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 256 }, [1, 1]); return t; }; this.white = one('2d'); this.sunBaked = { volume: one('3d'), ground: this.white, height: this.white };
     this.aroundLayout = layoutOf(gpu, 'around', [tex(0, 'float', '2d', 2), tex(1, 'float', 'cube', 2)]); this.aroundNone = this.aroundGroup(target(d, { w: 1, h: 1, format: HDR }), target(d, { w: 1, h: 1, layers: 6, format: HDR }));
-    this.scatter = new Scatter(gpu, this.frameLayout, SHARED); this.main = this.addView({ name: 'main', target: 'main', far: 900, scatter: { lodMin: 0, lodMax: 3, maxDist: 320, minSize: .0011 } }); this.parts.push(this.plants());
+    this.scatter = new Scatter(gpu, this.frameLayout, SHARED); const sight = stageHere().map ? { far: 2600, trees: 1900 } : { far: 900, trees: 320 };                    // from the mountain one looks over the whole valley
+    this.main = this.addView({ name: 'main', target: 'main', ...sight, scatter: { lodMin: 0, lodMax: 3, maxDist: sight.trees, minSize: .0011 } }); this.parts.push(this.plants());
     const F2 = 2; this.pass1 = layoutOf(gpu, 'pass', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2)]); this.taaLayout = layoutOf(gpu, 'taa', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2), uni(3, false, F2)]); this.mbLayout = layoutOf(gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2)]);
     this.taaBuf = d.createBuffer({ size: 160, usage: 72 }); this.mbBuf = [d.createBuffer({ size: 16, usage: 72 }), d.createBuffer({ size: 16, usage: 72 })];
     const m = shader(d, SHARED + passCode, 'passes'), full = (name: string, module: GPUShaderModule, entryPoint: string, formats: GPUTextureFormat[], l1: GPUBindGroupLayout | null, ds?: GPUDepthStencilState) => this.pipes[name] = d.createRenderPipeline({ label: name, layout: d.createPipelineLayout({ bindGroupLayouts: l1 ? [this.frameLayout, l1] : [this.frameLayout] }), vertex: { module, entryPoint: 'fs_vertex' }, fragment: { module, entryPoint, targets: formats.map(format => ({ format })) }, ...(ds ? { depthStencil: ds } : {}) });

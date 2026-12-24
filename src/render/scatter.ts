@@ -5,6 +5,7 @@ import type { Loader } from '../core/loader';
 import type { Pack } from '../core/pack';
 import { DEPTH, HDR, depthState, entry, layoutOf } from './layouts';
 import type { Textures } from '../core/textures';
+import { stageHere } from '../world/stages';
 import cullCode from './wgsl/scatter_cull.wgsl?raw';
 import vegCode from './wgsl/scatter.wgsl?raw';
 import shadeCode from './wgsl/scatter_shade.wgsl?raw';
@@ -13,7 +14,7 @@ type Mat = 'leaf' | 'bark' | 'rock' | 'wood' | 'impostor';
 interface PartMeta { mat: Mat; zlo: number; zhi: number; first: number; count: number; tex?: number; tex2?: number }
 interface VariantMeta { kind: string; height: number; radius: number; lo: number[]; size: number[]; lods: { tris: number; until: number; parts: PartMeta[] }[]; impostor: number | null; /** metres at which it is two pixels high */ far?: number; /** from here on only the share thin / distance is drawn */ thin?: number; vary?: { tint0: number[]; tint1: number[]; bright: number[] } }
 interface VegMeta { variants: Record<string, VariantMeta>; impostors?: any[]; bark?: { name: string; uvTile: number }[] }
-interface ScatterMeta { variants: string[]; tilt?: number[]; classes: { name: string; first: number; count: number; cell: number[] }[]; big: string[] }
+interface ScatterMeta { variants: string[]; tilt?: number[]; classes: { name: string; first: number; count: number; cell: number[] }[]; big: string[]; /** most plants of a shape that one view can hold; missing = counted here, for cells that follow each other along the road */ near?: number[]; /** cells out of sight between two others are looked through with them when they hold no more plants than this: fewer, longer ranges */ gap?: number; /** metres up to which a class is drawn */ far?: Record<string, number>; /** classes that keep their finer shapes longer: where one looks down on them from a mountain, the coarse ones look like leaves of a maple */ longer?: Record<string, number> }
 
 export interface ViewOptions { name: string; lodMin: number; lodMax: number; maxDist: number; /** smaller things (radius / distance) are left out */ minSize: number; /** finest level for plants without an impostor (4 = the fifth, a handful of triangles) */ small?: number; mask?: boolean; classes?: (name: string) => boolean; formats: GPUTextureFormat[]; frontFace?: GPUFrontFace; depthOnly?: boolean }
 
@@ -28,7 +29,7 @@ export class ScatterView {
 export class Scatter {
   private vb!: GPUBuffer; private ib!: GPUBuffer; private inst!: GPUBuffer; private sd!: GPUBuffer; private variantBuf!: GPUBuffer; private partBuf!: GPUBuffer; private buckets: Bucket[] = []; private listSize = 0; private argsInit!: Uint32Array; private zero!: GPUBuffer;
   private cullLayout: GPUBindGroupLayout; private drawLayout: GPUBindGroupLayout; private matLayout: GPUBindGroupLayout; private cullPipe!: GPUComputePipeline; private finishPipe!: GPUComputePipeline; private material!: GPUBindGroup; private white: GPUTexture;
-  private classes: { name: string; maxDist: number; cells: { first: number; count: number; x: number; y: number; r: number }[] }[] = []; readonly views: ScatterView[] = []; instances = 0; private pipes = new Map<string, GPURenderPipeline>();
+  private classes: { name: string; maxDist: number; cells: { first: number; count: number; x: number; y: number; r: number }[] }[] = []; readonly views: ScatterView[] = []; instances = 0; private gap = 0; private pipes = new Map<string, GPURenderPipeline>();
   maxDist: Record<string, number> = {}; /** shapes in the order of the variants, for the tools */ names: string[] = [];
 
   constructor(private gpu: Gpu, private frameLayout: GPUBindGroupLayout, private shared: string) {
@@ -40,7 +41,7 @@ export class Scatter {
   }
 
   async load(loader: Loader, textures: Textures) {
-    const d = this.gpu.device, [veg, sc] = await Promise.all([loader.pack<VegMeta>('veg/veg.pack').catch(() => { console.warn('no plants yet'); return null; }), loader.pack<ScatterMeta>('stage/scatter.pack')]); const V = GPUBufferUsage;
+    const d = this.gpu.device, [veg, sc] = await Promise.all([loader.pack<VegMeta>('veg/veg.pack').catch(() => { console.warn('no plants yet'); return null; }), loader.pack<ScatterMeta>(stageHere().dir + 'scatter.pack')]); const V = GPUBufferUsage;
     const litter = await loader.pack<VegMeta>('stage/litter.pack').catch(() => null), shapes: Record<string, VariantMeta> = { ...veg?.meta.variants };
     let [vb, ib, inst, sd] = await Promise.all([veg?.bytes('vb') ?? new Uint8Array(0), veg?.bytes('ib') ?? new Uint8Array(0), sc.bytes('inst'), sc.has('sd') ? sc.bytes('sd') : Promise.resolve(new Uint8Array(sc.shape('inst')[0] * 4))]);
     if (litter) {                                                            // leaves, stones and twigs on the road: a second file of the same kind behind the first
@@ -52,10 +53,10 @@ export class Scatter {
     const names = this.names = sc.meta.variants, vf = new Float32Array(names.length * STRIDE), vu = new Uint32Array(vf.buffer), metas = names.map(k => shapes[k] ?? null), cls = new Int32Array(names.length).fill(0);
     sc.meta.classes.forEach((c, ci) => { for (let i = c.first; i < c.first + c.count; i++) cls[word[i * 4 + 3] >>> 24] = ci; });
     // the largest number of instances of a shape that can be near the camera at the same time
-    const near = names.map(() => 0), RAD = 27; for (const c of sc.meta.classes) { const cells = c.cell.length - 1, per = names.map(() => new Uint32Array(cells)); for (let k = 0; k < cells; k++) for (let i = c.cell[k]; i < c.cell[k + 1]; i++) per[word[i * 4 + 3] >>> 24][k]++; per.forEach((p, v) => { let m = 0; for (let k = 0; k < cells; k++) { let s = 0; for (let q = Math.max(0, k - RAD); q <= Math.min(cells - 1, k + RAD); q++) s += p[q]; m = Math.max(m, s); } near[v] = Math.max(near[v], m); }); }
+    const near = sc.meta.near?.slice() ?? names.map(() => 0), RAD = 27; this.gap = sc.meta.gap ?? 0; if (!sc.meta.near) for (const c of sc.meta.classes) { const cells = c.cell.length - 1, per = names.map(() => new Uint32Array(cells)); for (let k = 0; k < cells; k++) for (let i = c.cell[k]; i < c.cell[k + 1]; i++) per[word[i * 4 + 3] >>> 24][k]++; per.forEach((p, v) => { let m = 0; for (let k = 0; k < cells; k++) { let s = 0; for (let q = Math.max(0, k - RAD); q <= Math.min(cells - 1, k + RAD); q++) s += p[q]; m = Math.max(m, s); } near[v] = Math.max(near[v], m); }); }
     let base = 0, missing = 0; names.forEach((name, v) => {
-      const m = metas[v], o = v * STRIDE; if (!m) { missing++; vf[o + 21] = 0; return; } const u = m.lods.map(l => l.until), last = m.lods.length - 1, tree = m.impostor != null, far = this.maxDist[sc.meta.classes[cls[v]].name] ?? m.far ?? u[last] ?? 100, tone = m.vary ?? VARY;
-      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, m.thin ?? 0, ...tone.tint1, 0, ...tone.bright, 0, 0], o + 20);
+      const m = metas[v], o = v * STRIDE; if (!m) { missing++; vf[o + 21] = 0; return; } const more = sc.meta.longer?.[sc.meta.classes[cls[v]].name] ?? 1, u = m.lods.map((l, k) => k > 1 ? l.until * more : l.until), last = m.lods.length - 1, tree = m.impostor != null, far = this.maxDist[sc.meta.classes[cls[v]].name] ?? m.far ?? u[last] ?? 100, tone = m.vary ?? VARY;
+      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, sc.meta.far?.[sc.meta.classes[cls[v]].name] ?? 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, m.thin ?? 0, ...tone.tint1, 0, ...tone.bright, 0, 0], o + 20);
       for (let l = 0; l < 4; l++) {
         if (l < 3 && l > last) { vu[o + 12 + l] = vu[o + 12 + last]; vu[o + 16 + l] = vu[o + 16 + last]; for (let k = 0; k < vu[o + 16 + last]; k++) this.buckets[vu[o + 12 + last] + k].lods.push(l); continue; }
         const parts = l < 3 ? m.lods[l].parts : tree ? [{ mat: 'impostor' as Mat, zlo: 0, zhi: m.height, first: 0, count: 6 }] : m.lods[3]?.parts ?? []; vu[o + 12 + l] = this.buckets.length; vu[o + 16 + l] = parts.length;
@@ -103,12 +104,12 @@ export class Scatter {
   cull(pass: GPUComputePassEncoder, v: ScatterView, frame: GPUBindGroup, offsets: number[], cam: ArrayLike<number>, cone: { x: number; y: number; cos: number; sin: number } | null, useMask: boolean) {
     const dv = new DataView(v.rangeData); let k = 0; const o = v.o;
     for (const c of this.classes) {
-      if (o.classes && !o.classes(c.name)) continue; const far = Math.min(c.maxDist, o.maxDist); let first = -1, end = -1;
+      if (o.classes && !o.classes(c.name)) continue; const far = Math.min(c.maxDist, o.maxDist); let first = -1, end = -1, hidden = 0;
       const flush = () => { if (first < 0 || k >= 255) return; const at = k++ * RANGE; dv.setUint32(at, first, true); dv.setUint32(at + 4, end - first, true); dv.setUint32(at + 8, o.lodMin, true); dv.setUint32(at + 12, o.lodMax, true); dv.setFloat32(at + 16, o.maxDist, true); dv.setFloat32(at + 20, o.minSize, true); dv.setFloat32(at + 24, useMask ? 1 : 0, true); dv.setUint32(at + 28, o.small ?? 0, true); first = -1; };
       for (const q of c.cells) {                                             // no Math.hypot here, it makes garbage
         const dx = q.x - cam[0], dy = q.y - cam[1], dist = Math.sqrt(dx * dx + dy * dy); let see = q.count > 0 && dist - q.r < far;
         if (see && cone && dist > q.r) { const a = (dx * cone.x + dy * cone.y) / dist, b = Math.sqrt(Math.max(0, 1 - a * a)), sr = q.r / dist, cr = Math.sqrt(1 - sr * sr); /* angle to the axis - angle of the circle > half cone ? */ const ca = a * cr + b * sr; see = ca >= cone.cos || a >= cr; }
-        if (see) { if (first < 0) first = q.first; end = q.first + q.count; } else if (q.count) flush();
+        if (see) { if (first < 0) first = q.first; end = q.first + q.count; hidden = 0; } else if (q.count && (hidden += q.count) > this.gap) flush();
       }
       flush();
     }

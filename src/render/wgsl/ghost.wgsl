@@ -12,7 +12,7 @@ struct GhostOut { @builtin(position) @invariant pos: vec4f, @location(0) rel: ve
 
 @vertex fn ghost_vertex(v: GhostIn) -> GhostOut {
   let N = parts[v.id & 255u]; let q = vec4f(N.lo.xyz + N.size.xyz * v.pos.xyz, 1); let p = vec3f(dot(N.m0, q), dot(N.m1, q), dot(N.m2, q)); let m = oct_decode(v.nrm); let R = mat3x3f(G.car[0].xyz, G.car[1].xyz, G.car[2].xyz);
-  var o: GhostOut; o.rel = (G.car[3].xyz - V.cam) + R * p; o.pos = V.viewProj * vec4f(o.rel, 1); o.normal = R * vec3f(dot(N.m0.xyz, m), dot(N.m1.xyz, m), dot(N.m2.xyz, m)); o.uv = v.uv; let c = ambient_fetch(G.sd, max(p.z, 0)); o.light = mix(ambient_eval(c, normalize(o.normal)), ambient_eval(c, vec3f(0, 0, 1)), .5); o.pane = f32(v.id >> 8u); return o;
+  var o: GhostOut; o.rel = (G.car[3].xyz - V.cam) + R * p; o.pos = V.viewProj * vec4f(o.rel, 1); o.normal = R * vec3f(dot(N.m0.xyz, m), dot(N.m1.xyz, m), dot(N.m2.xyz, m)); o.uv = v.uv; let c = ambient_fetch(light_place(G.sd, G.car[3].xyz), max(p.z, 0)); o.light = mix(ambient_eval(c, normalize(o.normal)), ambient_eval(c, vec3f(0, 0, 1)), .5); o.pane = f32(v.id >> 8u); return o;
 }
 /** First only depth and tag, so that of all its surfaces the nearest one alone is seen: without that the far side and the wheels would shine through the doors. */
 @fragment fn ghost_tag() -> @location(0) vec4f { return vec4f(0, 0, 0, G.tag); }
