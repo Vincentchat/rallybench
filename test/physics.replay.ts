@@ -8,16 +8,20 @@ import type { Plan } from '../src/physics/ai.ts';
 
 const FPS = 60;
 
-/** From the countdown to the time card, with every automatic reset. `seed` changes the reflexes and the courage a little. */
-export function playGame(track: Track, plan: Plan, style: Style, help = .5, seed = 0) {
-  const g: any = new Game(track, null, { ...DEFAULT_SETTINGS, steeringHelp: help }), I = g.input, B = g.body;
+/** From the countdown to the time card, with every automatic reset. `seed` changes the reflexes and the courage a little, `more` = other settings. */
+export function playGame(track: Track, plan: Plan, style: Style, help = .5, seed = 0, more = {}) {
+  const g: any = new Game(track, null, { ...DEFAULT_SETTINGS, steeringHelp: help, ...more }), I = g.input, B = g.body;
   const look = keys(B, plan, { ...style, delay: style.delay * (1 + .1 * Math.sin(seed * 7)), pace: style.pace * (1 + .02 * Math.sin(seed * 3)), sight: style.sight * (1 + .06 * Math.cos(seed * 5)) });
-  let driving = false, back = 0, still = 0, tried = false;
+  let driving = false, back = 0, still = 0, tried = false, lit = false, push = 0;
   I.poll = () => {
-    I.actions.clear(); const o = I.drive; I.analogSteer = I.analogPedals = !!style.stick; if (!driving) { o.steer = o.brake = o.handbrake = 0; o.throttle = g.phase === 'countdown' ? 1 : 0; return; }
+    I.actions.clear(); const o = I.drive; I.analogSteer = I.analogPedals = !!style.stick; if (!driving) { o.steer = o.brake = o.handbrake = o.nitro = 0; o.throttle = g.phase === 'countdown' ? 1 : 0; return; }
     // stands against a tree: goes back for two seconds, once
     const i = look(), V = Math.hypot(B.vel[0], B.vel[1]); still = V < .8 ? still + 1 / FPS : Math.max(0, still - 1 / 90); if (still > .8 && back <= 0 && !tried) { back = 2; tried = true; } if (back > 0) { back -= 1 / FPS; i.throttle = 0; i.brake = 1; i.steer = -i.steer; if (V > 4.5) back = 0; } if (V > 7) { tried = false; still = 0; }
     o.steer = i.steer; o.throttle = i.throttle; o.brake = i.brake; o.handbrake = i.handbrake;
+    // ultra: the button is nitro, burnt where it goes straight on
+    if (g.driving === 'ultra') { const t = g.driver.ultra.tank; lit = t > .3 && Math.abs(i.steer) < .5 && i.throttle > .6 || lit && t > .02 && i.throttle > .3; o.handbrake = +lit; }
+    // the exit boost: a press of the button when the throttle is down again and the brakes have saved something
+    if (g.driving === 'boost') { push = push > 0 ? push - 1 : g.driver.arcade.charge > .3 && i.brake < .05 && i.throttle > .5 && Math.abs(i.steer) < .75 ? 8 : 0; o.nitro = push > 0 ? 1 : 0; }
   };
   g.start(); let x = 0, y = 0, since = 0, t = 0, pen = 0, resets = 0, longest = 0, where = 0; const log: string[] = [];
   while (g.phase !== 'finish' && t < 400) {

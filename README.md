@@ -61,6 +61,7 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | Brake, reverse | `↓` or `S` | left trigger |
 | Steer | `←` `→` or `A` `D` | left stick |
 | Handbrake | `Space` | A |
+| Nitro, exit boost (arcade modes) | `X` | click of the left stick |
 | Gear up, down | `E` `Q` | bumpers |
 | Back to the road (costs 5 s) | `R` | Y |
 | Camera | `C` | X |
@@ -68,6 +69,18 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | Look around, zoom | drag with any mouse button, wheel; from outside all the way round the car | right stick |
 | Instruments, full screen | `H`, `F` | |
 | Pause, restart | `Esc`, `Enter` | Menu, View |
+
+**GameCube controller** on a USB adapter: `A` or `R` throttle, `B` or `L` brake (`R` and `L` by degrees), `X` handbrake, `Y` nitro and exit boost, D-pad `→` / `←` gear up / down with the manual gearbox, `Z` camera, D-pad `↓` back to the road, `↑` restart, `Start` pause, C-stick look around and back. In the menus `A` chooses and `B` goes back.
+
+**Gamepad settings** (*Controls*, then `X` on the pad or `G`): how far the stick has to go for full lock (65 % for a GameCube controller, whose stick ends early; 100 % for others), its dead zone, how fast it steers, and which button does what; throttle and brake may have two buttons each. On a GameCube controller every button has a job as delivered; looking back has none, and gets one when you choose it. *Stick: steering speed* is "at once" at first: the front wheels follow the thumb, about .12 s to full lock at speed. With a number the game turns a steering wheel for you, that many degrees per second; 700°/s are quick hands and take about twice as long. It works in the normal mode and in the simulation, for the stick only, and the best times stay the same. Stored in this browser. Above the speed ten bars each show how far you press throttle and brake, in per cent; *Settings → Pedals* hides them.
+
+**Simulation** (*Settings → Mode*): another car and nobody who helps. 500 N m and 367 hp, 185 km/h, firmer springs, the grip of the normal car. The stick sets the angle of the front wheels, less of it the faster you go; let it go and they centre by themselves. There is no ABS: a locked wheel does not steer, so squeeze the trigger, or brake first and turn afterwards. A key or `B` brakes firmly, just short of locking on a straight. The car can stay on its side. It counts from the next start and has best times, a ghost and a world table of its own.
+
+**Arcade** (*Settings → Mode*): 480 hp, a lot more grip, and a car whose weight you feel. Brake into the bend: the weight goes on the front wheels and it turns in sooner and holds more. Let go, throttle: the driven wheels dig in and pull it out. The bar at the bottom shows both. Too fast runs wide, and the grass makes the tyres dirty. Easy to drive, and driving well is faster than any trick. *Settings → Exit boost*, off at first: speed that the brakes took comes back as a push out of the bend when you press the nitro button. → [arcade](docs/arcade.md)
+
+**Ultra arcade** (*Settings → Mode*): slam the brake and steer, and the car drifts. The stick sets the angle, the throttle keeps the speed, and it cannot spin. Drifts, jumps and trees passed closely fill the nitro (`X`, `Y` on a GameCube controller, or the handbrake button). Points for everything. → [Ultra arcade](docs/ultra.md)
+
+Each mode has best times, a ghost and a world table of its own, and so has Arcade with the exit boost.
 
 *Three hints.* Brake before the corner, not in it. For the hairpin: brake, turn in, one short pull at the handbrake, throttle. The dark water beside the line is deeper than it looks.
 
@@ -89,7 +102,7 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 
 **Water.** Drops on the windscreen run, merge, are blown up the glass by the wind and wiped away, in a simulation on the graphics card; the picture of the road breaks in them. The road mirrors the wood by its wetness, puddles carry rings, and wheels throw the water that really lies under them. → [road](docs/road.md), [spray](docs/fx.md), [mirrors](docs/probes.md)
 
-**Driving.** One rigid body, four wheels, 480 steps per second: tyre forces over the combined slip, water that lifts the tyre, turbo, three locking differentials. About 140 km/h, and 100 after four seconds. Weight and slides were tuned with rally games in mind and for fingers on a keyboard; how much the steering help catches is in *Settings*. The computer needs just under a minute for the stage. → [physics](docs/physics.md)
+**Driving.** One rigid body, four wheels, 480 steps per second: tyre forces over the combined slip, water that lifts the tyre, turbo, three locking differentials. About 140 km/h, and 100 after four seconds. Weight and slides were tuned with rally games in mind and for fingers on a keyboard; how much the steering help catches is in *Settings*, and so are a simulation with a stronger car and no help at all, an [arcade mode](docs/arcade.md) that rewards good driving, and [another one](docs/ultra.md) that drifts with the brake to the floor. The computer needs just under a minute for the stage. → [physics](docs/physics.md)
 
 **The car is not a recording.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. Only crashes are cut from recordings, 193 pieces from Freesound. → [audio](docs/audio.md), [sources](docs/sounds.md)
 
@@ -108,7 +121,7 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 | `src/world` | the road as numbers |
 | `functions` | the board of times (Cloudflare Pages) |
 | `pipeline` | turns the film scene into `public/assets` |
-| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts` |
+| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `simulation.test.ts`, `arcade.test.ts`, `ultra.test.ts`, `gamecube.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts` |
 | `tools` | pictures, measurements, a robot that plays, the check before a release |
 
 TypeScript and WGSL. The only package inside the game is [meshoptimizer](https://github.com/zeux/meshoptimizer) (it unpacks the triangles).

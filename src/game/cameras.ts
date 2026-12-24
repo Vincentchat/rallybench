@@ -106,6 +106,8 @@ export class Cameras {
   jerks: readonly Jerk[] = []; now = 0;
   /** where a hit throws a camera at this moment, 1 = as far as it goes: to the right, ahead and up in the car */
   private thrown = [0, 0, 0];
+  /** the nitro burns, 0 … 1: the picture gets wide, the camera falls back and trembles */
+  private rush = 0;
   private sideNow = 0;
 
   constructor(track: Track) { this.track = track; }
@@ -122,7 +124,7 @@ export class Cameras {
   update(c: CarState, mode: CameraMode, st: Settings, look: Look, dt: number, still = false, rate = 1) {
     // whoever looks back out of the car sees it from in front: the cabin has no picture behind the seats
     if (look.back && (mode === 'cockpit' || mode === 'bonnet')) mode = 'chase';
-    const V = this.view, k = st.cameraShake; this.time += dt; V.mode = mode; V.cut = false; carMatrix(c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.car); this.zoom += (look.zoom - this.zoom) * (1 - Math.exp(-dt * 8)); let shot: Shot | null = null;
+    const V = this.view, k = st.cameraShake; this.time += dt; V.mode = mode; V.cut = false; carMatrix(c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.car); this.zoom += (look.zoom - this.zoom) * (1 - Math.exp(-dt * 8)); this.rush += (clamp(c.boost - 1, 0, 1) - this.rush) * (1 - Math.exp(-dt * (c.boost > 1 ? 7 : 3.2))); let shot: Shot | null = null;
     if (mode === 'trackside') { shot = this.shot ?? SHOTS.find(q => c.s >= q.from && c.s < q.to) ?? STOP; if (shot.kind === 'cockpit' && this.outside) shot = CHASE; if (shot.kind === 'cockpit' || shot.kind === 'chase') mode = shot.kind; }
     const name = shot ? shot.kind + shot.name + shot.from + '/' + (shot.s ?? 0) : mode, fresh = name !== this.last; if (fresh) { this.last = name; V.cut = true; this.shotTime = 0; } this.hit(); this.shotTime += dt; V.shot = shot?.name ?? ''; V.inCar = null;
     if (mode === 'cockpit' || mode === 'bonnet') this.onCar(c, mode, st, look, dt, fresh, k); else if (mode === 'chase') this.chase(c, st, look, dt, fresh, k); else if (mode === 'free') this.orbit(c, st, look, dt, fresh); else if (shot) this.trackside(c, shot, dt * Math.abs(rate), fresh, k, still, Math.sign(rate));
@@ -141,8 +143,8 @@ export class Cameras {
     if (yaw || pitch) { const s = Math.sin(yaw), q = Math.cos(yaw), p0 = o[12], p1 = o[13]; for (let i = 0; i < 12; i += 4) { const x = o[i], y = o[i + 1]; o[i] = x * q + y * s; o[i + 1] = -x * s + y * q; } o[12] = p0 + .10 * s; o[13] = p1 - .10 * (1 - q); nudge(o, 0, 0, 0, pitch, 0, 0); }
     const [hx, hy, hz] = this.thrown; o[12] += (lx + .045 * hx) * k; o[13] += (ly + .06 * hy) * k; o[14] += (lz + .035 * hz) * k;
     // shot.py: cam_hero – the mount gives way a little and trembles, more on bumps
-    const a = .0008 + .0011 * hit, r = (.0012 + .0046 * hit) * k, g = 600 * a * k; nudge(o, .0016 * n(7, 1) * g, .0022 * n(9, 2) * g - .0009 * clamp(az, -12, 12) / 12 * k, 0, r * n(11, 3) - (.075 * hy - .03 * hz + ly * .45) * k, r * .8 * n(10, 4) + .025 * hx * k, r * .8 * n(8, 5) + (.06 * hx + tip) * k);
-    mul(V.car, o, V.matrix); V.inCar = o; V.fov = (mode === 'cockpit' ? st.fov : st.fov + 4) * this.zoom;
+    const a = .0008 + .0011 * hit, r = (.0012 + .0046 * hit + .0030 * this.rush) * k, g = 600 * a * k; nudge(o, .0016 * n(7, 1) * g, .0022 * n(9, 2) * g - .0009 * clamp(az, -12, 12) / 12 * k, 0, r * n(11, 3) - (.075 * hy - .03 * hz + ly * .45) * k, r * .8 * n(10, 4) + .025 * hx * k, r * .8 * n(8, 5) + (.06 * hx + tip) * k);
+    mul(V.car, o, V.matrix); V.inCar = o; V.fov = ((mode === 'cockpit' ? st.fov : st.fov + 4) + 10 * this.rush) * this.zoom;
   }
 
   /** Behind the car, near or `far`. The place is always worked out from the car and from the line of the road, never kept in the world: so the car cannot tremble in the picture, whatever the frame rate.
@@ -154,7 +156,7 @@ export class Cameras {
     const road = (s: number) => (T.profile(s - 2.5) + 2 * T.profile(s) + T.profile(s + 2.5)) / 4, over = clamp(c.z - road(c.s), -2.5, 2.5);
     if (fresh) { this.dir.set(want); this.dist.set(0); this.cz.set(over); this.farther.set(this.far ? 1 : 0); this.into.set(0); this.rise.set(0); this.pushX = this.pushY = 0; } if (look.back !== this.wasBack) { this.wasBack = look.back; V.cut = true; }
     const far = this.farther.step(this.far ? 1 : 0, .9, 1, dt), turned = look.back || Math.abs(look.yaw) > .01 ? 1 - sst(.15, .8, look.back ? 9 : Math.abs(look.yaw)) : 1, dir = this.dir.step(this.dir.x + turn(this.dir.x, want), 1.2, .92, dt), a = dir + look.yaw + (look.back ? Math.PI : 0), lift = this.cz.step(over, 1.9, .8, dt) * .7;
-    const r = 7.0 + 3.7 * far + .02 * sp + this.dist.step(.085 * clamp(c.ax, -9, 7), 1.0, .8, dt), high = 1.04 + 1.05 * far, e0 = Math.asin(high / 7.0 / (1 + .5 * far)), e = clamp(e0 - look.pitch, .02, 1.35), over0 = .86;
+    const r = 7.0 + 3.7 * far + .02 * sp + .7 * this.rush + this.dist.step(.085 * clamp(c.ax, -9, 7), 1.0, .8, dt), high = 1.04 + 1.05 * far, e0 = Math.asin(high / 7.0 / (1 + .5 * far)), e = clamp(e0 - look.pitch, .02, 1.35), over0 = .86;
     this.clear(c, c.x - Math.sin(a) * r * Math.cos(e), c.y - Math.cos(a) * r * Math.cos(e), dt, fresh, look.back ? 0 : sst(.12, .6, Math.abs(look.yaw))); const px = this.w.x, py = this.w.y, s = this.sd.s, under = road(clamp(s, 1, T.length)), flat = Math.max(Math.hypot(c.x - px, c.y - py), 1);
     // over the ground, over the bushes beside the road, and over a bank that would hide the car
     let need = 0; for (let i = 0; i < 3; i++) { const t = i / 3, q = T.project(px + (c.x - px) * t, py + (c.y - py) * t, s, this.sd), h = T.height(q.s, q.d) + (i ? .30 : .75), z = under + over0 + lift + r * Math.sin(e); need = Math.max(need, (h - (z + (c.z + .9 - z) * t)) / (1 - t)); }
@@ -162,9 +164,9 @@ export class Cameras {
     // aim: the car a little below the middle; half of a jump is followed; the bend ahead pulls the view
     const slope = (road(Math.min(c.s + 7, T.length)) - under) / (7 + flat) * (look.back ? -1 : 1), usual = -e + slope, seen = Math.atan2(c.z + over0 - pz, flat), E = -e + .066 * Math.cos(e) * turned + .8 * slope + .5 * clamp(seen - usual, -.5, .5);
     const ax = c.x + Math.sin(c.yaw) * .9 * turned, ay = c.y + Math.cos(c.yaw) * .9 * turned, A = Math.atan2(ax - px, ay - py); T.sample(Math.min(c.s + 9 + .62 * sp, T.length), P); const with_ = moves ? sst(.3, .8, Math.cos(turn(P.heading, Math.atan2(c.vx, c.vy)))) : 0, bend = turn(A, Math.atan2(P.x - px, P.y - py)), into = this.into.step(clamp(bend * .36, -.17, .17) * (1 - off) * with_, .95, 1, dt) * turned;
-    const q = (f: number, n: number) => vnoise(this.time * f, n * 3.1, n) * k * (.0012 + .0028 * Math.min(Math.abs(c.az), 14) / 14) * sst(3, 25, sp), yaw = A + into; lookAt(px, py, pz, px + Math.sin(yaw) * Math.cos(E), py + Math.cos(yaw) * Math.cos(E), pz + Math.sin(E), clamp(-c.yawRate * .020, -.032, .032) * k * turned, V.matrix);
+    const q = (f: number, n: number) => vnoise(this.time * f, n * 3.1, n) * k * (.0012 + .0028 * Math.min(Math.abs(c.az), 14) / 14 + .0030 * this.rush) * sst(3, 25, sp), yaw = A + into; lookAt(px, py, pz, px + Math.sin(yaw) * Math.cos(E), py + Math.cos(yaw) * Math.cos(E), pz + Math.sin(E), clamp(-c.yawRate * .020, -.032, .032) * k * turned, V.matrix);
     const [hx, hy, hz] = this.thrown, wx = hx * Math.cos(c.yaw) + hy * Math.sin(c.yaw), wy = hy * Math.cos(c.yaw) - hx * Math.sin(c.yaw), on = (wx * Math.sin(yaw) + wy * Math.cos(yaw)) * k, side = (wx * Math.cos(yaw) - wy * Math.sin(yaw)) * k;      // what goes on after a hit, seen by this camera
-    nudge(V.matrix, .3 * side, .12 * hz * k, -.6 * on, q(7, 41) - .032 * on + .012 * hz * k, q(6, 42) + .014 * side, .03 * side); V.fov = (st.fov - 7 - 2 * far + 6.5 * sst(10, 40, sp)) * this.zoom;
+    nudge(V.matrix, .3 * side, .12 * hz * k, -.6 * on, q(7, 41) - .032 * on + .012 * hz * k, q(6, 42) + .014 * side, .03 * side); V.fov = (st.fov - 7 - 2 * far + 6.5 * sst(10, 40, sp) + 14 * this.rush) * this.zoom;
   }
   private farther = new Follow(); private into = new Follow(); private rise = new Follow(); private pushX = 0; private pushY = 0; private wasBack = false;
 

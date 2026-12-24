@@ -6,6 +6,8 @@
 | [ASSETS.md](ASSETS.md) | Every file in `public/assets`, byte by byte |
 | [app.md](app.md) | Start, loop, control of the picture size, all parameters of the address, tools |
 | [physics.md](physics.md), [handling.md](handling.md) | The car, the clock, the computer driver, the replay; how it feels and how that is measured |
+| [arcade.md](arcade.md) | The arcade mode: weight, brakes that help in the bend, exit boost, and proof that driving well pays |
+| [ultra.md](ultra.md) | Ultra arcade: drifts, nitro, points |
 | [stage.md](stage.md), [road.md](road.md) | Where everything stands along the road; tarmac, water and land |
 | [vegetation.md](vegetation.md) | 80 plants in levels of detail |
 | [light.md](light.md), [sun.md](sun.md) | Light of the sky baked in Cycles, fog; low sun and its beams |

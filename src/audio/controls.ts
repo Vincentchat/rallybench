@@ -31,7 +31,8 @@ export const C = {
   /** speed of the pictures: 1, less in slow motion */ rate: 56,
   /** what is broken, 0 … 1: loose bonnet; a part that drags over the road, and on which side; holes for the wind left and right (rear window and windscreen: both); cracks in the windscreen (2 = it is out); steam from the radiator */
   flap: 57, drag: 58, dragSide: 59, holeL: 60, holeR: 61, cracks: 62, steam: 63,
-  size: 64,
+  /** how hard the nitro of Ultra arcade burns, 0 … 1 */ nitro: 64,
+  size: 65,
 } as const;
 /** Columns that jump instead of sliding from one row to the next. */
 export const STEPS: readonly number[] = [C.gear, C.limiter, C.cut, C.shot, C.jump, C.inside, C.still, C.wiperUp];
@@ -59,7 +60,7 @@ export class Controls {
   /** the things beside the road, for `solid` of the events */ solids: ArrayLike<{ type: string }> | null = null;
   volumes = [.8, 1, 1];
   /** speed of the pictures, from the clock of the car: 1, less in the slow motion of a replay */ rate = 1; /** a replay is held or winds: nothing to be heard */ still = false; private odd = 0; private slow = 0; private ran = false;
-  private x = 0; private y = 0; private z = 0; private mode = ''; private s = 0; private d = 0; private t = 0; private cx = 0; private cy = 0; private hand = 0; private phase = 0; private own = 0; private first = true; private shot = 0; private jump = 0; private bend = 0; private pass = 0; private up = true; private az = 0; private rat = [0, 0]; private mx = 0; private my = 0;
+  private x = 0; private y = 0; private z = 0; private mode = ''; private s = 0; private d = 0; private t = 0; private cx = 0; private cy = 0; private hand = 0; private phase = 0; private own = 0; private first = true; private shot = 0; private jump = 0; private bend = 0; private pass = 0; private up = true; private az = 0; private rat = [0, 0]; private lit = -9; private mx = 0; private my = 0;
   private before = new Float32Array(4).fill(1); private last = new Float32Array(4).fill(1); private low = new Float32Array(4).fill(1); private rough = new Float32Array(4); private touch = new Uint8Array(4).fill(1); private onPatch = new Uint8Array(4); private quiet = new Float32Array(4);
 
   /** The next row starts without a past. */
@@ -76,7 +77,7 @@ export class Controls {
     const r = this.row, ev = this.events, v = Math.hypot(car.vx, car.vy) || Math.abs(car.speed); const wound = this.still; dt = this.pace(car.t, clamp(dt, 1e-3, .25)); dt = clamp(dt, 5e-4, .1); r[C.rate] = this.rate;
     // a car that is suddenly somewhere else was put there: no sound of the way
     const jumped = this.first || (wound && !this.still) || car.t < this.t - 1e-6 || Math.hypot(car.x - this.cx, car.y - this.cy) > v * dt * 6 + 3; if (jumped) { this.jump = (this.jump + 1) & 1023; this.rough.fill(0); for (let i = 0; i < 4; i++) this.before[i] = this.last[i] = this.low[i] = clamp(car.wheels[i].load / STATIC, 0, 8); this.az = car.az; this.touch.fill(1); this.quiet.fill(.1); }
-    r[C.jump] = this.jump; r[C.rpm] = clamp(car.rpm, 0, 9500); r[C.throttle] = clip01(car.throttle); r[C.boost] = clamp(car.boost, 0, 1.1); r[C.gear] = car.gear; r[C.clutch] = clip01(car.clutch); r[C.limiter] = car.limiter ? 1 : 0; r[C.speed] = v;
+    r[C.jump] = this.jump; r[C.rpm] = clamp(car.rpm, 0, 9500); r[C.throttle] = clip01(car.throttle); r[C.boost] = clamp(car.boost, 0, 1.1); r[C.nitro] = clamp(car.boost - 1, 0, 1); r[C.gear] = car.gear; r[C.clutch] = clip01(car.clutch); r[C.limiter] = car.limiter ? 1 : 0; r[C.speed] = v;
     this.wheels(car, v, dt, jumped);
     // the spark is cut while a higher gear goes in
     for (const e of events) if (e.type === 'shiftUp') this.up = true; else if (e.type === 'shiftDown') this.up = false; r[C.cut] = car.shifting && this.up ? 1 : 0;
@@ -85,13 +86,13 @@ export class Controls {
     r[C.rain] = clip01(weather.rain); this.wiper(view.wiperPhase ?? (weather as Weather & { wiperPhase?: number }).wiperPhase, weather.rain, dt);
     if (this.open) { const q = clamp(car.s / this.openStep, 0, this.open.length - 1.001), i = q | 0; r[C.open] = this.open[i] + (this.open[i + 1] - this.open[i]) * (q - i); } else r[C.open] = .3;
     this.broken(damage); this.listener(car, view, dt); r[C.master] = this.volumes[0]; r[C.engine] = this.volumes[1]; r[C.effects] = this.volumes[2];
-    for (const e of events) { const k = EV[e.type]; if (k === undefined) continue; if (e.type === 'bang' && e.wheel >= 0) this.quiet[e.wheel] = .07; const blow = k === EV.hit || k === EV.scrape || k === EV.crunch; ev.push(k, clamp(k === EV.crunch && e.strength >= 1 ? this.lost(e.t, damage) : e.strength, 0, 2), clamp(e.side, -1, 1), blow ? madeOf(e, car.d, this.solids) + (e.top ? ROOF : 0) : e.part ?? e.wheel); }
+    for (const e of events) { const k = EV[e.type]; if (k === undefined) continue; /* nitro: flame after flame, and only the first one bangs */ if (e.type === 'backfire' && e.side === 1) { const old = this.lit; this.lit = car.t; if (Math.abs(car.t - old) < .2) continue; } if (e.type === 'bang' && e.wheel >= 0) this.quiet[e.wheel] = .07; const blow = k === EV.hit || k === EV.scrape || k === EV.crunch; ev.push(k, clamp(k === EV.crunch && e.strength >= 1 ? this.lost(e.t, damage) : e.strength, 0, 2), clamp(e.side, -1, 1), blow ? madeOf(e, car.d, this.solids) + (e.top ? ROOF : 0) : e.part ?? e.wheel); }
     if (car.handbrake > .3 && this.hand <= .3) ev.push(EV.lever, .7, 0, -1); this.hand = car.handbrake; this.t = car.t; this.cx = car.x; this.cy = car.y; this.s = car.s; this.d = car.d; this.first = false;
   }
 
   /** What stays broken and is heard for the rest of the drive. */
   private broken(now: DamageNow | null) {
-    const r = this.row; r.fill(0, C.flap, C.size); if (!now) return; const { fate, stars, steam, leak } = now.state, t = now.t, hangs = (n: PartName) => (t >= fate[ID[n]].loose && t < fate[ID[n]].gone ? 1 : 0), gone = (n: PartName) => (t >= fate[ID[n]].gone ? 1 : 0);
+    const r = this.row; r.fill(0, C.flap, C.nitro); if (!now) return; const { fate, stars, steam, leak } = now.state, t = now.t, hangs = (n: PartName) => (t >= fate[ID[n]].loose && t < fate[ID[n]].gone ? 1 : 0), gone = (n: PartName) => (t >= fate[ID[n]].gone ? 1 : 0);
     r[C.flap] = hangs('bonnet') * (.6 + .4 * fate[ID.bonnet].force); const l = .6 * hangs('skirtL'), q = .6 * hangs('skirtR'), f = hangs('bumperF'), b = .8 * hangs('bumperR'), all = f + b + l + q; r[C.drag] = Math.min(all, 1.4); r[C.dragSide] = all ? clamp((f * fate[ID.bumperF].side * .7 + b * fate[ID.bumperR].side * .7 + q - l) / all, -1, 1) : 0;
     const rear = .5 * gone('rear') + .8 * gone('windscreen'); r[C.holeL] = Math.min(gone('doorL') + .4 * gone('quarterL') + rear, 1.4); r[C.holeR] = Math.min(gone('doorR') + .4 * gone('quarterR') + rear, 1.4); if (gone('windscreen')) r[C.cracks] = 2; else for (const s of stars) if (s.t <= t) r[C.cracks] += .25;
     // the pressure falls: loud for some seconds, a whisper for the next minutes

@@ -46,7 +46,7 @@ export class Synth {
   private ol = F(); private or = F(); private L = F(); private R = F(); private hp = [new Biquad(design.hp2(24)), new Biquad(design.hp2(24))]; private low = new Biquad(design.lp2(110)); private glue = new Compressor(-13, 1.6, .020, .22, 8); private limiter = new Limiter(db(-1.5));
   /** 1 = in the cabin … 0 = outside; loudness of everything (start, pause, jump) */ private inside = 1; private level = 0; private first = true; private jump = -1; private volume = [1, 1, 1]; private volWas = [1, 1, 1]; private paused = false;
   // ---- clock of the pictures
-  private rows = Array.from({ length: ROWS }, () => ({ t: -1e9, x: new Float64Array(C.size) })); private clock = 0; private age = 1e9; private gap = 1 / 60; private x = new Float64Array(C.size); private p0 = new Float64Array(5); private p1 = new Float64Array(5); private queue = new Float64Array(4 * 64); private queued = 0; private drive: Drive = { rpm: 900, throttle: 0, boost: 0, gear: 0, clutch: 1, limiter: false, spark: 1, speed: 0, air: 0, jolt: 0 };
+  private rows = Array.from({ length: ROWS }, () => ({ t: -1e9, x: new Float64Array(C.size) })); private clock = 0; private age = 1e9; private gap = 1 / 60; private x = new Float64Array(C.size); private p0 = new Float64Array(5); private p1 = new Float64Array(5); private queue = new Float64Array(4 * 64); private queued = 0; private drive: Drive = { rpm: 900, throttle: 0, boost: 0, gear: 0, clutch: 1, limiter: false, spark: 1, speed: 0, air: 0, jolt: 0, nitro: 0 };
   /** called with the sum in the cabin before the recorder (tests) */ meter: ((name: string, l: Float32Array, r: Float32Array) => void) | null = null;
 
   constructor(d: SoundData, warm = true) {
@@ -110,7 +110,7 @@ export class Synth {
     // ---- sources
     for (const b of B) b.fill(0); let moved = false;
     for (let at = 0; at < FRAME; at += BLOCK) {
-      if (!this.step()) moved = true; D.rpm = x[C.rpm]; D.throttle = x[C.throttle]; D.boost = x[C.boost]; D.gear = x[C.gear]; D.clutch = x[C.clutch]; D.limiter = x[C.limiter] > .5; D.spark = x[C.cut] > .5 ? 0 : 1; D.speed = x[C.speed]; D.air = x[C.air]; D.jolt = x[C.jolt]; E.block(D, at); W.block(x, at); this.sampler.run(at); const p = at ? this.p1 : this.p0; for (let i = 0; i < 5; i++) p[i] = x[C.lx + i];
+      if (!this.step()) moved = true; D.rpm = x[C.rpm]; D.throttle = x[C.throttle]; D.boost = x[C.boost]; D.gear = x[C.gear]; D.clutch = x[C.clutch]; D.limiter = x[C.limiter] > .5; D.spark = x[C.cut] > .5 ? 0 : 1; D.speed = x[C.speed]; D.air = x[C.air]; D.jolt = x[C.jolt]; D.nitro = x[C.nitro]; E.block(D, at); W.block(x, at); this.sampler.run(at); const p = at ? this.p1 : this.p0; for (let i = 0; i < 5; i++) p[i] = x[C.lx + i];
     }
     E.frame(); const K = this.crash, hurt = K.frame(x), vol = this.volume, was = this.volWas; for (let i = 0; i < 3; i++) { was[i] = vol[i]; vol[i] += (this.gainOf(i) - vol[i]) * .15; }
     // engine and road step back for a moment when it crashes: e, f; the crash itself: c

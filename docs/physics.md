@@ -22,7 +22,8 @@ sound(game.car, game.events); ui.update(game.hud, game.playRate);
 | `physics/tyre.ts` | grip from one curve over the combined slip; tarmac, loose dirt, soft ground, water that lifts the tyre |
 | `physics/powertrain.ts` | engine, turbo, clutch, six gears, three locking differentials, brakes: solved together as friction couplings |
 | `physics/collide.ts` | bodywork against trunks, stones, posts, bushes and the ground |
-| `physics/driver.ts`, `params.ts` | hands and feet of the driver, automatic gearbox; all numbers of the car |
+| `physics/driver.ts`, `params.ts` | hands and feet of the driver, automatic gearbox; all numbers of the four cars, `CAR`, `SIM_CAR`, `ARCADE_CAR` and `ULTRA_CAR` |
+| `physics/arcade.ts`, `ultra.ts` | what holds the car in the two arcade modes, see [arcade.md](arcade.md) and [ultra.md](ultra.md) |
 | `physics/hands.ts` | the steering wheel as one sees it: slower and softer than the front wheels, the car never reads it |
 | `physics/ai.ts` | the computer driver: speed plan for the line of the film, steering by slip angle, handbrake in the hairpin |
 | `game/game.ts` | phases, clock, splits, penalties, resets, ghost, what the tape records |
@@ -47,9 +48,30 @@ The **steering help** (0 … 1) catches a tail that comes round too far, calms t
 
 `node test/feel.slides.ts` prints the whole table, `node test/feel.ts` lets simulated beginners drive the stage. **Change numbers with these two and with a real keyboard, not with lap times:** the fastest car on paper is one on rails.
 
+## The simulation
+
+`settings.driving = 'simulation'` puts `SIM_CAR` on the stage and goes past everything above: `Driver.direct()` with the numbers of `SIM`. The setting counts from the next start, behind the menu at once; `game.sim` and `result.sim` say what drives. The game fills the numbers of the other car into the same objects (`equip()`), so whoever holds on to `game.body.p` keeps the right ones.
+
+* **Steering.** The stick is an angle of the front wheels. Full stick is the slip at which the front tyres are a little past their best plus the bend that they can hold, so it shrinks with the speed: the whole lock of 34° at 30 km/h, 19° at 60, 15° at 100. Half the stick gives all the grip there is. When the tail is out, full stick against it reaches that much further. Let go, the castor turns the front wheels 65 % of the way to where they roll freely: a small slide comes back by itself, a large one turns the car round. A steering wheel is simply its share of the lock.
+* **Brakes.** No ABS, two thirds in front. On the straight wet road the wheels lock from three quarters of the pedal on, in a bend much earlier. A key or a button without degrees presses 65 % (`SIM.firm`), a trigger or pedal as far as it is pressed.
+* **Car.** A turbo engine of the nineties (500 N m at 4000 rpm, 367 hp at 6000; an Escort Cosworth of 1996 had 450 N m, an Impreza 555 470), 42 % of it in front. Springs half as hard again, real anti-roll bars, the same tyres on both axles. Lifting takes only the drive away. No hand puts it back on its wheels (`right: 0`), after 1.6 s on its side the game does.
+* **What stays.** Tyres, water, weight, contacts, damage and the way the gears change.
+
+| | normal | simulation |
+|---|---|---|
+| 0–100, 0–160 km/h; top speed | 3.7 s, –; 142 km/h | 3.6 s, 7.8 s; 185 km/h |
+| 100–0 km/h: button; pedal to the floor | 43 m | 51 m; 46 m with locked wheels |
+| steady circle R 30 / 50 / 100 m | .79 / .78 / .85 g | .80 / .77 / .77 g |
+| 90 km/h, half the stick for 1 s: the way turns by | | 18°; with 30 / 50 / 65 / 100 % of the brake 18 / 16 / 12 / 0° |
+| the body leans at .8 g | 3.9° | 2.2° |
+
+`node test/simulation.test.ts` measures all this, lets people made of code drive the stage and checks that the normal game comes back to the last digit.
+
+The other two cars have pages of their own: `settings.driving = 'arcade'` ([arcade.md](arcade.md)) and `'ultra'` ([ultra.md](ultra.md)).
+
 ## A run as text
 
-`game.hud.result.record` holds everything the person did, with the step of the physics (1/480 s) in which it happened: 1 – 3 kB with keys, 13 kB with a gamepad. `checkRun(track, record)` drives it again in .2 s and finds time, splits and penalties by itself, equal to the last digit on every computer and browser (tried between Node on ARM and Chrome on x86). So a list of best times has to believe nobody. Every record begins with a fingerprint of the car and the stage (`fingerprint(track)`): when anything there changes, older records answer `other physics` instead of a wrong time. After `checkRun`, `game.tape` has the car 60 times a second, for example for the ghost of somebody else.
+`game.hud.result.record` holds everything the person did, with the step of the physics (1/480 s) in which it happened: 1 – 3 kB with keys, 13 kB with a gamepad. `checkRun(track, record)` drives it again in .2 s and finds time, splits and penalties by itself, equal to the last digit on every computer and browser (tried between Node on ARM and Chrome on x86). So a list of best times has to believe nobody. Every record begins with a fingerprint of the car and the stage (`fingerprint(track, sim)`, one number for each of the two cars): when anything there changes, older records answer `other physics` instead of a wrong time. After `checkRun`, `game.tape` has the car 60 times a second, for example for the ghost of somebody else.
 
 ## What the wheels and the events tell
 
@@ -75,14 +97,14 @@ The **steering help** (0 … 1) catches a tail that comes round too far, calms t
 * The car stands at s = 10, the clock stops at s = 1500, splits at 401, 802, 1203. Behind the finish the computer takes over and brakes; the car stands by s = 1714, before the wood gets dense.
 * `hud.time` never contains penalties, `result.time` does. A reset costs 5 s. Leaving the road costs nothing, unless more than 8 m were won by it (5 s).
 * The car is put back by itself: after 1.6 s on its roof; when it does not get 2.5 m away in 3.5 s although the player tries; when it rocks within 8 m for 6.5 s; after 15 s beside the road; more than 25 m away at once. It always returns 4 m before the place where it left the road.
-* The best run is kept in `localStorage` (`trollvei84.best`, 40 kB) with place and attitude 15 times a second. `game.ghost` is its car now or null, `game.ghostShow` 0…1 says how clearly it may be seen (0 while it is as near as the own car). It is drawn by `src/render/ghost.ts`, see [outside.md](outside.md).
+* The best run is kept in `localStorage` (`trollvei84.best`, 40 kB; `trollvei84.best.sim` for the simulation, `trollvei84.best.arcade2` for the arcade mode, `.arcade2b` for that with the exit boost, `.arcade` for Ultra arcade, which had the name first) with place and attitude 15 times a second. `game.ghost` is its car now or null, `game.ghostShow` 0…1 says how clearly it may be seen (0 while it is as near as the own car). It is drawn by `src/render/ghost.ts`, see [outside.md](outside.md).
 
 ## Decisions worth knowing
 
 * **Contacts take speed away, they never push.** A hit is an impulse that stops the movement into the trunk; what is left of an overlap is moved out by at most 2 cm per step. So nothing sticks and nothing explodes. The corners of the body are round (.42 m) and the push acts nearer to the middle.
 * **A tree costs speed, not the game** (`TREE`). With the corner the sheet metal gives way and leads the car past; in the middle it is thrown back, the clutch opens and the nose swings to the side that is free, so full throttle is enough to go on. Low stones are shoved aside by a slow car, bushes let it through.
 * **The body moves, the car does not hop.** Soft springs, 3.9° of roll at .8 g, 2.3° of dive; deep in the travel the dampers get harder and rubber gives back only a part. After the crest it goes down once, comes up once and is quiet. **Lifting turns the car in:** the engine brakes mostly the rear axle.
-* **Ditches are left without help.** A car on its side rolls back on its wheels (`RIGHT`), slow wheels find grip in soft ground (`DIG`).
+* **Ditches are left without help.** A car on its side rolls back on its wheels (`right`, not in the simulation), slow wheels find grip in soft ground (`DIG`).
 * **The rubber bends before it slides** (relaxation over .12 m along, .32 m across). That keeps a standing car still to .1 mm without a special case, and gives the steering its weight.
 * **The film is the measure.** Mass, springs, dampers and gears are those of its simulation; the computer driver on its line has the same effective speed and accelerations (last table of the test). It drives below the limit and holds the tail by itself, so it still arrives when grip, springs or inertia are changed by a third; the film's long slide through the hairpin is only a short one with the handbrake here, holding it costs more than a second.
 * **The replay is planned before it runs.** The director goes through the tape, looks from every camera at the car and takes another one when it would be run over or when trunks are in the way for more than a fifth of the time. Tripods move a few metres along the road when a snow pole or a sign stands close to the lens, so things may be planted without looking at the cameras.

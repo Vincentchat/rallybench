@@ -9,7 +9,7 @@ const steps = [
   'Release the throttle. Hold the brake all the way down.',
   'Release the pedals. Hold the upshift paddle.',
   'Release the other controls. Hold the downshift paddle.',
-  'Hold a button for the handbrake.',
+  'Hold a button for the handbrake. In Ultra arcade it is the nitro.',
   'Check the bars, then center the wheel and release the controls.',
 ];
 const buttons = ['up', 'down', 'hand'] as const;

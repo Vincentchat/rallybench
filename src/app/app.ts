@@ -54,11 +54,11 @@ export class App {
 
   private async load() {
     const p = this.p, loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('This browser has no WebGPU.'); const gpu = this.gpu = await initGpu(r => this.lost(r)), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
-    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return Track.from(a, b); }); if (this.ui) this.ui.board = () => fingerprint(track);
+    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return Track.from(a, b); }); if (this.ui) this.ui.board = driving => fingerprint(track, driving);
     const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
     await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('Sound', 1, () => this.sound.load(loader)) : null]);
     if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); return; }
-    this.game = new Game(track, null, this.settings); this.game.counts = !p.test; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('Shaders', 2, () => this.warmUp(x => loading.part('Shaders', x))); this.use(this.settings); loader.release();
+    this.game = new Game(track, null, this.settings); this.game.counts = !p.test; if (S.R.car.body) S.R.car.body.car = this.game.body.p; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('Shaders', 2, () => this.warmUp(x => loading.part('Shaders', x))); this.use(this.settings); loader.release();
   }
 
   /** Everything that will be drawn is drawn once behind the loading screen: shaders are compiled, textures arrive, buffers get their size. */
@@ -106,9 +106,16 @@ export class App {
     if (G) {
       G.input.attach(window, this.canvas); const unlock = () => this.sound.unlock(); for (const e of ['keydown', 'pointerdown', 'touchend']) addEventListener(e, unlock, true); if (p.test) unlock();
       addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.ui?.modal) this.fullscreen(); }); document.addEventListener('visibilitychange', () => { this.sound.hide(document.hidden); this.pace.fresh(); this.last = 0; this.keepAwake(); }); addEventListener('blur', () => { if (!this.p.test && !G.input.analogSteer && !G.input.analogPedals) G.pause(); }); addEventListener('pointermove', () => { this.idleMouse = 0; });
+      if (this.ui) void this.tools(G, this.ui);
       if (p.auto) G.demo(p.s ?? undefined); else if (p.s !== null) { G.demo(p.s); G.auto = false; if (p.ghost) { this.stand(p.s + p.ghost); const c = new Float32Array(STATE_SIZE); storeCar(G.car, c, 0); loadCar(c, 0, this.parked = newCarState()); } this.stand(p.s); if (p.dmg) G.strike(p.dmg); } else if (p.keys) G.start(); if (p.keys) this.robot = new Robot(p.keys); this.ui?.ready(); this.damaged = this.scene.R.car.loadDamage(this.files).catch(e => console.warn('damage will not be seen:', String(e)));
     }
     this.raf = requestAnimationFrame(this.tick);
+  }
+  /** F10, only in the development server: the numbers of the car while it drives. */
+  private async tools(game: Game, ui: UI) {
+    if (!import.meta.env.DEV) return;                                                                   // here, so that a release does not even contain the file
+    const { createPanel } = await import('../dev/panel');
+    createPanel({ game, allowed: () => !this.dead, cover: on => { ui.covered = on; if (!on) this.canvas.focus?.(); }, help: () => this.settings.steeringHelp, setHelp: x => { const s = { ...this.settings, steeringHelp: x }; this.use(s); ui.setSettings(s); if (!this.p.test) saveSettings(s); } });
   }
   /** The car stands on the road at s, engine running, nobody drives. */
   private stand(s: number) { const G = this.game!, P = this.track.sample(s); G.body.place(s, P.lineD, 0, 0); for (let k = 0; k < 90; k++) G.update(1 / 60); }

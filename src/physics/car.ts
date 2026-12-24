@@ -19,7 +19,11 @@ export interface Controls {
   rear: number;
   /** 1 = pressed */
   clutch: number;
+  /** ultra: what an invisible hand does to the body */
+  hand?: Hand | null;
 }
+/** Accelerations in car space, on top of all forces: to the right and ahead, m/s²; turning to the right, nose up and leaning to the right, rad/s². */
+export interface Hand { side: number; ahead: number; turn: number; pitch: number; roll: number }
 export const newControls = (): Controls => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0, rear: 1, clutch: 0 });
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;
@@ -29,8 +33,6 @@ const F4 = () => new Float64Array(4);
 const FOOT_S = .09, FOOT_D = .07;
 /** Slow wheels dig through the wet moss down to something firm: so much more grip in soft ground at walking speed. Gets a car out of a ditch. */
 const DIG = .6;
-/** A car that lies on its side is brought back on its wheels: lever arm of its weight, m. */
-const RIGHT = .5;
 
 export class Car {
   readonly p: CarParams; readonly track: Track; readonly drive: Powertrain; readonly body: Collider;
@@ -45,6 +47,10 @@ export class Car {
   readonly bendX = F4(); readonly bendY = F4();
   /** how much of its grip a wheel uses (1 = at the peak, more = sliding): together, along (+ = driving) and across (+ = pushes to the right), for the driving help */
   readonly use = F4(); readonly useX = F4(); readonly useY = F4();
+  /** what the wheels did to the body in the last step: to the right and ahead, N; turning, N m, + = left. Only for the hand of Ultra arcade */
+  readonly tyre = new Float64Array(3);
+  /** ultra: the nitro burns, 0 … 1 (only for picture and sound) */
+  glow = 0;
   /** place on the stage and the centre line there */
   s = 0; d = 0; readonly road: CentrePoint = centrePoint();
   t = 0; steerNow = 0; /** the steering wheel as one sees it */ readonly rim = new Rim(); private inp: Controls = newControls();
@@ -55,8 +61,11 @@ export class Car {
   private grip = new Grip(); private sd: StagePoint = { s: 0, d: 0 }; private f2 = new Float64Array(2); private sf = surfacePoint(); private rest = F4(); private free = F4(); private roadT = F4(); private brakeT = F4(); private wet = F4(); private bang = F4(); private scrapeT = 0; private lifted = false; private fz = F4(); private fs = F4(); private fall = 0;
 
   constructor(track: Track, p: CarParams = CAR) {
-    this.track = track; this.p = p; this.drive = new Powertrain(p); this.body = new Collider(this);
-    const a = p.yFront - p.cgY, b = p.cgY - p.yRear, W = p.bodyMass * G; for (let i = 0; i < 4; i++) { this.wx[i] = i & 1 ? p.trackHalf : -p.trackHalf; this.wy[i] = i < 2 ? p.yFront : p.yRear; this.rest[i] = W * (i < 2 ? b : a) / (a + b) / 2; this.free[i] = p.tyreR + (this.rest[i] + p.cornerMass * G) / p.tyreRate; }
+    this.track = track; this.p = p; this.drive = new Powertrain(p); this.body = new Collider(this); this.refit();
+  }
+  /** Other numbers stand in `p` (the game changes between its cars): work out again what was made from them. */
+  refit() {
+    const p = this.p; this.drive.refit(); const a = p.yFront - p.cgY, b = p.cgY - p.yRear, W = p.bodyMass * G; for (let i = 0; i < 4; i++) { this.wx[i] = i & 1 ? p.trackHalf : -p.trackHalf; this.wy[i] = i < 2 ? p.yFront : p.yRear; this.rest[i] = W * (i < 2 ? b : a) / (a + b) / 2; this.free[i] = p.tyreR + (this.rest[i] + p.cornerMass * G) / p.tyreRate; }
   }
 
   /** Put the car on the road, standing (or rolling with speed v). */
@@ -122,7 +131,7 @@ export class Car {
         if (Vt < 4) { const k = 1 - Vt / 4, lim = this.grip.mu * N; F1 = clamp(F1 + 1500 * slipX * k, -lim, lim); F2 = clamp(F2 - 5000 * Vy * k, -lim, lim); }                  // inner friction of the rubber, matters only when standing
         this.roadT[i] = -F1 * p.tyreR;
         // rolling through mud and water: a push against the movement at the contact
-        const V2 = Math.sqrt(Vx * Vx + Vy * Vy); if (V2 > .05) { const wash = 62 * G_.water * Vx * Vx + G_.soft * N * .10 * Math.min(1, V2 * .5) + G_.soft * G_.soft * (p.brush * V2 + 260 * Math.abs(Vy)), k = -Math.min(wash, N * .8 + 1200 * G_.soft) / V2; F1 += k * Vx; F2 += k * Vy; }
+        const V2 = Math.sqrt(Vx * Vx + Vy * Vy); if (V2 > .05) { const wash = p.wash * G_.water * Vx * Vx + G_.soft * N * .10 * Math.min(1, V2 * .5) + G_.soft * G_.soft * (p.brush * V2 + 260 * Math.abs(Vy)), k = -Math.min(wash, N * .8 + 1200 * G_.soft) / V2; F1 += k * Vx; F2 += k * Vy; }
         this.brakeT[i] = this.grip.roll * N * p.tyreR + 3;
         const Tx = N * nx + F1 * tx + F2 * bx, Ty = N * ny + F1 * ty + F2 * by, Tz = N * nz + F1 * tz + F2 * bz, px = Tx * rx0 + Ty * ry0 + Tz * rz0, py = Tx * fx0 + Ty * fy0 + Tz * fz0, kx = qx * rx0 + qy * ry0 + qz * rz0, ky = qx * fx0 + qy * fy0 + qz * fz0, kz = qx * ux + qy * uy + qz * uz;
         Fx += px; Fy += py; Mx -= kz * py; My += kz * px; Mz += kx * py - ky * px; this.fz[i] = Tx * ux + Ty * uy + Tz * uz;
@@ -136,10 +145,14 @@ export class Car {
     }
     { const f = this.fs, a = (this.heave[1] - this.heave[0]) * p.bar[0], b = (this.heave[3] - this.heave[2]) * p.bar[1]; f[0] -= a; f[1] += a; f[2] -= b; f[3] += b; }
     for (let i = 0; i < 4; i++) { const S = this.fs[i]; Fz += S; Mx += (this.wy[i] - p.cgY) * S; My -= this.wx[i] * S; }
+    { const T = this.tyre; T[0] = Fx; T[1] = Fy; T[2] = Mz; }
     // ---- air
     { const k = p.drag * speed, X = -k * 1.6 * (vel[0] * rx0 + vel[1] * ry0 + vel[2] * rz0), Y = -k * vfwd, Z = -k * 2 * (vel[0] * ux + vel[1] * uy + vel[2] * uz), q = vfwd * vfwd; Fx += X; Fy += Y; Fz += Z - (p.liftFront + p.liftRear) * q; Mx += (p.airY - p.cgY) * Z - (p.airZ - p.cgZ) * Y - p.liftFront * q * (p.yFront - p.cgY) - p.liftRear * q * (p.yRear - p.cgY); My += (p.airZ - p.cgZ) * X; Mz -= 180 * rot[2] * Math.min(1, speed / 20); }
     // ---- far over to one side: the car falls back on its wheels, unless it is already on its roof
-    if (uz < .82 && uz > -.35) { const k = sst(.82, .62, uz) * sst(-.35, -.10, uz); My -= k * ((rz0 < 0 ? 1 : -1) * RIGHT * p.bodyMass * G + 700 * rot[1]); }
+    if (p.right > 0 && uz < .82 && uz > -.35) { const k = sst(.82, .62, uz) * sst(-.35, -.10, uz); My -= k * ((rz0 < 0 ? 1 : -1) * p.right * p.bodyMass * G + 700 * rot[1]); }
+
+    // ---- ultra: the invisible hand
+    { const H = c.hand; if (H) { const m = p.bodyMass + 4 * p.cornerMass; Fx += m * H.side; Fy += m * H.ahead; Mz -= p.Iyaw * H.turn; Mx += p.Ipitch * H.pitch; My += p.Iroll * H.roll; } }
 
     // ---- clutch, gears, differentials, brakes; the wheels push back on the body when they speed up or are stopped (nose up or down in the air)
     const v4 = this.spinV, before = v4[0] + v4[1] + v4[2] + v4[3]; this.drive.step(c.throttle, c.clutch, v4, this.roadT, this.brakeT, c.handbrake, clamp(1 - sumLoad / 5000, 0, 1)); Mx += p.wheelInertia * (v4[0] + v4[1] + v4[2] + v4[3] - before) / DT;
@@ -174,7 +187,7 @@ export class Car {
   /** Fill the shared state. */
   write(o: CarState) {
     const p = this.p, R = this.R, D = this.drive, c = this.inp, cy = -p.cgY, cz = -p.cgZ; o.t = this.t; o.s = this.s; o.d = this.d; o.x = this.pos[0] + R[3] * cy + R[6] * cz; o.y = this.pos[1] + R[4] * cy + R[7] * cz; o.z = this.pos[2] + R[5] * cy + R[8] * cz; o.yaw = this.yaw; o.pitch = this.pitch; o.roll = this.roll; o.vx = this.vel[0]; o.vy = this.vel[1]; o.vz = this.vel[2];
-    o.yawRate = -this.rot[2]; o.pitchRate = this.rot[0]; o.rollRate = this.rot[1]; o.speed = this.speed; o.ax = this.acc[1]; o.ay = this.acc[0]; o.az = this.acc[2]; o.steerWheel = this.rim.x; o.throttle = D.throttle; o.brake = c.brake; o.handbrake = c.handbrake; o.clutch = D.clutch; o.gear = D.gear; o.rpm = D.rpm; o.boost = D.boost; o.limiter = D.limiter; o.shifting = D.shifting;
+    o.yawRate = -this.rot[2]; o.pitchRate = this.rot[0]; o.rollRate = this.rot[1]; o.speed = this.speed; o.ax = this.acc[1]; o.ay = this.acc[0]; o.az = this.acc[2]; o.steerWheel = this.rim.x; o.throttle = D.throttle; o.brake = c.brake; o.handbrake = c.handbrake; o.clutch = D.clutch; o.gear = D.gear; o.rpm = D.rpm; o.boost = this.glow > 0 ? 1 + this.glow : D.boost; o.limiter = D.limiter; o.shifting = D.shifting;
     { const u = (D.shiftTime - (D.shiftDir > 0 ? .045 : .075)) / .045; o.shifter = D.shiftDir * .131 * exp(-u * u) + .0011 * clamp(this.acc[2], -9, 9); }
     for (let i = 0; i < 4; i++) { const w = o.wheels[i]; w.spin = this.spin[i]; w.spinVel = this.spinV[i]; w.steer = this.steer[i]; w.heave = this.heave[i]; w.x = this.cx[i]; w.y = this.cy[i]; w.z = this.cz[i]; w.contact = this.load[i] > 0; w.load = this.load[i]; w.slipLong = this.slipX[i]; w.slipLat = this.slipY[i]; w.water = this.water[i]; w.dirt = this.dirt[i]; w.soft = this.soft[i]; }
   }

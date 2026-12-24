@@ -12,6 +12,7 @@ node test/physics.test.ts            # 140 measurements of car, clock and replay
 node test/track.test.ts              # the road against the numbers of the film
 node test/scores.test.ts             # the board of times: names, rules, server
 node test/wheel.test.ts              # steering wheel and pedals, without a device
+node test/handling.test.ts           # the sliders of the handling menu (F10)
 node test/online.test.ts             # how many are online: browser and server
 node tools/shot.mjs "/?film=150" shots/a.png        # a picture from an installed Chrome without a window
 node tools/drive.mjs                 # a robot plays from the menu to the finish and tries to break things

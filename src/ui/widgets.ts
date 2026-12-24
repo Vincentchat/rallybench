@@ -1,5 +1,6 @@
 /** Building blocks of the pages: the list with the road sign as cursor, the rows of the settings, key caps. */
 import type { Settings } from '../types';
+import { buttonName, padConfig, type PadAction, type PadKind } from '../game/pad';
 import { h, markup } from './dom';
 import { ROWS, change, type Row } from './settings';
 import { sign } from './sign';
@@ -62,6 +63,17 @@ export function keys(text: string): HTMLElement {
   const e = h('span', 'keys'); for (const w of text.split(' ')) e.append(w === '/' || /^[a-z]/.test(w) ? h('span', 'or', w === '/' ? 'or' : w) : ARROWS[w] ? h('kbd', 'ar', markup(`<svg viewBox="0 0 16 16"><path d="${ARROWS[w]}"/></svg>`)) : h('kbd', '', w.replace('_', ' '))); return e;
 }
 /** Buttons of a gamepad: letters are round, "_" stands for a space. */
-export const pads = (text: string) => { const e = h('span', 'pads'); for (const w of text.split(' ')) e.append(h('i', /^[ABXY]$/.test(w) ? 'round' : '', w.replace('_', ' '))); return e; };
+/** A word "@throttle" names the button that does this on the pad in use, "@look" its second stick. */
+export const pads = (text: string) => {
+  const e = h('span', 'pads');
+  for (const w of text.split(' ')) { const i = h('i', '', w.replace('_', ' ')); if (w[0] === '@') { i.dataset.act = w.slice(1); name(i); } else round(i); e.append(i); }
+  return e;
+};
+let shown: PadKind = 'standard';
+const round = (i: HTMLElement) => i.classList.toggle('round', /^[ABXYZ]$/.test(i.textContent ?? ''));
+const name = (i: HTMLElement) => { const a = i.dataset.act!; i.textContent = a === 'look' ? (shown === 'cube' ? 'C stick' : 'Right stick') : buttonName(shown, padConfig(shown).keys[a as PadAction]); i.style.display = i.textContent ? '' : 'none'; round(i); };
+export const shownPad = () => shown;
+/** Another pad is in use, or its buttons have changed. */
+export function relabel(root: ParentNode, kind = shown) { shown = kind; for (const i of root.querySelectorAll<HTMLElement>('i[data-act]')) name(i); }
 /** Key and what it does; with a gamepad in the hands its button is shown instead. */
 export const hint = (k: string, text: string, pad = '') => h('span', 'hint', keys(k), pad ? pads(pad) : null, h('span', '', text));

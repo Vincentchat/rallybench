@@ -135,6 +135,7 @@
 .ui[data-page=drive] .made { pointer-events: none; }
 .ui[data-page=drive]:not([data-phase=replay], .bare) .made { right: .62rem; bottom: 1.74rem; display: flex; align-items: baseline; gap: .07rem; font-size: .23rem; line-height: 1.2; }
 .ui[data-page=drive]:not([data-phase=replay], .bare) .made small { display: inline; font-size: .19rem; line-height: inherit; }
+.ui.with-pedals[data-page=drive]:not([data-phase=replay], .bare) .made { bottom: 2.46rem; }
 /* a graduated filter behind them, for a corner with fog or a wet road; the instruments have their own */
 .ui::after { content: ''; position: absolute; z-index: -1; right: 0; bottom: 0; width: 6.4rem; height: 2.6rem; background: radial-gradient(100% 100% at 100% 100%, rgba(6, 9, 8, .6), rgba(6, 9, 8, .42) 40%, rgba(6, 9, 8, .13) 75%, rgba(6, 9, 8, 0)); }
 .ui[data-page=drive]:not([data-phase=replay], .bare)::after { display: none; }
@@ -172,7 +173,7 @@
 .row.sel .pointer { fill: var(--ink); }
 .controls header { display: grid; grid-template-columns: 3.36rem 3.5rem 1fr; justify-content: start; }
 .controls .th { font-size: .2rem; line-height: .3rem; color: var(--dim); }
-.controls .group { display: grid; grid-template-columns: 3.1rem 3.5rem 1fr; grid-auto-rows: .44rem; align-items: center; padding-left: .26rem; }
+.controls .group { display: grid; grid-template-columns: 3.1rem 3.5rem 1fr; grid-auto-rows: .38rem; align-items: center; padding-left: .26rem; }
 .back .hint:hover { color: var(--bone); }
 /* like the end of a film: who on the left, what on the right */
 .credits dl { display: grid; grid-template-columns: 2.6rem 1fr; column-gap: .4rem; row-gap: .3rem; margin: .16rem 0 .3rem; font-size: .28rem; line-height: 1.36; }
@@ -327,6 +328,14 @@
 .rev i.g.on { background: #3fe070; }
 .rev i.a.on { background: #ffa31f; }
 .rev i.r.on { background: #ff412c; }
+/* throttle and brake: the same bars as the revs, one colour each */
+.pedals { width: 100%; display: none; margin-bottom: .14rem; }
+.with-pedals .pedals { display: block; }
+.pedal { display: grid; grid-template-columns: .92rem 1fr .68rem; align-items: center; height: .29rem; font-size: .22rem; line-height: 1; }
+.pedal .bars { display: flex; gap: .04rem; }
+.pedal .bars i { flex: 1; height: .18rem; background: rgba(239, 234, 221, .22); }
+.pedal .bars i.on { background: var(--on); }
+.pedal .percent { text-align: right; white-space: nowrap; }
 .gear, .v { height: .98rem; font-size: .98rem; line-height: 1; }
 .gear.now { color: var(--sign); }
 .v { display: flex; }
@@ -498,6 +507,9 @@
 .wheel-keys { color: var(--sign); height: .55rem; line-height: .55rem; white-space: pre; overflow: hidden; font-variant-numeric: tabular-nums; }
 .wheel-message { min-height: .74rem; }
 .wheel-actions { display: flex; gap: .12rem; flex-wrap: wrap; }
+.plate .pad-row { grid-template-columns: 3.6rem 1fr auto auto; gap: .08rem; flex: none; cursor: pointer; font-size: .24rem; height: .42rem; }
+.ui .wheel-setup .pad-row button { padding: .03rem .16rem; color: var(--bone); }
+.pad-live { font-size: .22rem; margin-bottom: .1rem; font-variant-numeric: tabular-nums; }
 .ui .wheel-setup button { font-size: .23rem; background: var(--ink); padding: .12rem .2rem; border-radius: .04rem; }
 .ui .wheel-setup button:hover, .ui .wheel-setup .wheel-next { background: var(--sign); color: var(--ink); }
 .wheel-setup :disabled { opacity: .55; }

@@ -2,7 +2,7 @@
  * leans against the forces, and his feet work the pedals. Only the picture knows of this, the physics never does. The numbers of the skeleton come with driver.pack (meta.body, made by pipeline/car/in_body.py).
  * Car space: X right, Y forward, Z up, metres. The left arm is the right one in a mirror at the opposite steering angle. */
 import { clamp, smooth, DEG } from '../core/math.ts';
-import { CAR, G } from '../physics/params.ts';
+import { CAR, G, type CarParams } from '../physics/params.ts';
 import type { CarState } from '../types.ts';
 
 type V = [number, number, number];
@@ -65,6 +65,9 @@ export class DriverBody {
   /** gears that were asked for and that the hand has not shown yet; the one it is showing: seconds since the beginning */
   private asked: { dir: number; age: number }[] = []; private swing: { dir: number; t: number } | null = null; /** until when the hand stays at a lever that nobody needs, seconds from now; the handbrake was asked for; how long the hand has pulled it */ private stay = 0; private idle = 0; /** he waited for a gear that did not come: he only goes there again when it is asked for */ private bored = false; private tug = false; private held = 0;
 
+  /** the car that he drives: when it changes gears, and how far each of them goes */
+  car: Pick<CarParams, 'top' | 'shift'> = CAR;
+
   private m: BodyMeta;
   constructor(m: BodyMeta) {
     this.m = m; const q = this.reach(this.rim(0), add(m.shoulder, this.shift(0))); this.up0 = q.up; this.hinge0 = q.hinge; this.s0 = q.s; this.rest = this.frames(q, STILL).map(inverse); this.at = this.was = this.rim(0);
@@ -106,8 +109,8 @@ export class DriverBody {
   // ---------------------------------------------------------------- what he wants
   /** Seconds until the gearbox will want the next gear, as a driver feels it coming: from the revs, how fast they change, and how the car speeds up or slows down. */
   private soon(s: CarState): number {
-    const g = s.gear, T = CAR.top, r = this.rate; if (g < 1) return 9; const low = g > 1 ? s.rpm * T[g - 1] / T[g - 2] : 9e9, from = s.brake > .15 ? 6900 : s.throttle > .5 ? 5000 : 4700, up = Math.max(r.rpm, r.pull * 8200 / T[g - 1]), down = g > 1 ? Math.min(r.low, r.pull * 8200 / T[g - 2]) : 0; let t = g === 1 && s.throttle > .05 ? .9 : 9;
-    if (g < 6 && s.throttle > .4 && s.brake < .1 && s.rpm > 4500) t = Math.min(t, s.rpm > 7600 ? 0 : up > 200 ? (7650 - s.rpm) / up : 9); if (g > 1 && s.speed > 3 && s.rpm < 6900) t = Math.min(t, low < from ? 0 : down < -200 ? (low - from) / -down : 9); return t;
+    const g = s.gear, T = this.car.top, S = this.car.shift, r = this.rate; if (g < 1) return 9; const low = g > 1 ? s.rpm * T[g - 1] / T[g - 2] : 9e9, from = s.brake > .15 ? S.brake : s.throttle > .5 ? S.gas - 300 : S.roll, up = Math.max(r.rpm, r.pull * 8200 / T[g - 1]), down = g > 1 ? Math.min(r.low, r.pull * 8200 / T[g - 2]) : 0; let t = g === 1 && s.throttle > .05 ? .9 : 9;
+    if (g < 6 && s.throttle > .4 && s.brake < .1 && s.rpm > 4500) t = Math.min(t, s.rpm > S.up - 50 ? 0 : up > 200 ? (S.up - s.rpm) / up : 9); if (g > 1 && s.speed > 3 && s.rpm < 6900) t = Math.min(t, low < from ? 0 : down < -200 ? (low - from) / -down : 9); return t;
   }
   private send(to: Hold, dt: number) {
     const g = this.go, a = this.in1, b = this.in2, now = this.grab(to, a[0], a[1], a[2]), then = this.grab(to, b[0], b[1], b[2]), p = sub(this.at.w, now.w), q = angle(times(this.at.r, flip(now.r))), k = this.gap > 1e-5 ? 1 / this.gap : 0;
@@ -138,7 +141,7 @@ export class DriverBody {
   step(s: CarState) {
     const d = s.t - this.t; if (!(Math.abs(d) < .3)) { this.reset(s); return; } const dt = Math.abs(d), steer = s.steerWheel, g = this.go; if (dt < 1e-6) return; this.t = s.t; this.noise += dt;
     // ---- what happens in the car
-    const low = s.gear > 1 ? s.rpm * CAR.top[s.gear - 1] / CAR.top[s.gear - 2] : 0, same = s.gear === this.gearWas && !s.shifting, k = 1 - Math.exp(-dt / .07); if (!same) this.rate.rpm = this.rate.low = 0; else { this.rate.rpm += ((s.rpm - this.rpmWas) / dt - this.rate.rpm) * k; this.rate.low += ((low - this.lowWas) / dt - this.rate.low) * k; } this.rate.steer += ((steer - this.in1[0]) / dt - this.rate.steer) * k; this.rate.pull += (s.ax - this.rate.pull) * (1 - Math.exp(-dt / .12)); this.rpmWas = s.rpm; this.lowWas = low;
+    const low = s.gear > 1 ? s.rpm * this.car.top[s.gear - 1] / this.car.top[s.gear - 2] : 0, same = s.gear === this.gearWas && !s.shifting, k = 1 - Math.exp(-dt / .07); if (!same) this.rate.rpm = this.rate.low = 0; else { this.rate.rpm += ((s.rpm - this.rpmWas) / dt - this.rate.rpm) * k; this.rate.low += ((low - this.lowWas) / dt - this.rate.low) * k; } this.rate.steer += ((steer - this.in1[0]) / dt - this.rate.steer) * k; this.rate.pull += (s.ax - this.rate.pull) * (1 - Math.exp(-dt / .12)); this.rpmWas = s.rpm; this.lowWas = low;
     for (const a of this.asked) a.age += dt; this.asked = this.asked.filter(a => a.age < SWING.late); if (!this.busy && (s.shifting || s.gear !== this.gearWas)) this.asked.push({ dir: Math.abs(s.shifter) > .013 ? Math.sign(s.shifter) : s.gear !== this.gearWas ? Math.sign(s.gear - this.gearWas) : s.brake > .1 || s.throttle < .2 ? -1 : 1, age: 0 }); this.busy = s.shifting; this.gearWas = s.gear;
     // ---- right hand and levers
     g.t += dt; const there = this.decide(s, dt); if (!this.swing && this.asked.length && this.goal === LEVER && there) this.swing = { dir: this.asked.shift()!.dir, t: 0 };

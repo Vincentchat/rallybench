@@ -1,5 +1,5 @@
 /** Memory of a run: the tape for the replay and the ghost of the best run in the browser. */
-import type { CarEvent, CarState } from '../types.ts';
+import type { CarEvent, CarState, Driving } from '../types.ts';
 import { lerpCar, loadCar, newCarState, storeCar, STATE_SIZE, turn } from '../physics/state.ts';
 import { CAR } from '../physics/params.ts';
 
@@ -44,9 +44,11 @@ export class Ghost {
 }
 
 const store = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
-export function loadBest(): Best | null {
-  try { const o = JSON.parse(store()?.getItem(KEY) ?? 'null'); if (!o || !(o.time > 0) || !Array.isArray(o.splits)) return null; let ghost: Ghost | null = null; if (o.ghost) { const b = atob(o.ghost), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); if (u.length % (4 * N) === 0 && u.length > 8 * N) ghost = new Ghost(new Float32Array(u.buffer)); } return { time: o.time, splits: o.splits, ghost }; } catch { return null; }
+/** Every mode has a best run of its own. (Ultra arcade was called Arcade first.) */
+const place = (d: Driving) => KEY + { normal: '', simulation: '.sim', ultra: '.arcade', arcade: '.arcade2', boost: '.arcade2b' }[d];
+export function loadBest(driving: Driving = 'normal'): Best | null {
+  try { const o = JSON.parse(store()?.getItem(place(driving)) ?? 'null'); if (!o || !(o.time > 0) || !Array.isArray(o.splits)) return null; let ghost: Ghost | null = null; if (o.ghost) { const b = atob(o.ghost), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); if (u.length % (4 * N) === 0 && u.length > 8 * N) ghost = new Ghost(new Float32Array(u.buffer)); } return { time: o.time, splits: o.splits, ghost }; } catch { return null; }
 }
-export function saveBest(b: Best) {
-  try { let g = ''; if (b.ghost) { const u = new Uint8Array(b.ghost.data.buffer, b.ghost.data.byteOffset, b.ghost.data.byteLength); for (let i = 0; i < u.length; i += 4096) g += String.fromCharCode(...u.subarray(i, i + 4096)); } store()?.setItem(KEY, JSON.stringify({ time: b.time, splits: b.splits, ghost: b.ghost ? btoa(g) : '' })); } catch { /* private window or no room left */ }
+export function saveBest(b: Best, driving: Driving = 'normal') {
+  try { let g = ''; if (b.ghost) { const u = new Uint8Array(b.ghost.data.buffer, b.ghost.data.byteOffset, b.ghost.data.byteLength); for (let i = 0; i < u.length; i += 4096) g += String.fromCharCode(...u.subarray(i, i + 4096)); } store()?.setItem(place(driving), JSON.stringify({ time: b.time, splits: b.splits, ghost: b.ghost ? btoa(g) : '' })); } catch { /* private window or no room left */ }
 }

@@ -7,7 +7,7 @@
 ```ts
 import { UI, DashDisplay, loadSettings } from './ui';
 const ui = new UI(document.body, loadSettings(), { start, restart, resume, menu, replay, settings, fullscreen }, { test });   // test: nobody plays, see below
-ui.board = () => fingerprint(track);           // which table of the world belongs to this physics, asked for when it is needed
+ui.board = driving => fingerprint(track, driving);   // which table of the world belongs to this physics: 'normal', 'simulation', 'arcade', 'boost' (arcade with the exit boost) or 'ultra'; asked for when it is needed
 ui.setTrack(x, y, z, length);                  // centre line of the stage in metres, any number of samples: all maps are drawn from it
 ui.loading(.4, 'Forest', '48 of 190 MB');      // the third argument is optional
 ui.ready();                                    // the loading screen goes away with the next update()
@@ -20,9 +20,9 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 * After the finish the instruments stand still for 1.6 s, as long as the game shows the car from inside; then the time card comes. Back from the replay it comes at once.
 * The second argument of `update()` only names the speed of the replay (`4×`, `Slow motion`, `Held`).
 * `F` (full screen) and `H` (instruments) are handled here, in every phase.
-* `ui.setSettings(s)`: settings that were changed somewhere else. The interface stores its own changes (`localStorage`: `trollvei84.settings`, `trollvei84.times`, `trollvei84.driver`, `trollvei84.world`) and reports them through `settings(s)`. Graphics and sharpness are stored only after somebody has chosen them; until then they follow from the measurement at the start.
+* `ui.setSettings(s)`: settings that were changed somewhere else. The interface stores its own changes (`localStorage`: `trollvei84.settings`, `trollvei84.times`, `trollvei84.times.sim`, `trollvei84.times.arcade2`, `trollvei84.times.arcade2b` (with the exit boost), `trollvei84.times.arcade` (Ultra arcade), `trollvei84.driver`, `trollvei84.world`) and reports them through `settings(s)`. Graphics and sharpness are stored only after somebody has chosen them; until then they follow from the measurement at the start.
 * `ui.unsupported(reason)`, `ui.deviceLost(reason)`, `ui.fatal(title, text)` end everything with a page. `ui.slowGpu(name)`: menu and pause say how to give the browser the faster graphics card.
-* `hud: false` hides all instruments, also the start clock; the time at the finish and the time card still come.
+* `hud: false` hides all instruments, also the start clock; the time at the finish and the time card still come. `pedals: false` hides only throttle and brake above the revs. They show what the person presses (`hud.throttle`, `hud.brake`), before the steering help or the gearbox changes anything; after the finish and in a demo what the computer presses.
 * Runs of the computer (`result.driver`) get into no list. With `test: true`, or in a browser that is steered by a program, there is no entry form and nothing is sent.
 * Penalties are explained when `hud.penalties` grows: "Back on the road" when the car stands, "Corner cut" below the clock when it drives on.
 * `result.time` contains the penalties, `hud.time` and `splits[].time` do not.
@@ -35,7 +35,7 @@ Menu and pause say under the title, in low windows in the corner, how many have 
 
 * The first "Start stage" opens the entry form: a name for the time card (2 to 16 Latin letters or figures, an empty field takes "Driver 4821") and the step that the author asks for, a link to the own page on X. Nothing is checked: whoever comes back, or waits six seconds, is entered. It is never shown again; the name can be changed under *Driver*.
 * `author.ts` holds name, links and logo. `ask: false` leaves only the name in the form. No script and no picture comes from X.
-* Who made it stands on every screen (`madeBy()`, the last child of `.ui`): in the corner, during the drive above the rev bar, also when H hides the instruments. A new page must leave the corner at the bottom right free, or move `.made`.
+* Who made it stands on every screen (`madeBy()`, the last child of `.ui`): in the corner, during the drive above the pedals and the rev bar, also when H hides the instruments. A new page must leave the corner at the bottom right free, or move `.made`.
 * On the form all letters go into the name, none reaches the game. A gamepad turns a wheel of letters: up and down, A next, X delete, B done.
 * `index.html` asks `device.ts` first: phones and tablets get `handheld.ts` (30 kB with the letters, 97 kB for the picture) and nothing of the game. Laptops with a touch screen, Chromebooks and Macs get the game; `?pc=1` does it everywhere. Browsers without `navigator.gpu` get `nogpu.ts`: the interface with the page of `ui.unsupported()`, without the game, whose modules cannot even be loaded there.
 
@@ -50,6 +50,8 @@ Menu and pause say under the title, in low windows in the corner, how many have 
 | `nogpu.ts` | the page for browsers without WebGPU |
 | `pages.ts`, `widgets.ts` | the pages; lists, rows of settings, key caps |
 | `hud.ts`, `digits.ts`, `clock.ts` | instruments, rolling figures, start clock |
+| `arcade.ts`, `arcade.css` | grip of brake and throttle, exit boost of the [arcade mode](arcade.md) |
+| `ultra.ts`, `ultra.css` | tank, drift and points of [Ultra arcade](ultra.md) |
 | `map.ts` | drawing of the stage, finds the corners in the centre line; start, finish and splits come from `src/game/stage.ts` |
 | `paper.ts`, `drawings.ts` | paper of the time card, arrows and signs |
 | `dash.ts`, `dashfont.ts` | display on the steering wheel |

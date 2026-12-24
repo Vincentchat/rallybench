@@ -1,17 +1,18 @@
 /** Keyboard, mouse and gamepads, all at once: whoever does more wins. Keys are read by their place on the keyboard, so W A S D works on every layout. */
 import type { DriveInput } from '../types.ts';
 import { Wheel, calibrated, isWheel } from './wheel.ts';
-import { newInput } from '../physics/driver.ts';
+import { Hands, kindOf, padConfig, standardPad } from './pad.ts';
+import { CURVE, newInput } from '../physics/driver.ts';
 import { clamp } from './mat.ts';
 
 export type Action = 'pause' | 'camera' | 'restart' | 'reset' | 'hud' | 'shiftUp' | 'shiftDown' | 'away';
 const KEYS: Record<string, Action> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', Enter: 'restart', NumpadEnter: 'restart', KeyR: 'reset', Backspace: 'reset', KeyH: 'hud', ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyZ: 'shiftDown' };
 /** Keys that would do something in the browser: leave the page for its buttons, open the search. (Ctrl is not used at all: with W it closes the tab.) */
 const EAT = new Set(['Tab', 'Slash', 'Quote']);
-/** Standard mapping: left stick steers, RT throttle, LT brake, A handbrake, B look back, X camera, Y back to the road, RB / LB gears, View restart, Menu pause. */
+/** Standard layout, after pad.ts has applied the player's set-up: left stick steers, RT throttle, LT brake, A handbrake, B look back, X camera, Y back to the road, RB / LB gears, View restart, Menu pause, 16 (none of the pad itself) nitro. (A GameCube controller: A or R throttle, B or L brake, X handbrake, Y nitro, D-pad gears.) */
 const PAD: Record<number, Action> = { 5: 'shiftUp', 4: 'shiftDown', 2: 'camera', 3: 'reset', 8: 'restart', 9: 'pause' };
 /** The keys for driving */
-const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD']), SIDE: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyX', 'KeyW', 'KeyA', 'KeyS', 'KeyD']), SIDE: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
 
 export class Input {
   private wheel = new Wheel();
@@ -19,6 +20,12 @@ export class Input {
   readonly drive: DriveInput = newInput();
   /** true while a stick or trigger is in use */
   analogSteer = false; analogPedals = false;
+  /** the steering comes from a steering wheel */
+  rim = false;
+  /** Set by the game before every poll: how hard a key or a button steps on the brake, 0 … 1 (a trigger or pedal says so itself); somebody changes the gears */
+  firm = 1; manual = true;
+  /** Set by the game before every poll: how far full stick turns the front wheels at the moment, to the left and to the right, rad (Driver.travel); null = nobody drives, a stick needs no hands */
+  travel: readonly [number, number] | null = null; private hands: (Hands | undefined)[] = [];
   /** view: to the right, up (rad), backwards, zoom (1 = as set) */
   readonly look = { yaw: 0, pitch: 0, back: false, zoom: 1 };
   /** actions of this frame */
@@ -48,29 +55,29 @@ export class Input {
   }
   dispose() { this.off.forEach(f => f()); this.off = []; this.down.clear(); this.fresh.clear(); }
   /** Forget everything that is held down. */
-  clear() { this.down.clear(); this.fresh.clear(); this.queue.length = 0; this.actions.clear(); }
+  clear() { this.down.clear(); this.fresh.clear(); this.queue.length = 0; this.actions.clear(); this.hands.length = 0; }
   has(...k: string[]) { for (const q of k) if (this.down.has(q) || this.fresh.has(q)) return true; return false; }
   /** −1, 0 or 1. Both sides at once: the key that was pressed last counts, so a quick change from one side to the other does not wait for the first finger. */
   private side() { let x = 0; for (const q of this.fresh) x = SIDE[q] ?? x; for (const q of this.down) x = SIDE[q] ?? x; return x; }
 
   /** Once per frame, before the physics. */
   poll(dt: number) {
-    const o = this.drive, L = this.look; this.actions.clear(); for (const a of this.queue) this.actions.add(a); this.queue.length = 0; this.analogSteer = this.analogPedals = false;
-    let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has('ArrowUp', 'KeyW') ? 1 : 0, brake = this.enabled && this.has('ArrowDown', 'KeyS') ? 1 : 0, hand = this.enabled && this.has('Space') ? 1 : 0, lx = (this.has('KeyL') ? 1 : 0) - (this.has('KeyJ') ? 1 : 0), ly = (this.has('KeyI') ? 1 : 0) - (this.has('KeyK') ? 1 : 0), back = this.has('KeyV', 'KeyB'); this.fresh.clear();
+    const o = this.drive, L = this.look; this.actions.clear(); for (const a of this.queue) this.actions.add(a); this.queue.length = 0; this.analogSteer = this.analogPedals = this.rim = false;
+    let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has('ArrowUp', 'KeyW') ? 1 : 0, brake = this.enabled && this.has('ArrowDown', 'KeyS') ? this.firm : 0, hand = this.enabled && this.has('Space') ? 1 : 0, nitro = this.enabled && this.has('KeyX') ? 1 : 0, lx = (this.has('KeyL') ? 1 : 0) - (this.has('KeyJ') ? 1 : 0), ly = (this.has('KeyI') ? 1 : 0) - (this.has('KeyK') ? 1 : 0), back = this.has('KeyV', 'KeyB'); this.fresh.clear();
     const pads = this.enabled && typeof navigator !== 'undefined' ? navigator.getGamepads?.() ?? [] : [];
     const armed = this.wheel.active, wheel = this.focused && this.enabled ? this.wheel.poll(pads) : null;
-    if (!this.enabled) this.wheel.reset();
+    if (!this.enabled) { this.wheel.reset(); this.hands.length = 0; }
     if (armed && this.enabled && !wheel) this.actions.add('away');
-    for (const g of pads) {
-      if (!g || !g.connected || calibrated(g)) continue; const dead = (x: number, z: number) => Math.abs(x) < z ? 0 : (x - Math.sign(x) * z) / (1 - z), b = (i: number) => g.buttons[i]?.value ?? 0, x = dead(g.axes[0] ?? 0, .06), rt = dead(b(7), .03), lt = dead(b(6), .03);
-      if (Math.abs(x) > Math.abs(steer)) { steer = clamp(x, -1, 1); this.analogSteer = true; } if (b(14) > .5) steer = -1; if (b(15) > .5) steer = 1; if (rt > gas) { gas = rt; this.analogPedals = true; } if (lt > brake) { brake = lt; this.analogPedals = true; } hand = Math.max(hand, b(0)); const rx = dead(g.axes[2] ?? 0, .15), ry = dead(g.axes[3] ?? 0, .15); if ((rx || ry) && g.mapping === 'standard') { lx = rx; ly = -ry; } if (b(1) > .5 || b(11) > .5) back = true;
+    for (const raw of pads) {
+      if (!raw || !raw.connected || calibrated(raw)) continue; const g = standardPad(raw, 'drive', this); if (!g) continue; const dead = (x: number, z: number) => Math.abs(x) < z ? 0 : (x - Math.sign(x) * z) / (1 - z), b = (i: number) => g.buttons[i]?.value ?? 0, speed = padConfig(kindOf(raw)).hands, x = speed && this.travel ? (this.hands[raw.index] ??= new Hands()).turn(clamp(g.axes[0] ?? 0, -1, 1), speed, this.travel, dt) : g.axes[0] ?? 0, rt = dead(b(7), .03), lt = dead(b(6), .03);
+      if (Math.abs(x) > Math.abs(steer)) { steer = clamp(x, -1, 1); this.analogSteer = true; } if (b(14) > .5) steer = -1; if (b(15) > .5) steer = 1; if (rt > gas) { gas = rt; this.analogPedals = true; } if (lt > brake) { brake = lt; this.analogPedals = true; } hand = Math.max(hand, b(0)); if (b(16) > .5) nitro = 1; const rx = dead(g.axes[2] ?? 0, .15), ry = dead(g.axes[3] ?? 0, .15); if ((rx || ry) && g.mapping === 'standard') { lx = rx; ly = -ry; } if (b(1) > .5 || b(11) > .5) back = true;
       for (const k in PAD) { const i = +k, p = b(i) > .5; if (p && !this.pad[i]) this.actions.add(PAD[i]); this.pad[i] = p; }
     }
     if (wheel) {
       // Invert the driver's stick curve so the calibrated rim maps linearly to the driver's demand.
       // The ordinary analogue path keeps replay and leaderboard verification identical.
       if (Math.abs(wheel.steer) >= Math.abs(steer)) {
-        steer = Math.sign(wheel.steer) * Math.pow(Math.abs(wheel.steer), 1 / 1.35); this.analogSteer = true;
+        steer = Math.sign(wheel.steer) * Math.pow(Math.abs(wheel.steer), 1 / CURVE); this.analogSteer = this.rim = true;
       }
       // A fully released pedal is also an analogue sample. Keep the keyboard ramp for keys alone.
       if (wheel.gas || wheel.brake || (!gas && !brake)) this.analogPedals = true;
@@ -79,7 +86,7 @@ export class Input {
       if (wheel.shiftUp) this.actions.add('shiftUp');
       if (wheel.shiftDown) this.actions.add('shiftDown');
     }
-    o.steer = steer; o.throttle = gas; o.brake = brake; o.handbrake = hand; o.clutch = 0; o.shiftUp = this.actions.has('shiftUp'); o.shiftDown = this.actions.has('shiftDown'); o.reset = this.actions.has('reset');
+    o.steer = steer; o.throttle = gas; o.brake = brake; o.handbrake = hand; o.nitro = nitro; o.clutch = 0; o.shiftUp = this.actions.has('shiftUp'); o.shiftDown = this.actions.has('shiftDown'); o.reset = this.actions.has('reset');
     // Looking around: all the way round, with any button of the mouse or with the right stick. While the car drives, the eyes go back to the road a moment after the hand has let go; when it stands, the view stays where it was left.
     const [l, r] = this.reach, all = l === -Infinity, held = this.drag || !!(lx || ly); if (this.mx || this.my) { L.yaw += this.mx * .0050; L.pitch -= this.my * .0034; this.mx = this.my = 0; }
     if (lx || ly) { if (this.moving || !all) { L.yaw += (lx * 1.5 - L.yaw) * (1 - Math.exp(-dt * 7)); L.pitch += (ly * .5 - L.pitch) * (1 - Math.exp(-dt * 7)); } else { L.yaw += lx * 2.6 * dt; L.pitch += ly * 1.2 * dt; } }

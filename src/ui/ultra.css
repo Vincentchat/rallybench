@@ -1,0 +1,46 @@
+/* The instruments of Ultra arcade (ultra.ts). The bar is built like the revs and leans forwards. Blue is the nitro and nothing else. */
+.hud > .ultra { --nitro: #39b8ff; inset: 0; overflow: hidden; display: none; }
+.hud > .ultra.on { display: block; }
+.ultra > * { position: absolute; }
+
+/* light and speed at the edge of the picture while the nitro burns; the road in the middle stays clear */
+.rush { inset: 0; opacity: 0; visibility: hidden; transition: opacity .16s linear, visibility 0s .16s; background: radial-gradient(75% 80% at 50% 47%, rgba(20, 110, 255, 0) 52%, rgba(24, 116, 255, .20) 78%, rgba(6, 44, 150, .55)); }
+.rush::before { content: ''; position: absolute; inset: -45%; background: repeating-conic-gradient(from 2deg at 50% 48.5%, rgba(214, 238, 255, 0) 0 3.1deg, rgba(214, 238, 255, .40) 3.5deg 3.6deg, rgba(214, 238, 255, 0) 4deg 7.1deg, rgba(214, 238, 255, .22) 7.3deg 7.35deg, rgba(214, 238, 255, 0) 7.7deg 10deg); -webkit-mask: radial-gradient(38% 40% at 50% 48.5%, rgba(0, 0, 0, 0) 58%, #000 100%); mask: radial-gradient(38% 40% at 50% 48.5%, rgba(0, 0, 0, 0) 58%, #000 100%); }
+.burn .rush { opacity: 1; visibility: inherit; transition: opacity .06s linear; }
+.burn .rush::before { animation: rush .15s steps(3) infinite; }
+@keyframes rush { to { transform: rotate(8.3deg); } }
+
+.nitro { left: 50%; bottom: .5rem; width: 4.8rem; margin-left: -2.4rem; opacity: 0; transition: opacity .25s; }
+.drive .nitro { opacity: 1; }
+.nitro .cap { display: flex; justify-content: center; margin-bottom: .1rem; font-size: .22rem; line-height: 1; }
+.nitro .tank { position: relative; height: .28rem; overflow: hidden; transform: skewX(-26deg); background: rgba(239, 234, 221, .22); }
+.nitro .tank i { position: absolute; inset: 0; transform-origin: 0 0; background: linear-gradient(90deg, #1258ff, var(--nitro) 65%, #c4efff); }
+.nitro .tank::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(6, 9, 8, 0) 0 calc(8.3333% - .04rem), rgba(6, 9, 8, .85) calc(8.3333% - .04rem) 8.3333%); }
+.full .nitro .tank { box-shadow: 0 0 .34rem .03rem rgba(57, 184, 255, .85); animation: full .7s ease-in-out infinite alternate; }
+.burn .nitro .tank { box-shadow: 0 0 .5rem .06rem rgba(120, 215, 255, .95); }
+.burn .nitro { animation: tremble .08s steps(2) infinite; }
+@keyframes full { to { filter: brightness(1.45); } }
+@keyframes tremble { from { transform: translate(-.02rem, .015rem); } to { transform: translate(.02rem, -.015rem); } }
+
+/* the drift that is running */
+.slide { left: 50%; top: 1.78rem; width: 0; opacity: 0; transition: opacity .12s; }
+.slide.on { opacity: 1; }
+.tilt { position: absolute; left: 0; top: 0; width: 6rem; margin-left: -3rem; text-align: center; transform-origin: 50% 60%; transition: transform .1s linear; }
+.tilt .line { display: flex; justify-content: center; align-items: baseline; gap: .16rem; line-height: 1; }
+.pts { font-size: .86rem; font-variant-numeric: tabular-nums; }
+.mult { display: inline-block; font-size: .56rem; color: var(--sign); }
+.mult:empty { display: none; }
+.deg { font-size: .28rem; line-height: .3rem; color: var(--dim); }
+
+/* what was done well */
+.say { left: 50%; top: calc(3.1rem + .5rem * var(--i)); display: flex; gap: .16rem; white-space: nowrap; font-size: .44rem; line-height: .5rem; opacity: 0; transform: translateX(-50%); }
+.say b { color: var(--sign); }
+
+.sum { left: .63rem; top: 1.72rem; font-size: .24rem; font-weight: 500; line-height: .4rem; color: var(--dim); opacity: 0; }
+.sum.on { opacity: 1; }
+.sum b { font-size: .36rem; color: var(--bone); }
+
+.narrow .nitro { bottom: 2.1rem; }
+.narrow .slide { top: 3.5rem; }
+.narrow .say { top: calc(4.8rem + .5rem * var(--i)); }
+@media (prefers-reduced-motion: reduce) { .burn .rush::before, .burn .nitro, .full .nitro .tank { animation: none; } }

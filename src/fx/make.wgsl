@@ -20,12 +20,17 @@ fn dots(p: vec2f, n: i32, s: u32, keep: f32, big: f32) -> f32 {
 
 @compute @workgroup_size(8, 8) fn make(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2f(textureDimensions(made)); let p = (vec2f(id.xy) + .5) / size; let w = p + wave(p, 6, 1u) * .035 + wave(p, 17, 2u) * .012 + wave(p, 48, 3u) * .0035;
-  let a = cells(w, 11, 5u); let b = cells(w, 31, 6u); let c = cells(w + wave(p, 90, 4u) * .0015, 83, 7u); let lump = wave(p, 5, 8u).x * .5 + wave(p, 13, 9u).y * .5;
+  // cells() and dots() are each called in a loop, for the same reason as fold() below
+  var cp = array<vec2f, 3>(w, w, w + wave(p, 90, 4u) * .0015); var cn = array<i32, 3>(11, 31, 83); var cr: array<vec3f, 3>;
+  for (var k = 0u; k < min(textureDimensions(made).x, 3u); k++) { cr[k] = cells(cp[k], cn[k], 5u + k); }
+  let a = cr[0]; let b = cr[1]; let c = cr[2]; let lump = wave(p, 5, 8u).x * .5 + wave(p, 13, 9u).y * .5;
   let ripple = .80 + .13 * wave(w, 23, 10u).x + .09 * wave(w, 71, 11u).y + .06 * wave(w, 160, 12u).x;
   // holes grow from the middle of the cells, the water between them gathers in threads, the threads fall into drops
   let holes = smoothstep(.10, .24, a.x - .62 * a.z * a.z) * smoothstep(.10, .30, b.x - .46 * b.z) * (.78 + .22 * smoothstep(.0, .3, c.y));
   let ta = smoothstep(.13, .03, a.y) * smoothstep(-.7, .1, wave(p, 29, 13u).x); let tb = smoothstep(.26, .06, b.y) * smoothstep(-.35, .35, wave(p, 37, 14u).x + lump * .5); let tc = smoothstep(.42, .16, c.y) * smoothstep(.05, .5, wave(p, 41, 15u).y + lump);
-  let threads = max(max(ta, tb * .85), tc * .6); let beads = max(dots(w, 190, 16u, .32 + .28 * lump, .55), max(dots(p, 97, 17u, .16 + .12 * lump, .50), dots(p, 330, 18u, .30 + .20 * lump, .60) * .8));
+  var dp = array<vec2f, 3>(w, p, p); var dn = array<i32, 3>(190, 97, 330); var keep = array<f32, 3>(.32 + .28 * lump, .16 + .12 * lump, .30 + .20 * lump); var big = array<f32, 3>(.55, .50, .60); var dr: array<f32, 3>;
+  for (var k = 0u; k < min(textureDimensions(made).x, 3u); k++) { dr[k] = dots(dp[k], dn[k], 16u + k, keep[k], big[k]); }
+  let threads = max(max(ta, tb * .85), tc * .6); let beads = max(dr[0], max(dr[1], dr[2] * .8));
   textureStore(made, vec2i(id.xy), vec4f(ripple, holes * ripple, max(threads * (.75 + .25 * wave(p, 210, 19u).x), beads * .7), beads));
 }
 
@@ -43,6 +48,10 @@ fn fold(p: vec2f) -> f32 {
 }
 /** Their height, how steep they are (.5 = level) and the same height once more, coarser, for whole wisps. */
 @compute @workgroup_size(8, 8) fn folds(@builtin(global_invocation_id) id: vec3u) {
-  let size = vec2f(textureDimensions(made)); let p = (vec2f(id.xy) + .5) / size; let e = .75 / size.x; let h = fold(p); let g = vec2f(fold(p + vec2f(e, 0)) - fold(p - vec2f(e, 0)), fold(p + vec2f(0, e)) - fold(p - vec2f(0, e))) / (2 * e);
+  let size = vec2f(textureDimensions(made)); let p = (vec2f(id.xy) + .5) / size; let e = .75 / size.x;
+  // one call of fold() in a loop whose length the compiler cannot know: written out as five calls, the Windows shader compiler copies all of it five times and takes half a minute
+  var at = array<vec2f, 5>(vec2f(0, 0), vec2f(1, 0), vec2f(-1, 0), vec2f(0, 1), vec2f(0, -1)); var f: array<f32, 5>;
+  for (var k = 0u; k < min(textureDimensions(made).x, 5u); k++) { f[k] = fold(p + at[k] * e); }
+  let h = f[0]; let g = vec2f(f[1] - f[2], f[3] - f[4]) / (2 * e);
   textureStore(made, vec2i(id.xy), vec4f(h, .5 + g * .035, .5 + .5 * (wave(p, 3, 37u).x * .6 + wave(p, 7, 38u).y * .4)));
 }

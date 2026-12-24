@@ -7,7 +7,8 @@
  *   DELETE api/scores  { id }              all runs of this browser
  */
 import { MAX_BODY, TOP, checkPost, checkTimes, cut, tagOf, type Board, type Line, type Post } from '../../src/net/rules.ts';
-import { read } from '../../src/game/record.ts';
+import { carOf, read } from '../../src/game/record.ts';
+import { drivingOf } from '../../src/types.ts';
 import { MAKE } from '../../src/net/table.ts';
 
 interface Statement { bind(...v: unknown[]): Statement; first<T = any>(): Promise<T | null>; all<T = any>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
@@ -46,8 +47,8 @@ async function body(request: Request): Promise<any> { if (Number(request.headers
 
 async function post(request: Request, env: Env): Promise<Response> {
   const o = await body(request); if (!o) return refuse('body'); const c = checkPost(o); if ('error' in c) return refuse(c.error); let run = c.run; const db = env.DB, r = read(run.record), now = Date.now();
-  // the record must belong to the run: same physics, as long as the time says (it ends with the picture in which the car crosses the line, not more than an eighth of a second later), and every key for "back to the road" cost five seconds
-  const steps = r ? r.steps - r.countdown : 0, drive = (run.time / 1000 - run.pen) * 480; if (!r || r.physics !== run.board || steps - drive < -2 || steps - drive > 60 || r.changes.filter(x => x.back).length * 5 > run.pen) return refuse('record');
+  // the record must belong to the run: same physics, the same car, as long as the time says (it ends with the picture in which the car crosses the line, not more than an eighth of a second later), and every key for "back to the road" cost five seconds
+  const steps = r ? r.steps - r.countdown : 0, drive = (run.time / 1000 - run.pen) * 480; if (!r || r.physics !== run.board || carOf(r) !== drivingOf(run) || steps - drive < -2 || steps - drive > 60 || r.changes.filter(x => x.back).length * 5 > run.pen) return refuse('record');
   if (!await allowed(request, env, now)) return refuse('too many', 429); let ok = false; if (env.CHECK === '1') { const again = await drive_(run, request, env); if (!again) return refuse('not driven'); ok = again !== run; run = again; }
 
   const { board, id, name, time } = run, tag = tagOf(id, name), old = await db.prepare('SELECT time FROM runs WHERE board = ?1 AND id = ?2 AND name = ?3').bind(board, id, name).first<{ time: number }>(), b = await load(db, board); if (old && old.time <= time) return show(b);

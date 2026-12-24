@@ -1,12 +1,13 @@
 /** The pages that do not need the running game: loading screen, controls, credits, time card, and the page for browsers that cannot show the stage. */
-import type { HudState } from '../types';
+import { drivingOf, type HudState, type RunResult } from '../types';
+import { points } from './ultra';
 import { AUTHOR, LOGO } from './author';
 import { Txt, h, markup } from './dom';
 import { FINISH_BOARD, START_BOARD } from './drawings';
 import { clock, delta, distance, speed, type Units } from './format';
 import type { Place, StageMap } from './map';
 import { paper } from './paper';
-import { asText } from './results';
+import { asText, kind } from './results';
 import { driveHints } from './hud';
 import { sign } from './sign';
 import { count, type Standing } from './times';
@@ -68,9 +69,9 @@ export function loadPage(): LoadPage {
 
 // ------------------------------------------------------------------ controls
 const CONTROLS: [group: string, rows: [string, string, string][]][] = [
-  ['Driving', [['Throttle', '↑ / W', 'RT'], ['Brake, reverse', '↓ / S', 'LT'], ['Steer', '← → / A D', 'Left_stick'], ['Handbrake', 'Space', 'A'], ['Gear up, gear down', 'E Q / Shift Z', 'RB LB'], ['Back to the road', 'R', 'Y']]],
-  ['View', [['Camera', 'C', 'X'], ['Look back', 'V', 'B'], ['Look around, zoom', 'Mouse drag, Wheel', 'Right_stick'], ['Instruments on, off', 'H', ''], ['Full screen', 'F', '']]],
-  ['Stage', [['Pause', 'Esc / P', 'Menu'], ['Restart', 'Enter', 'View']]]];
+  ['Driving', [['Throttle', '↑ / W', '@throttle @throttle2'], ['Brake, reverse', '↓ / S', '@brake @brake2'], ['Steer', '← → / A D', 'Left_stick'], ['Handbrake', 'Space', '@handbrake'], ['Nitro, exit boost', 'X', '@nitro'], ['Gear up, gear down', 'E Q / Shift Z', '@gearUp @gearDown'], ['Back to the road', 'R', '@reset']]],
+  ['View', [['Camera', 'C', '@camera'], ['Look back', 'V', '@lookBack'], ['Look around, zoom', 'Mouse drag, Wheel', '@look'], ['Instruments on, off', 'H', ''], ['Full screen', 'F', '']]],
+  ['Stage', [['Pause', 'Esc / P', '@pause'], ['Restart', 'Enter', '@restart']]]];
 export function controlsPage(): HTMLElement {
   const body = h('div', 'body', h('header', '', h('h2', '', 'Controls'), h('span', 'th', 'Keyboard'), h('span', 'th', 'Gamepad')));
   for (const [g, rows] of CONTROLS) { const f = h('div', 'group', h('h3', '', g)); for (const [a, k, b] of rows) f.append(h('span', 'name', a), keys(k), b ? pads(b) : h('span')); body.append(f); } return body;
@@ -92,12 +93,12 @@ function figures(t: string, n: number): Node[] {
 
 /** world(): fills in the place in the table of the world as soon as it is known, null = the table cannot be reached. known = the driver's best run is another one. */
 export function card(s: HudState, map: StageMap | null, units: Units, driver = '', ranked = false): { el: HTMLElement; text: string; world(w: Standing | null, known?: boolean): void } {
-  const r = s.result ?? { time: s.time, splits: [], penalties: 0, best: false, previousBest: null, topSpeed: 0 }, way = map ? map.finish - map.start : 1490, whole = r.splits.length === (map?.splits.length ?? 3), best = r.best ? r.time : r.previousBest, rows = h('div', 'rows', h('span', 'th', 'Control'), h('span', 'th', 'Time'), h('span', 'th', 'To best')); let n = 0;
+  const r: RunResult = s.result ?? { time: s.time, splits: [], penalties: 0, best: false, previousBest: null, topSpeed: 0 }, way = map ? map.finish - map.start : 1490, whole = r.splits.length === (map?.splits.length ?? 3), best = r.best ? r.time : r.previousBest, rows = h('div', 'rows', h('span', 'th', 'Control'), h('span', 'th', 'Time'), h('span', 'th', 'To best')); let n = 0;
   const row = (cls: string, a: string, b: string, time: Node[], diff: Node | string) => { rows.append(h('span', 'name ' + cls, a, h('small', '', b)), h('span', 'time ' + cls, ...time), h('span', 'diff ' + cls, typeof diff !== 'string' ? diff : diff ? inked(h('b', '', diff), n) : null)); n++; };
   r.splits.forEach((t, i) => { const d = s.splits[i]?.delta; row('', 'Split ' + (i + 1), map ? distance(map.splits[i] - map.start, units) : '', figures(clock(t, 2, true), n), d == null ? '' : delta(d)); }); if (r.penalties) row('red', 'Penalties', '', [inked(h('b', '', `+${r.penalties.toFixed(0)} s`), n)], h('small', '', 'in the time'));
   row('total', 'Finish', distance(way, units), figures(clock(r.time, 2, true), n), r.previousBest !== null ? delta(r.time - r.previousBest) : '');
   const foot = (a: string, b: string) => h('div', '', h('small', '', a), h('b', '', b)), stamp = r.best ? h('div', 'stamp', r.previousBest === null ? 'First time' : 'New best') : null; stamp?.style.setProperty('--n', String(n + 1)); const place = ranked ? [foot('Place in the world', ''), foot('To the first', ''), foot('To the next', '')] : [];
-  paper(document.documentElement); const el = h('div', 'paper card', head('Time card', driver ? h('span', 'who', 'Driver', inked(h('bdi', '', driver), 3)) : 'Special stage 7', h('span', 'box', '84')), rows, h('div', 'foot', foot('Top speed', `${speed(r.topSpeed, units)} ${units}`), foot('Average', whole ? `${speed(way / Math.max(1, r.time - r.penalties), units)} ${units}` : '–'), foot('Best time', best === null ? '–' : clock(best, 2, true)), ...place), h('footer', '', 'Trollvei 84, special stage 7', authorLink('Made by')), stamp);
+  paper(document.documentElement); const el = h('div', 'paper card', head('Time card', driver ? h('span', 'who', 'Driver', inked(h('bdi', '', driver), 3)) : 'Special stage 7', h('span', 'box', '84')), rows, h('div', 'foot', foot('Top speed', `${speed(r.topSpeed, units)} ${units}`), r.ultra ? foot('Points', points(r.points ?? 0)) : foot('Average', whole ? `${speed(way / Math.max(1, r.time - r.penalties), units)} ${units}` : '–'), foot('Best time', best === null ? '–' : clock(best, 2, true)), ...place), h('footer', '', drivingOf(r) !== 'normal' ? 'Trollvei 84, SS7' + kind(drivingOf(r)) : 'Trollvei 84, special stage 7', authorLink('Made by')), stamp);
   const fill = (i: number, a: string, b: string) => { place[i].firstElementChild!.textContent = a; place[i].lastElementChild!.replaceChildren(...b ? [inked(h('span', '', b), i + 5)] : []); };
   return { el, text: asText(r, way, units, driver), world(w, known = false) {
     if (!ranked) return; if (!w) { place[0].replaceChildren(h('small', 'later', 'The world table cannot be reached now, your best run is sent later.')); place[1].remove(); place[2].remove(); return; }

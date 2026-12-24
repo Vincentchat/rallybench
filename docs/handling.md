@@ -1,6 +1,6 @@
 # Handling
 
-What the car should be: somebody who has never played reaches the finish on the first or second try, and somebody who knows rally games can throw the car into a slide on purpose, hold it there with the throttle and catch it. Keys first, a gamepad second. How the steering works is in [physics.md](physics.md); this page is about how it was tuned and what to watch when somebody changes it.
+What the car should be: somebody who has never played reaches the finish on the first or second try, and somebody who knows rally games can throw the car into a slide on purpose, hold it there with the throttle and catch it. Keys first, a gamepad second. How the steering works is in [physics.md](physics.md); this page is about how it was tuned and what to watch when somebody changes it. All of it is about the normal game; the [simulation](physics.md#the-simulation) has a car of its own and none of these helps, the [arcade mode](arcade.md) and [Ultra arcade](ultra.md) others and very different ones.
 
 ## People made of code
 
@@ -55,6 +55,12 @@ After letting go the tail is back in .7 to .9 s and does not swing over to the o
 4. **A stab of the brake turns the car in, a brake that stays down keeps it straight** (`stab`, `sure`). Beginners keep brake and key down together: that used to turn the car by up to 60°, now it stays under 30°.
 5. **The wheel in the picture is slower than the front wheels** (`src/physics/hands.ts`): the car answers in the first picture after the key, hands and arms follow as fast as hands can.
 
+## Turning them while driving: F10
+
+In the development server (`npm run dev`) F10 stops the drive and opens the handling menu (`src/dev`): grip, car, steering, slides, assist. F10 or Esc goes on from the same place with the new numbers. A reload brings back `params.ts`; *Copy JSON* gives what was changed, by its name there. The steering help is the one of the settings and stays.
+
+The game drives a copy of `CAR` and `HANDS`, so the fingerprint of the physics and the table of times stay as they are. A run that was tuned, even for a moment, is no best time, is not recorded and is not sent. `node test/handling.test.ts` drives the car with every slider at both ends. A release does not contain the menu. In the simulation the sliders start from `SIM_CAR`; steering keys, slides and assist do nothing there. In the arcade mode they give way to weight, body, exit boost and road (`ARCADE`), in Ultra arcade to bends, drift, nitro and road (`ULTRA`). Changing the car takes all changes back.
+
 ## Turning the numbers
 
 | the car … | try |
@@ -81,3 +87,7 @@ Watch `road`: with full help it must stay below 1, or the car goes on turning by
 * Cmd and Alt lie beside the space bar (handbrake). The keys for driving stay with the game while one of them is down: Cmd with an arrow would leave the page. Cmd + W cannot be kept from the browser. macOS does not tell when a key is let go under Cmd, so letting go of Cmd lets go of everything.
 * The window loses the focus: nothing is held any more; a key that still repeats is held again when it comes back.
 * Stick: 6 % dead zone and a soft start, triggers 3 %. Whoever does more wins, keys or pad.
+* **Steering speed of the stick** (gamepad page, `hands` in `src/game/pad.ts`, off as delivered). A thumb is at the end of the stick in a few hundredths of a second, hands on a steering wheel are not. With 400 … 1000°/s the class `Hands` stands between stick and car: away from the middle at that speed, 11.5 : 1 to the front wheels (2.2 turns from lock to lock, `RACK`); back to the middle as fast as the castor pulls (1.9 rad/s at the front wheels). `Driver.travel()` says how far full stick turns the front wheels right now, so the time fits the speed of the car and the slide. Seconds to 90 % of full stick at 40 / 80 / 120 km/h, simulation: at once .20 / .13 / .12, with 700°/s .34 / .25 / .24; normal game .21 / .13 / .12 and .32 / .27 / .26. For comparison: people kept up 963°/s for a second in emergency lane changes (NHTSA, DOT HS 809 875); that 700 is quick, and the 2.2 turns, are estimates.
+* It sits before the recording of a run: what is written down is the stick that a slower thumb would have moved. Car, driver, fingerprint and the check of best times know nothing of it. Keys have their own time, a steering wheel is one; both stay as they are.
+* What it does to programs that drive the stage (five runs each): a smooth thumb is never faster than hands, nothing changes. One that knows only the middle and the end of the stick turned round 9 times in the simulation, with 700°/s never, 18 s faster; the normal game hardly changes. It does not catch a slide for anybody: full stick held against it until the car looks straight still swings over to the other side.
+* A pedal may have two buttons (`throttle2`, `brake2` in `src/game/pad.ts`), the stronger one counts. On a GameCube controller A and B are all of the pedal, R and L as much as they are squeezed. Its gears are on the D-pad, which steers while the gearbox is automatic. Set-ups from before that are changed when they are read. `node test/gamecube.test.ts`

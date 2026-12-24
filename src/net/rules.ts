@@ -1,4 +1,5 @@
 /** What a run must look like to stand in the table of the world: one truth for the game, the server and the tests. No DOM, nothing of the game. */
+import { drivingOf, marksOf } from '../types.ts';
 import { cleanName } from './name.ts';
 import { isRude } from './rude.ts';
 
@@ -8,13 +9,14 @@ export const TOP = 100;
 export const MAX_BODY = 170000;
 /** Metres: start line, the three splits, finish (src/game/stage.ts). */
 export const LINES = [10, 401, 802, 1203, 1500];
-/** The car is never faster than this, m/s, not even downhill; LAUNCH = seconds that every car loses while it gets going. */
-const VMAX = 44, LAUNCH = 2.2, LONGEST = 15 * 60e3 + 600e3;
+/** The car is never faster than this, m/s, not even downhill, and neither are those of the simulation and of the arcade modes; LAUNCH = seconds that every car loses while it gets going. */
+const VMAX = 44, VMAX_SIM = 54, VMAX_ARCADE = 64, VMAX_ULTRA = 78, LAUNCH = 2.2, LAUNCH_ARCADE = 1.4, LAUNCH_ULTRA = 1, LONGEST = 15 * 60e3 + 600e3;
 
 /** A run as it goes over the wire. Times in milliseconds; splits without the penalties, time with them; pen in seconds, top in m/s, help in per cent. */
 export interface Run { name: string; time: number; splits: number[]; pen: number; top: number; gear: 'auto' | 'manual'; help: number }
 /** board = number of the physics (src/game/record.ts, fingerprint): times of another car or another stage cannot be compared, so they get a table of their own. record = what the driver did, to drive the run again. */
-export interface Post extends Run { board: number; id: string; record: string }
+/** sim, arcade (with boost), ultra: driven with one of the other cars, which are faster; their boards are other ones anyway, because their physics have other numbers. */
+export interface Post extends Run { sim?: true; arcade?: true; boost?: true; ultra?: true; board: number; id: string; record: string }
 /** A line of the table. tag: lets a browser find its own lines; day since 1970; ok: the run was driven again and the time is right. */
 export interface Line extends Run { tag: string; day: number; ok: boolean }
 /** The table: the best lines, how many drivers there are, and how many of them needed how many tenths of a second. */
@@ -27,13 +29,14 @@ export const cut = (seconds: number) => Math.floor(seconds * 1000 + 1e-6);
 /** Is this a run that can have happened? Returns it in a clean form, or why not. */
 export function checkPost(o: any): { run: Post } | { error: string } {
   const no = (error: string) => ({ error }); if (!o || typeof o !== 'object') return no('no run'); if (!whole(o.board, 0, 65535)) return no('board'); if (typeof o.id !== 'string' || !/^[0-9a-f]{32}$/.test(o.id)) return no('id'); if (typeof o.record !== 'string' || o.record.length < 8 || !/^[\w-]+$/.test(o.record)) return no('record');
-  const name = cleanName(o.name); if (!name) return no('name'); if (o.gear !== 'auto' && o.gear !== 'manual') return no('gear'); if (!whole(o.help, 0, 100)) return no('help'); const bad = checkTimes(o); if (bad) return no(bad);
-  return { run: { board: o.board, id: o.id, record: o.record, name: isRude(name) ? neutral(o.id) : name, time: o.time, splits: [...o.splits], pen: o.pen, top: Math.round(o.top * 100) / 100, gear: o.gear, help: o.help } };
+  const name = cleanName(o.name); if (!name) return no('name'); if (o.gear !== 'auto' && o.gear !== 'manual') return no('gear'); if (!whole(o.help, 0, 100)) return no('help'); for (const k of ['sim', 'arcade', 'boost', 'ultra'] as const) if (o[k] !== undefined && o[k] !== true) return no(k); if ((o.sim ? 1 : 0) + (o.arcade ? 1 : 0) + (o.ultra ? 1 : 0) > 1 || (o.boost && !o.arcade)) return no('car'); const bad = checkTimes(o); if (bad) return no(bad);
+  return { run: { board: o.board, id: o.id, record: o.record, name: isRude(name) ? neutral(o.id) : name, time: o.time, splits: [...o.splits], pen: o.pen, top: Math.round(o.top * 100) / 100, gear: o.gear, help: o.help, ...marksOf(drivingOf(o)) } };
 }
 /** '' = splits, time, penalties and speeds fit together. */
 export function checkTimes(o: any): string {
-  if (!whole(o.time, 1, LONGEST)) return 'time'; if (!whole(o.pen, 0, 600) || o.pen % 5) return 'penalties'; if (!Array.isArray(o.splits) || o.splits.length !== 3 || !o.splits.every((t: unknown) => whole(t, 1, LONGEST))) return 'splits'; if (typeof o.top !== 'number' || !(o.top > 0 && o.top <= VMAX)) return 'top speed';
-  const drive = o.time - o.pen * 1000, at = [0, ...o.splits, drive]; for (let i = 1; i < 5; i++) if ((at[i] - at[i - 1]) / 1000 < (LINES[i] - LINES[i - 1]) / VMAX + (i === 1 ? LAUNCH : 0)) return 'too fast'; return o.top < (LINES[4] - LINES[0]) / (drive / 1000) - .1 ? 'slower than its average' : '';
+  const most = o.ultra ? VMAX_ULTRA : o.arcade ? VMAX_ARCADE : o.sim ? VMAX_SIM : VMAX, launch = o.ultra ? LAUNCH_ULTRA : o.arcade ? LAUNCH_ARCADE : LAUNCH;
+  if (!whole(o.time, 1, LONGEST)) return 'time'; if (!whole(o.pen, 0, 600) || o.pen % 5) return 'penalties'; if (!Array.isArray(o.splits) || o.splits.length !== 3 || !o.splits.every((t: unknown) => whole(t, 1, LONGEST))) return 'splits'; if (typeof o.top !== 'number' || !(o.top > 0 && o.top <= most)) return 'top speed';
+  const drive = o.time - o.pen * 1000, at = [0, ...o.splits, drive]; for (let i = 1; i < 5; i++) if ((at[i] - at[i - 1]) / 1000 < (LINES[i] - LINES[i - 1]) / most + (i === 1 ? launch : 0)) return 'too fast'; return o.top < (LINES[4] - LINES[0]) / (drive / 1000) - .1 ? 'slower than its average' : '';
 }
 /** Name for somebody whose own name cannot stand in public; always the same for the same browser. */
 export const neutral = (id: string) => 'Driver ' + (1000 + parseInt(id.slice(0, 7), 16) % 9000);

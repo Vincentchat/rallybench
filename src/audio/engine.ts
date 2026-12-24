@@ -9,11 +9,13 @@ const TAU = 2 * Math.PI;
 const ORDER = [0, 1, 3, 4, 2], TRIM = [1.00, .94, 1.06, .96, 1.04];
 /** Slowest revs of the film. Below them the model needs more than the film knew: the gas leaves a cylinder in nearly the same time at any speed, not over the same angle, and the valve gear does not fall silent. */
 const SLOW = 5300;
+/** loudness of the nitro */
+const NITRO = 2.6;
 const TEETH = [37, 34, 31, 29, 27, 25], TYRE_R = .325;
 
 /** What happens to the engine, one block at a time; values at the end of the block, straight lines in between. */
 export interface Drive {
-  rpm: number; throttle: number; boost: number; gear: number; clutch: number; limiter: boolean; /** ignition 0 | 1 */ spark: number; speed: number; /** share of the wheels off the ground */ air: number; /** vertical acceleration of the body */ jolt: number;
+  rpm: number; throttle: number; boost: number; gear: number; clutch: number; limiter: boolean; /** ignition 0 | 1 */ spark: number; speed: number; /** share of the wheels off the ground */ air: number; /** vertical acceleration of the body */ jolt: number; /** how hard the nitro burns */ nitro: number;
 }
 
 // one crank cycle (two turns) as a table: opening of the inlet valves, pressure of the firings on the gears, open wastegate, shaking of the block
@@ -51,6 +53,8 @@ export class Engine {
   readonly hot = new Float32Array(FRAME); readonly wall = new Float32Array(FRAME);
   /** Written by the sampler: knocks of the valve gear, shots in the exhaust. */
   readonly clatter = new Float32Array(FRAME); readonly bangs = new Float32Array(FRAME);
+  /** The nitro: a jet of its own, louder than that of the engine. */
+  private jet = 0; private burns = 0;
   /** Curves for whoever wants to show them. */
   rpm = 900; load = 0; boost = 0; turbo = .34; spark = 1; shots = 0;
 
@@ -92,7 +96,7 @@ export class Engine {
 
   /** Generates one block; `at` = 0 or BLOCK, the half of the frame. */
   block(d: Drive, at: number) {
-    const N = BLOCK, dt = N / SR, n = this.noise, v = n.v, s = n.d; n.next(); this.time += dt;
+    const N = BLOCK, dt = N / SR, n = this.noise, v = n.v, s = n.d; n.next(); this.time += dt; this.jet = d.nitro;
     // ---- the driver's foot and the revs, 375 times a second
     let foot = d.throttle; this.blipT += dt; const b = this.blipT; if (b < .3) { foot = Math.max(foot, .95 * Math.exp(-(((b - .062) / .040) ** 2))); foot *= 1 - .9 * Math.exp(-(((b - .150) / .022) ** 2)); }
     const thr0 = this.thr, k24 = 1 - Math.exp(-TAU * 24 * dt), thr = this.thr += (foot - thr0) * k24; this.thrSlow += (thr - this.thrSlow) * (1 - Math.exp(-TAU * 1.2 * dt)); this.thrTorque += (40 * (thr - this.thrSlow) - this.thrTorque) * (1 - Math.exp(-TAU * 9 * dt)); this.jolt += (clamp(d.jolt, -12, 14) - this.jolt) * (1 - Math.exp(-TAU * 14 * dt));
@@ -158,6 +162,7 @@ export class Engine {
   frame() {
     const N = FRAME, col = this.col, wall = this.wall, hot = this.hot, flow = this.flow, late = this.late, B = this.bangs, k = this.g.collector; for (let c = 0; c < 5; c++) this.runners.feed(c, this.runner[c]); this.runners.collect(0, col); this.hp18.run(col, col, N); for (let i = 0; i < N; i++) col[i] = col[i] * k + 1.5 * B[i]; this.steep.run(col, hot);
     // the jet hisses in time with the gas; it waits for the wave, which took BLOCK samples longer
-    for (let i = 0; i < N; i++) flow[i] = flow[i] > 0 ? flow[i] / 1.2 : 0; this.lpFlow.run(flow, flow, N); const T = this.tapes.jet, D = T.d, M = D.length - 1, p = T.p, g = .24 * (.30 + .70 * this.load); for (let i = 0; i < N; i++) { const q = i < BLOCK ? late[i] : flow[i - BLOCK]; wall[i] = hot[i] + g * D[(p + i) & M] * P17.at(q); } for (let i = 0; i < BLOCK; i++) late[i] = flow[i + N - BLOCK]; T.skip(N);
+    for (let i = 0; i < N; i++) flow[i] = flow[i] > 0 ? flow[i] / 1.2 : 0; this.lpFlow.run(flow, flow, N); const T = this.tapes.jet, D = T.d, M = D.length - 1, p = T.p, g = .24 * (.30 + .70 * this.load); for (let i = 0; i < N; i++) { const q = i < BLOCK ? late[i] : flow[i - BLOCK]; wall[i] = hot[i] + g * D[(p + i) & M] * P17.at(q); } if (this.jet > 0 || this.burns > 1e-3) { const j0 = this.burns, j1 = this.burns += (this.jet - j0) * (this.jet > j0 ? .16 : .06); for (let i = 0; i < N; i++) wall[i] += NITRO * (j0 + (j1 - j0) * i / N) * (.55 * D[(p + i) & M] + .45 * D[(p + (i >> 1) + 4099) & M]) * (.6 + .4 * Math.min(flow[i], 1.5)); }
+    for (let i = 0; i < BLOCK; i++) late[i] = flow[i + N - BLOCK]; T.skip(N);
   }
 }

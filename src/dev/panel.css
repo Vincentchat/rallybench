@@ -1,0 +1,44 @@
+/* The handling menu: the engraved plate and the yellow sign of ui.css, in pixels because it is a tool and not a part of the picture. */
+#dev-handling { --bone: #efeadd; --dim: rgba(239, 234, 221, .68); --faint: rgba(239, 234, 221, .24); --ink: #131615; --plate: #171b1a; --sign: #f7b71d; position: fixed; inset: 0 0 0 auto; width: min(420px, 100vw); height: 100%; max-width: none; max-height: none; margin: 0; padding: 20px 22px 16px; border: 0; border-left: 1px solid var(--faint); background: var(--plate); color: var(--bone); color-scheme: dark; font: 500 16px/1.3 Trollvei, Bahnschrift, Arial, sans-serif; }
+#dev-handling[open] { display: flex; flex-direction: column; gap: 14px; }
+#dev-handling::backdrop { background: none; }
+#dev-handling *, #dev-handling { box-sizing: border-box; }
+#dev-handling [hidden] { display: none; }
+#dev-handling :is(h2, p) { margin: 0; }
+#dev-handling :is(button, input, textarea) { font: inherit; color: inherit; }
+#dev-handling :focus-visible { outline: 2px solid var(--sign); outline-offset: 2px; }
+#dev-handling header { display: flex; align-items: center; gap: 10px; }
+#dev-handling h2 { font-size: 30px; line-height: 1; font-weight: 700; }
+#dev-handling header b { padding: 2px 7px; font-size: 13px; color: var(--ink); background: var(--sign); }
+#dev-handling button { padding: 8px 10px; border: 1px solid var(--faint); border-radius: 4px; background: none; cursor: pointer; white-space: nowrap; }
+#dev-handling button:hover { border-color: var(--bone); }
+#dev-handling button:disabled { opacity: .4; cursor: default; border-color: var(--faint); }
+#dev-handling .close { margin-left: auto; padding: 4px 9px; font-size: 14px; }
+#dev-handling .dev-tabs { display: flex; gap: 4px; }
+#dev-handling .dev-tabs button { flex: 1 1 auto; padding: 8px 4px; }
+#dev-handling .dev-tabs .changed::after { content: ' •'; color: var(--sign); }
+#dev-handling .dev-tabs [aria-selected=true] { color: var(--ink); background: var(--sign); border-color: var(--sign); font-weight: 700; }
+#dev-handling .dev-tabs [aria-selected=true].changed::after { color: inherit; }
+#dev-handling .dev-body { flex: 1; min-height: 0; overflow: hidden auto; margin: 0 -10px; padding: 0 10px; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+#dev-handling .about { padding-bottom: 4px; color: var(--dim); }
+#dev-handling .dev-row { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 10px 0 8px; border-bottom: 1px solid var(--faint); }
+#dev-handling .dev-row:last-child { border: 0; }
+#dev-handling .name { font-size: 18px; font-weight: 700; }
+#dev-handling .changed .name { color: var(--sign); }
+#dev-handling .num { display: flex; align-items: center; gap: 6px; }
+#dev-handling .num input { width: 74px; padding: 3px 6px; text-align: right; background: var(--ink); border: 1px solid var(--faint); border-radius: 3px; appearance: textfield; font-variant-numeric: tabular-nums; }
+#dev-handling .num input:invalid { border-color: #ff6a55; }
+#dev-handling .num i { width: 30px; font-style: normal; color: var(--dim); }
+#dev-handling .dev-row small { grid-column: 1 / -1; font-size: 14px; color: var(--dim); }
+#dev-handling input[type=range] { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; appearance: none; cursor: pointer; background: linear-gradient(90deg, var(--sign) var(--fill), var(--faint) var(--fill)) 0 50% / 100% 4px no-repeat; }
+#dev-handling input[type=range]::-webkit-slider-thumb { appearance: none; width: 12px; height: 20px; border-radius: 2px; background: var(--bone); }
+#dev-handling input[type=range]::-moz-range-thumb { width: 12px; height: 20px; border: 0; border-radius: 2px; background: var(--bone); }
+#dev-handling footer { display: grid; gap: 10px; }
+#dev-handling footer div { display: flex; gap: 8px; }
+#dev-handling footer button { flex: 1; }
+#dev-handling .state { font-size: 14px; color: var(--dim); }
+#dev-handling .state.on { color: var(--sign); }
+#dev-handling .main { color: var(--ink); background: var(--sign); border-color: var(--sign); font-weight: 700; }
+#dev-handling textarea { width: 100%; resize: none; padding: 8px; background: var(--ink); border: 1px solid var(--faint); font: 13px/1.4 Consolas, monospace; }
+/* the pause page would lie beside the menu and say the same */
+body:has(#dev-handling[open]) .ui { visibility: hidden; }

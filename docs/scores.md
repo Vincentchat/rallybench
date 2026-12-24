@@ -22,7 +22,7 @@ On your own computer there is nothing to do: `npm run dev`, drive, look. Delete 
 3. The server looks whether the run can have happened (below), keeps the best run of every driver and answers with the table.
 4. The place comes out of the table itself for the first 100, below that out of a list how many drivers needed how many tenths of a second. So nobody has to count all runs, and every answer is the same for everybody.
 
-A *driver* is a nickname together with a random number that the browser makes up. The same nickname can therefore stand in the table several times. A *board* is the fingerprint of the physics and the stage (0 to 65535): when the car or the road changes, old times cannot be compared, and a new table begins by itself. The old one stays in the database.
+A *driver* is a nickname together with a random number that the browser makes up. The same nickname can therefore stand in the table several times. A *board* is the fingerprint of the physics and the stage (0 to 65535): when the car or the road changes, old times cannot be compared, and a new table begins by itself. The old one stays in the database. The simulation is another car, so it has another number and another table; its runs say so (`sim: true`), because they may be faster. The same goes for the arcade mode (`arcade: true`), for that with the exit boost (`arcade: true, boost: true`) and for Ultra arcade (`ultra: true`), whose points are not sent. The record knows its car, too, and both have to say the same.
 
 Runs of the computer, of tests and films are never sent (`RunResult.driver`, `UIOptions.test`).
 
@@ -32,19 +32,19 @@ Runs of the computer, of tests and films are never sent (`RunResult.driver`, `UI
 * For the first 100 also the record of keys and pedals. It is deleted when the run falls out of the 100.
 * Against spam: a one-way number made of address, hour and the secret `SALT`, with a counter. It means nothing after the hour and is deleted soon after.
 * No addresses, no user agents, no countries, no cookies, no times of day.
-* In the browser (`localStorage`): `trollvei84.driver` (name, random number), `trollvei84.world` (best times that were sent, runs that wait), `trollvei84.times`, `trollvei84.settings`.
+* In the browser (`localStorage`): `trollvei84.driver` (name, random number), `trollvei84.world` (best times that were sent, runs that wait), `trollvei84.times` and `trollvei84.times.sim`, `trollvei84.settings`.
 
 Everybody can take the own runs back: menu, *Driver*, "Remove my times from the world table". Whoever empties the browser's storage first can no longer do that alone; then the owner of the site removes the line, see below.
 
 ## What the server refuses
 
 Names: 2 to 16 Latin letters (accents are fine) or figures, space, dot, `_` and `-`; everything else is cut out, so no markup gets in, and the page writes names only as text. Rude names become "Driver 4821".
-Runs: more than 170 kB; splits that do not rise; any part of the stage faster than the car can go (44 m/s); penalties that are not a multiple of 5 s; a top speed below the average; a record of another physics, of another length than the time says, or with more "back to the road" than penalties; more than 120 better runs an hour from one address.
+Runs: more than 170 kB; splits that do not rise; any part of the stage faster than the car can go (44 m/s, 54 in the simulation, 64 in the arcade mode, 78 in Ultra arcade); penalties that are not a multiple of 5 s; a top speed below the average; a record of another physics, of another length than the time says, or with more "back to the road" than penalties; more than 120 better runs an hour from one address.
 With `CHECK` = "1" it also drives every run again and takes the time that comes out, whatever the sender says. That takes 0.1 to 0.5 s. The local server does it always, Cloudflare with the paid plan: `"vars": { "CHECK": "1" }` in `wrangler.jsonc`. The free plan allows 10 ms, so there it stays off.
 
 ## What a cheater can still do
 
-* **Without `CHECK`** somebody who reads this code can send a wrong time with a record that has the right length. It stands in the table until the owner checks: `node tools/check_runs.mjs https://ADDRESS/` drives the first 100 again in half a minute and writes SQL that throws the wrong ones out and marks the others as "Checked". Below place 100 no records are kept, wrong times there cannot be found; they only move the places a little.
+* **Without `CHECK`** somebody who reads this code can send a wrong time with a record that has the right length. It stands in the table until the owner checks: `node tools/check_runs.mjs https://ADDRESS/` drives the first 100 again in half a minute and writes SQL that throws the wrong ones out and marks the others as "Checked"; with `sim=1` it does so for the table of the simulation, with `arcade=1` for that of the arcade mode, `arcade=1 boost=1` for that with the exit boost, `ultra=1` for Ultra arcade. Below place 100 no records are kept, wrong times there cannot be found; they only move the places a little.
 * **With and without it** a program can drive. The game brings a computer driver along, the code is open, and the same keys always give the same run, so somebody can try until every corner is perfect. The record proves that the car can do it, not that a hand has done it.
 * Take a nickname that somebody else has, change it all the time, or fill the lower places from many addresses. A line itself can only be changed by the browser that made it.
 

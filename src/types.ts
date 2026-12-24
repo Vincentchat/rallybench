@@ -7,6 +7,8 @@ export interface DriveInput {
   throttle: number;
   brake: number;
   handbrake: number;
+  /** the button for nitro and exit boost, 0 or 1; the normal mode and the simulation have no use for it */
+  nitro: number;
   clutch: number;
   /** true for one physics step after the key was pressed */
   shiftUp: boolean;
@@ -54,7 +56,7 @@ export interface CarState {
   /** −1 reverse, 0 neutral, 1 … 6 */
   gear: number;
   rpm: number;
-  /** 0 … 1 */
+  /** 0 … 1; 1 … 2 while the nitro of Ultra arcade or the exit boost burns */
   boost: number;
   limiter: boolean;
   shifting: boolean;
@@ -94,6 +96,15 @@ export interface Weather {
 
 export type CameraMode = 'cockpit' | 'bonnet' | 'chase' | 'trackside' | 'free';
 export type Phase = 'loading' | 'menu' | 'countdown' | 'drive' | 'pause' | 'finish' | 'replay';
+/** The cars of the game. simulation: SIM_CAR in src/physics/params.ts, and nobody who helps; arcade: ARCADE_CAR, weight on the nose or on the driven wheels (src/physics/arcade.ts), and boost: the same with the exit boost; ultra: ULTRA_CAR, drifts and nitro (src/physics/ultra.ts).
+ * Each has times, a ghost and a world table of its own. */
+export type Driving = 'normal' | 'simulation' | 'arcade' | 'boost' | 'ultra';
+/** The same as marks on a run; none = normal. boost only together with arcade. */
+export interface Marks { sim?: boolean; arcade?: boolean; boost?: boolean; ultra?: boolean }
+export const drivingOf = (r: Marks): Driving => r.ultra ? 'ultra' : r.arcade ? r.boost ? 'boost' : 'arcade' : r.sim ? 'simulation' : 'normal';
+export const marksOf = (d: Driving): { sim?: true; arcade?: true; boost?: true; ultra?: true } => d === 'ultra' ? { ultra: true } : d === 'boost' ? { arcade: true, boost: true } : d === 'arcade' ? { arcade: true } : d === 'simulation' ? { sim: true } : {};
+/** The car that the settings ask for. */
+export const carFor = (s: { driving: Driving; exitBoost: boolean }): Driving => s.driving === 'arcade' && s.exitBoost ? 'boost' : s.driving;
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
 export interface Settings {
@@ -105,25 +116,31 @@ export interface Settings {
   grain: number;
   fov: number;
   cameraShake: number;
+  /** which car, and how it is driven; from the next start on */
+  driving: Driving;
+  /** only in the arcade mode: a push out of the bend for whoever has braked into it */
+  exitBoost: boolean;
   gearbox: 'auto' | 'manual';
-  /** 0 = raw … 1 = strong help with counter steering and line */
+  /** 0 = raw … 1 = strong help with counter steering and line; only the normal mode has it */
   steeringHelp: number;
   units: 'km/h' | 'mph';
   /** the car of the best run drives along */
   ghost: boolean;
   hud: boolean;
+  /** throttle and brake in per cent, part of the instruments */
+  pedals: boolean;
   volume: number;
   engineVolume: number;
   effectsVolume: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, volume: .8, engineVolume: 1, effectsVolume: 1,
+  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, driving: 'normal', exitBoost: false, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, pedals: true, volume: .8, engineVolume: 1, effectsVolume: 1,
 };
 
 /** Times of a run, seconds. */
-/** driver: who drove, missing = the player; a run of the computer (demo, tests) never is a best time and has no previousBest */
-export interface RunResult { time: number; splits: number[]; penalties: number; best: boolean; previousBest: number | null; topSpeed: number; driver?: 'player' | 'computer'; /** the run as inputs of the driver, a text of 2 to 20 kB; src/game/check.ts drives it again and finds the time by itself */ record?: string }
+/** driver: who drove, missing = the player; a run of the computer (demo, tests) or with other numbers of the car (src/dev) never is a best time and has no previousBest */
+export interface RunResult { time: number; splits: number[]; penalties: number; best: boolean; previousBest: number | null; topSpeed: number; driver?: 'player' | 'computer' | 'tuned'; /** driven with one of the other cars: times of their own */ sim?: boolean; arcade?: boolean; boost?: boolean; ultra?: boolean; /** ultra: points for drifts, jumps and trees */ points?: number; /** the run as inputs of the driver, a text of 2 to 20 kB; src/game/check.ts drives it again and finds the time by itself */ record?: string }
 
 /** What the interface shows; passed every frame. */
 export interface HudState {
@@ -136,6 +153,8 @@ export interface HudState {
   speed: number;
   gear: number;
   rpm: number;
+  /** how far the driver presses the pedals, 0 … 1: what the person asks for, before any help */
+  throttle: number; brake: number;
   /** progress over the stage 0 … 1 and metres to go */
   progress: number; toGo: number;
   splits: { at: number; time: number; delta: number | null }[];
@@ -143,6 +162,10 @@ export interface HudState {
   /** next corner for the pace note: metres to it, 1 = hairpin … 6 = flat out, side −1 / +1 */
   note: { distance: number; grade: number; side: number; text: string } | null;
   wrongWay: boolean; offRoad: boolean;
+  /** only in Ultra arcade: tank of the nitro and how hard it burns, 0 … 1; the running drift: points, angle in rad (+ = nose to the right, 0 = none), how many hang together; all points; what was done well last, n counts */
+  /** only in the arcade mode, 0 … 1 each: weight on the nose, driven wheels that dig in, too fast for the bend, dirt on the tyres, thrown round by the handbrake in a tight bend; grip = side force of the full stick against that of a clean car that only rolls. boost = the exit boost: saved by the brakes, how hard it pushes, how many so far; null = switched off */
+  arcade: { nose: number; dig: number; wide: number; dirt: number; whip: number; grip: number; boost: { charge: number; kick: number; n: number } | null } | null;
+  ultra: { tank: number; fire: number; points: number; angle: number; combo: number; total: number; call: { n: number; text: string; points: number; time: number } } | null;
   result: RunResult | null;
   fps: number;
 }

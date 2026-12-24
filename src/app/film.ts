@@ -12,7 +12,7 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => x < a ? 
 export class FilmMoment implements Moment {
   readonly car: CarState = newCarState(); readonly events = []; readonly weather = newWeather(); readonly view = { mode: 'cockpit' as Moment['view']['mode'], matrix: mat4.create(), fov: 66, inCar: mat4.create() as Float64Array | null, car: mat4.create(), cut: true, shot: '' };
   /** for the display on the steering wheel */
-  readonly hud: HudState = { phase: 'drive', countdown: 0, time: 0, penalties: 0, speed: 0, gear: 5, rpm: 0, progress: 0, toGo: 0, splits: [], best: null, note: null, wrongWay: false, offRoad: false, result: null, fps: 30 };
+  readonly hud: HudState = { phase: 'drive', countdown: 0, time: 0, penalties: 0, speed: 0, gear: 5, rpm: 0, throttle: 0, brake: 0, progress: 0, toGo: 0, splits: [], best: null, note: null, wrongWay: false, offRoad: false, arcade: null, ultra: null, result: null, fps: 30 };
   readonly shot: ShotMeta; private r = runPoint(); private shifts: { t: number; up: boolean }[] = [];
 
   constructor(private track: Track, readonly name = 'hero') {
@@ -35,6 +35,6 @@ export class FilmMoment implements Moment {
     const i = Math.min(Math.floor(f), sh.n - 1) || 1, u = f - i, a = this.track.filmCamera(this.name, i), b = this.track.filmCamera(this.name, Math.min(i + 1, sh.n)), m = v.matrix; for (let q = 0; q < 16; q++) m[q] = a[q] + (b[q] - a[q]) * u;
     for (let q = 0; q < 12; q += 4) { const l = 1 / Math.hypot(m[q], m[q + 1], m[q + 2]); m[q] *= l; m[q + 1] *= l; m[q + 2] *= l; }
     v.fov = this.track.filmFov(this.name, Math.round(f)); v.mode = sh.inside ? 'cockpit' : 'trackside'; bodyMatrix(v.car, r.x, r.y, r.z, r.yaw, r.pitch, r.roll); if (sh.inside) { v.inCar ??= mat4.create(); mat4.invRigid(v.inCar, v.car); mat4.mul(v.inCar, v.inCar, m); } else v.inCar = null;
-    const h = this.hud; h.time = t; h.speed = r.v; h.gear = r.gear; h.rpm = r.rpm; h.progress = r.s / this.track.length; h.toGo = this.track.length - r.s; return this;
+    const h = this.hud; h.time = t; h.speed = r.v; h.gear = r.gear; h.rpm = r.rpm; h.throttle = c.throttle; h.brake = c.brake; h.progress = r.s / this.track.length; h.toGo = this.track.length - r.s; return this;
   }
 }

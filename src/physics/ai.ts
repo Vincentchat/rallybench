@@ -1,17 +1,23 @@
 /** A driver made of code. He sees the line of the film ahead of him and drives the real car with steering wheel and pedals: for the drive behind the menu, for tests and for the roll-out after the finish.
  *
  * Steering: the wanted side acceleration follows from the angle between the movement of the car and a point of the line ahead; the front wheels are turned to the slip angle that gives this acceleration, measured from the direction in which the front
- * axle really moves. So the same rule steers into a corner and catches a slide. */
+ * axle really moves. So the same rule steers into a corner and catches a slide.
+ * Arcade and Ultra arcade: wild() moves stick, pedals and the nitro button like a person, the rest is done by arcade.ts and ultra.ts. */
 import { centrePoint, type StagePoint, type Track } from '../world/track.ts';
+import type { DriveInput } from '../types.ts';
 import type { Car, Controls } from './car.ts';
 import { newControls } from './car.ts';
+import { CURVE, newInput } from './driver.ts';
 import { DT, G } from './params.ts';
-import { asin, atan, atan2, cos, exp, hypot, sin, tan } from './num.ts';
+import { asin, atan, atan2, cos, exp, hypot, pow, sin, tan } from './num.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;
 
-export interface Pace { /** side, forward and braking acceleration that he dares to use, m/s² */ side: number; push: number; stop: number; top: number }
+export interface Pace { /** side, forward and braking acceleration that he dares to use, m/s² */ side: number; push: number; stop: number; top: number; /** power of the engine per kg, W: what is left of `push` at speed */ power?: number }
 export const PACE: Pace = { side: 6.1, push: 5.0, stop: 6.4, top: 33.6 };
+/** The same driver in the arcade mode, and in Ultra arcade. */
+export const BRISK: Pace = { side: 13.6, push: 8.5, stop: 11.5, top: 56, power: 290 };
+export const WILD: Pace = { side: 22, push: 11, stop: 17, top: 64, power: 420 };
 /** Into a bend that is tighter than this radius (m) he pulls the handbrake for a moment, from so many metres before it to so many behind its beginning, until the tail is out by `slide` (rad). */
 const HAND = { radius: 50, before: 5, after: 9, slide: .24, slow: 11 };
 /** How he holds the tail: rad of the front wheels per rad/s of turning too much, and per rad of slide beyond `free`; share of the rear brakes; how much throttle a slide takes away. */
@@ -28,7 +34,7 @@ export class Plan {
     const w = 4; for (let i = 0; i < n; i++) { const a = Math.max(0, i - w), b = Math.min(n - 1, i + w); this.head[i] = atan2(X[b] - X[a], Y[b] - Y[a]); if (i) while (this.head[i] - this.head[i - 1] > Math.PI) this.head[i] -= 2 * Math.PI; if (i) while (this.head[i] - this.head[i - 1] < -Math.PI) this.head[i] += 2 * Math.PI; }
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3), k = K[i] = Math.abs(this.head[b] - this.head[a]) / ((b - a) * this.ds); this.v[i] = Math.min(Math.sqrt(pace.side / Math.max(k, 1e-5)), pace.top); if (i * this.ds > stopAt) this.v[i] = 0; }
     for (let i = 1; i < n; i++) if (K[i] > 1 / HAND.radius && K[i - 1] <= 1 / HAND.radius && i * this.ds < stopAt) this.pulls.push({ from: i * this.ds - HAND.before, to: i * this.ds + HAND.after, side: Math.sign(this.head[Math.min(n - 1, i + 3)] - this.head[i]) });
-    for (let i = 1; i < n; i++) this.v[i] = Math.min(this.v[i], Math.sqrt(this.v[i - 1] ** 2 + 2 * Math.min(pace.push, 175 / Math.max(this.v[i - 1], 1)) * left(this.v[i - 1], K[i - 1]) * this.ds) + (i < 4 ? 9 : 0));
+    for (let i = 1; i < n; i++) this.v[i] = Math.min(this.v[i], Math.sqrt(this.v[i - 1] ** 2 + 2 * Math.min(pace.push, (pace.power ?? 175) / Math.max(this.v[i - 1], 1)) * left(this.v[i - 1], K[i - 1]) * this.ds) + (i < 4 ? 9 : 0));
     for (let i = n - 2; i >= 0; i--) this.v[i] = Math.min(this.v[i], Math.sqrt(this.v[i + 1] ** 2 + 2 * pace.stop * left(this.v[i + 1], K[i + 1]) * this.ds));
   }
   private at(a: Float64Array, s: number) { const f = clamp(s / this.ds, 0, a.length - 1.0001), i = f | 0; return a[i] + (a[i + 1] - a[i]) * (f - i); }
@@ -60,9 +66,18 @@ export class Ai {
     this.gears(v, brake); return o;
   }
 
+  private inp = newInput(); private roll = 0;
+  /** Arcade and Ultra arcade: what he does with stick, pedals and button. most = side acceleration of the full stick, m/s²; tank = how much nitro there is. */
+  wild(most: number, tank: number): DriveInput {
+    const c = this.car, i = this.inp, L = this.plan, v = Math.max(c.speed, 0), vx = c.vel[0], vy = c.vel[1], V = hypot(vx, vy), far = clamp(5 + V * .38, 6, 32); c.track.toWorld(c.s + far, L.offset(c.s + far), this.aim); const course = V > 3 ? atan2(vx, vy) : c.yaw; let to = atan2(this.aim.x - c.pos[0], this.aim.y - c.pos[1]) - course; to = atan2(sin(to), cos(to));
+    const k = V > 6 ? clamp(2 * V * V * sin(to) / far / most, -1, 1) : clamp(to * 2, -1, 1); i.steer = Math.sign(k) * pow(Math.abs(k), 1 / CURVE);
+    const now = L.speed(c.s + V * .10), later = L.speed(c.s + V * 1.1), over = V - now; i.throttle = now < .3 ? 0 : clamp(.6 - over * .5, 0, 1); i.brake = now < .3 && v < 2 ? .1 : clamp(over * .5 - .3, 0, 1);                    // at rest just enough to stand: more would be the wish to go backwards
+    this.roll = tank > .35 && Math.abs(k) < .35 && later > V + 4 ? 1 : tank < .02 || Math.abs(k) > .7 || over > 1 ? 0 : this.roll; i.handbrake = this.roll; this.out.throttle = i.throttle; this.out.brake = i.brake; return i;
+  }
+
   private gears(v: number, brake: number) {
     const c = this.car, D = c.drive, p = c.p; this.wait -= DT; if (D.shifting || this.wait > 0) return; const g = D.gear, at = (q: number) => v / p.top[q - 1] * 8200; if (g < 1) { D.shift(1, 1); return; }
-    if (g < 6 && D.rpm > 7650 && at(g + 1) > 4300 && c.air < .02) { D.shift(1); this.wait = .28; } else if (g > 1 && at(g - 1) < (brake > .1 ? 6800 : 5000) && at(g) < 6200) { D.shift(-1); this.wait = .22; }
+    if (g < 6 && D.rpm > p.shift.up && at(g + 1) > p.shift.keep && c.air < .02) { D.shift(1); this.wait = .28; } else if (g > 1 && at(g - 1) < (brake > .1 ? 6800 : 5000) && at(g) < 6200) { D.shift(-1); this.wait = .22; }
   }
 }
 export type { StagePoint };
