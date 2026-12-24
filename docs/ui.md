@@ -1,6 +1,6 @@
 # Interface
 
-`src/ui/`: menus, loading page, settings, instruments, pause, results, error pages, the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). The pictures of the menus are 1.3 MB in `public/assets/ui/menu`.
+`src/ui/`: menus, loading page, settings, instruments, pause, results, error pages, the pages of the [race for two](#the-race-for-two), the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). The pictures of the menus are 1.3 MB in `public/assets/ui/menu`.
 
 ## Use
 
@@ -30,6 +30,21 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 * Penalties are explained when `hud.penalties` grows: "Back on the road" when the car stands, "Corner cut" below the clock when it drives on.
 * `result.time` contains the penalties, `hud.time` and `splits[].time` do not.
 
+## The race for two
+
+A page with `?race=CODE` in its address is a room for two ([race.md](race.md)). So far only the address leads there; the page *Online* of the menu gets its entry with step 7 of the [plan](../PLAN.md). `new UI(…, { room })` makes the interface of such a page. `RoomDesk` (`menus/room.ts`) is all that it knows of the race: who is there, his name, how far he has loaded, times, and what can be asked for (`ready`, `touch`, `lobby`, `back`, `leave`). `src/app/room.ts` answers it.
+
+| Page | |
+| --- | --- |
+| room | instead of the main menu, over the live stage: what has to be done now, both drivers with their numbers, contact, code of the room. *Copy link*, *Settings*, *Leave*, *Ready*. The first *Ready* asks for a name |
+| drive | below the clock the gap, green when ahead, who the other one is, his penalties, and a line when something is wrong with the connection (`duel.ts`). On the map he is the light dot |
+| `Esc` | *Still racing*: the small menu in the middle, but the race does not wait, so the instruments stay |
+| result | 1st, 2nd or dead heat behind the name of the stage, both times, the splits with the difference. *Again* asks the other one; when both have said yes it starts |
+
+Own things are yellow. A race for two never gets into the best times and is not sent to the world table. Contact is *Auto* (on when the connection is good enough), *On* or *Off*: both can change it in the room, the last word wins, and it stays until the finish.
+
+The original has more pages for this in its own look: the search for an opponent with the lights of all drivers on a big map, and voice chat. What they need below the surface is here and tested (`src/net/seek.ts`, `src/net/voice.ts`, `src/audio/radio.ts`), but nothing on the screen leads to it yet.
+
 ## How many are online
 
 The main menu and the page Online say how many have the game open right now. `src/net/online.ts` tells the server every 30 s that this page can still be seen and gets the number back; a page that is hidden or closed says goodbye, and after 75 s without a sign the server forgets it. What is sent is a random number of this one visit, nothing else. `tools/online.ts` counts, in memory: in `npm run dev`, `npm run preview` and `tools/serve.ts`, not at Cloudflare Pages. Without an answer there is no line, and after a 404 nobody asks again. Tests and browsers that are steered by a program are not counted. Test: `node test/online.test.ts`.
@@ -51,13 +66,14 @@ The main menu and the page Online say how many have the game open right now. `sr
 | `menus/settings.ts`, `settings.ts` | the settings page; its rows as data, what is stored, valid ranges |
 | `gamepad.ts`, `wheel.ts` | setting up a gamepad and a steering wheel |
 | `menus/end.ts` | pause and results |
+| `menus/room.ts`, `duel.ts` | race for two: the room, the menu during the race, the result; the line below the clock |
 | `menus/plan.ts` | what was chosen on the race pages, stages that are switched off |
 | `menus/menu.css`, `menus/face.css`, `fonts/` | all styles of the menus; Poppins, cut down by `tools/font.mjs` |
 | `entry.ts`, `letters.ts`, `driver.ts` | the name of the driver |
 | `times.ts`, `results.ts` | place in the world table; best times of this computer |
 | `stages.ts`, `roads.ts` | picture and road of a stage (`roads.ts` is written by the stage builder) |
 | `handheld.ts`, `handheld.css`, `device.ts` | the page for phones and tablets, and who gets it |
-| `nogpu.ts` | the page for browsers without WebGPU |
+| `nogpu.ts` | the page for browsers without WebGPU. On Linux it names the graphics cards for which Chrome switches WebGPU on by itself, and the two addresses for all others |
 | `pages.ts`, `widgets.ts` | loading page and error pages; key caps and gamepad buttons |
 | `hud.ts`, `digits.ts`, `clock.ts` | instruments, rolling figures, start clock |
 | `arcade.ts`, `arcade.css` | grip of brake and throttle, exit boost of the [arcade mode](arcade.md) |
@@ -75,7 +91,7 @@ The main menu and the page Online say how many have the game open right now. `sr
 * Generated pictures stand behind the menus only. Settings, pause and results show the running game: a picture cannot show what a setting changes, and the finish belongs to the race that was driven.
 * What does not exist yet is not shown as if it did: an empty place says what will stand there.
 * The picture stays free: instruments sit in the corners and along the upper edge, where the cockpit has its roof. The pace note waits until the start clock is gone. Texts on the picture have a tight dark shadow instead of a box, checked on the brightest frames of the film.
-* `1rem` = 100 px of a layout of 1920 x 1080, in steps of 1/24, so that lines and figures stay sharp in the usual windows. Classes for other shapes: `short` (low), `tight` (no key bar at the start), `narrow` (upright phone).
+* `1rem` = 100 px of a layout of 1920 x 1080, in steps of 1/24, so that lines and figures stay sharp in the usual windows. A window is never less than 18rem wide: below 900 px, half of a laptop's screen for example, everything gets smaller instead of lying on something else. Classes for other shapes: `low` (a small laptop with the bars of its browser) and `short` (lower still), `slim` and `tight` (less wide), `narrow` (upright like a phone: paper above, list below).
 * The hints name keys or gamepad buttons, whichever was used last (`data-input` on `.ui`). There are no touch controls.
 * `prefers-reduced-motion` switches the animations of the pages off.
 
@@ -125,6 +141,7 @@ python src/ui/build/still.py FRAME.png public/assets/ui/still.avif 50           
 ## Test
 
 * `test/ui.html?screen=menu` shows every page with invented data, without the game; the parameters are listed in the file. `&bg=` puts any picture behind it. It keeps its data in the session storage, away from the best times of the game.
-* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks about 120 steps: a whole cup, settings, keys, the name, world times. Both need the dev server.
+* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks 141 steps: a whole cup, settings, keys, the name, world times. `BASE=http://localhost:5212` in front: another dev server. Both need the dev server.
 * `node test/race.test.ts`: rivals, places, cups and the keys that can be changed, without a browser.
+* `node tools/duel.mjs`: a whole race for two between two real pages, with pictures, see [race.md](race.md#tests).
 * `node test/scores.test.ts`: the leaderboard, without a browser.

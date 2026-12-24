@@ -18,7 +18,7 @@ npm run release    # -> dist/, the game as players get it: plain files for any w
 
 `npm run dev` and `npm run build` contain the tools as well: the F10 menu with the other cars, and addresses for tests. `"release": true` in `build-settings.json` switches them off everywhere, and `npm run release` always does. More in [docs/app.md](docs/app.md#release).
 
-Node 22.18 or newer. The finished data lie in `public/assets`, so neither Blender nor the film is needed. There is no server part except the [board of times](docs/scores.md) (`functions/`), and without it the game runs just the same. `npm run dev` brings one along that lives on your computer only. How to put it online: [docs/hosting.md](docs/hosting.md).
+Node 22.18 or newer. The finished data lie in `public/assets`, so neither Blender nor the film is needed. The server has two parts, the [board of times](docs/scores.md) (`functions/`) and the rooms of the [race for two](docs/race.md) (`tools/rooms.ts`), and without them the game runs just the same. `npm run dev` brings both along, on your computer only. How to put it online: [docs/hosting.md](docs/hosting.md).
 
 Two addresses to play with: [`/?film=150`](http://localhost:5199/?film=150) shows frame 150 of the film as the game draws it, [`/?auto=1`](http://localhost:5199/?auto=1) lets the computer drive. More in [docs/app.md](docs/app.md).
 
@@ -42,7 +42,7 @@ VARG, KESTREL, NORDLYS and all other brands on the car, the names on its windows
 
 *Pictures of the running game, nothing is retouched.*
 
-Three stages in the same forest: a fast one, one [up the mountain through eight hairpins](docs/climb.md) and a long one down again, out of the evening sun into the rain; that one also [by day](docs/light.md). One car. [One small file makes another stage](docs/stages.md). A cup over all of them, single races and time attack: the rivals start one after the other and the clock decides, as in a real rally, so they are times and not yet cars on the road. There is a board with the best times of the world, and you can watch your run again from outside. The first visit loads about 220 MB, every other stage some 50 MB more when it is chosen; after that the browser has everything. The menu is there at once and the forest loads behind it. The pictures are unpacked at the first visit and kept that way (about 670 MB on your disk, in the browser's own folder for this page), so later visits start faster. The first start asks for a name.
+Three stages in the same forest: a fast one, one [up the mountain through eight hairpins](docs/climb.md) and a long one down again, out of the evening sun into the rain; that one also [by day](docs/light.md). One car. [One small file makes another stage](docs/stages.md). A cup over all of them, single races and time attack: the rivals start one after the other and the clock decides, as in a real rally, so they are times and not yet cars on the road. A [race for two](docs/race.md) over the network works too, side by side on a wider road and with contact if both want it; so far only an address leads to it, the menu follows. There is a board with the best times of the world, and you can watch your run again from outside. The first visit loads about 220 MB, every other stage some 50 MB more when it is chosen; after that the browser has everything. The menu is there at once and the forest loads behind it. The pictures are unpacked at the first visit and kept that way (about 670 MB on your disk, in the browser's own folder for this page), so later visits start faster. The first start asks for a name.
 
 ## What you need
 
@@ -72,6 +72,8 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | Look around, zoom | drag with any mouse button, wheel; from outside all the way round the car | right stick |
 | Instruments, full screen | `H`, `F` | |
 | Pause, restart | `Esc`, `Enter` | Menu, View |
+
+An online race does not wait: there `Esc` only opens the menu over it, and there is no restart.
 
 Every key for driving can be changed: *Settings → Controls → Keyboard*. In the menus `Q` and `E` (LB, RB) change the tab and `R` (Y) resets one.
 
@@ -117,7 +119,9 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 
 **Driving.** One rigid body, four wheels, 480 steps per second: tyre forces over the combined slip, water that lifts the tyre, turbo, three locking differentials. Weight and slides were tuned with rally games in mind and for fingers on a keyboard. On top of it lies the [arcade mode](docs/arcade.md) that rewards good driving; a normal car, a simulation and [one that drifts](docs/ultra.md) with the brake to the floor share the same physics. The computer needs just under a minute for the stage. → [physics](docs/physics.md)
 
-**The car is not a recording.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. Only crashes are cut from recordings, 193 pieces from Freesound. → [audio](docs/audio.md), [sources](docs/sounds.md)
+**Two cars.** In the race every computer drives the car of its own player, so it answers at once. The other one arrives as numbers that are some hundredths of a second old, and because the physics is the same to the last bit everywhere, it is driven on from there to the present moment. That is why you can lean on your friend's door at 100 km/h. Before the start the two of you choose whether that is allowed; otherwise the connection decides, and when it is too slow the cars pass through each other. → [race](docs/race.md)
+
+**The car is not a recording.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. Only crashes and backfires are cut from recordings from Freesound, 229 pieces. → [audio](docs/audio.md), [sources](docs/sounds.md)
 
 **The letters** of instruments and signs were drawn by a program for this game. → [ui](docs/ui.md)
 
@@ -128,14 +132,15 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 | `src/app` | start, loading, loop, control of the picture size |
 | `src/render`, `src/core` | WebGPU: passes, shaders (`wgsl/`), textures, packed data |
 | `src/rain`, `src/fx` | windscreen, wiper; spray, mud, smoke |
-| `src/physics`, `src/game` | car, tyres, computer driver; clock, replay, cameras |
+| `src/physics`, `src/game` | car, tyres, computer driver; clock, replay, cameras, the race for two |
+| `src/net` | board of times, how many are online, the connection of a race; the search for an opponent and voice chat, not in the menus yet |
 | `src/audio` | the synthesiser |
 | `src/ui` | menus, instruments, results |
 | `src/world` | the road as numbers |
 | `functions` | the board of times (Cloudflare Pages) |
 | `stages` | the recipes of the stages, one small file each |
 | `pipeline` | turns the film scene into `public/assets`; `pipeline/builder` turns the recipes into stages |
-| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `simulation.test.ts`, `arcade.test.ts`, `ultra.test.ts`, `made.test.ts` (every stage of the builder), `climb.test.ts`, `cells.test.ts`, `gamecube.test.ts`, `track.test.ts`, `stages.test.ts`, `flow.test.ts` (loading), `scores.test.ts`, `race.test.ts` (rivals, cups, keys), `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts` |
+| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `simulation.test.ts`, `arcade.test.ts`, `ultra.test.ts`, `made.test.ts` (every stage of the builder), `climb.test.ts`, `cells.test.ts`, `gamecube.test.ts`, `track.test.ts`, `stages.test.ts`, `flow.test.ts` (loading), `scores.test.ts`, `race.test.ts` (rivals, cups, keys), `duel.test.ts` (the race for two), `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts` (people online), `rooms.test.ts`, `voice.test.ts`, `leaks.test.ts` and `steam.test.ts` (steam of a broken engine), `bangs.test.ts` (backfires), `moments.test.ts` (nothing leaps from one picture to the next) |
 | `tools` | pictures, measurements, a robot that plays, the check before a release |
 
 TypeScript and WGSL. The only package inside the game is [meshoptimizer](https://github.com/zeux/meshoptimizer) (it unpacks the triangles).
@@ -153,5 +158,7 @@ blender -b --factory-startup --python pipeline/light/bake_ground.py -- …      
 
 ## Your data
 
-The game has no cookies, no analytics and loads nothing from other servers. Your settings and your best run stay in your browser. While the page can be seen it says so to the server every half minute, with a random number made up for this one visit, so that the menu can show how many are online; the server forgets it after a minute and writes nothing down. Your best runs go to the world table together with your name, unless you switch *World times* off in the settings.
+The game has no cookies and no analytics, and alone it loads nothing from other servers. Your settings and your best run stay in your browser. While the page can be seen it says so to the server every half minute, with a random number made up for this one visit, so that the menu can show how many are online. The server forgets it after a minute and writes nothing down. Your best runs go to the world table together with your name, unless you switch *World times* off in the settings.
+An online race goes straight from browser to browser where that is possible. So **the two of you learn each other's internet address**, as in every direct connection, also when you do not know each other, and a server of Cloudflare (`stun.cloudflare.com`) is asked under which address you are seen from outside. Send the link only to people you trust. Our server brings the two together, tells each the name of the other one, hands on what they say if there is no direct way, and keeps nothing. Races are not written down anywhere.
+
 When you reach the finish, your best run goes to the board of times, which everybody can read. The server keeps the **nickname** you typed, the **time** with splits, penalties, top speed, gearbox and steering help, the **day**, for the best hundred also a **recording of wheel and pedals** (it proves the time), and a **random number** that your browser made up, so that your next run replaces the last one. Your internet address is not stored: a one-way number made of it and a secret counts how much one address sends, and is deleted soon after the hour. Nothing says who you are, so better do not take your real name. Menu, *Driver*, "Remove my times from the world table" deletes all of it.

@@ -6,6 +6,8 @@ export const G = 9.81;
 /** Physics steps per second. */
 export const HZ = 480;
 export const DT = 1 / HZ;
+/** Every number of `from` into `to`, lists and groups too: others hold on to them (src/dev/panel.ts). */
+export const refill = (to: any, from: any) => { for (const k in from) if (typeof from[k] === 'object') refill(to[k], from[k]); else to[k] = from[k]; };
 
 export interface GripSet {
   /** friction at the design load */
@@ -212,7 +214,7 @@ export const ULTRA = {
 export type UltraParams = typeof ULTRA;
 
 /** The car of each mode. */
-export const CARS: Record<Driving, CarParams> = { normal: CAR, simulation: SIM_CAR, arcade: ARCADE_CAR, boost: ARCADE_CAR, ultra: ULTRA_CAR };
+export const CARS: Readonly<Record<Driving, CarParams>> = { normal: CAR, simulation: SIM_CAR, arcade: ARCADE_CAR, boost: ARCADE_CAR, ultra: ULTRA_CAR };
 
 /** Hands and feet of the driver, see driver.ts. "help" below is the steering help of the settings, 0 … 1. */
 export const HANDS = {

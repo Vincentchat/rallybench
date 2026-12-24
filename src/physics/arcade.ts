@@ -15,6 +15,7 @@
 import type { Car, Controls, Hand } from './car.ts';
 import { ARCADE, DT, G, type ArcadeParams } from './params.ts';
 import { atan2, cos, exp, sin } from './num.ts';
+import { carry } from './carry.ts';
 import { centrePoint } from '../world/track.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, sst = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -26,6 +27,9 @@ const LIFT = .35;
 const REST = 1;
 /** Share of the turning that the tyres make by themselves and the hand takes away. The rest is the road that one feels. */
 const SURE = .7;
+
+/** What the next step depends on. */
+const KEPT = ['nose', 'dig', 'wide', 'dirt', 'whip', 'held', 'rest', 'first', 'slide', 'inside', 'charge', 'kick', 'lost', 'saved', 'bend', 'push', 'pull', 'aim', 'lever', 'strong', 'left', 'off', 'was', 'pop'];
 
 export class Arcade {
   readonly car: Car; /** his numbers */ readonly a: ArcadeParams;
@@ -47,6 +51,8 @@ export class Arcade {
   reset() { this.rest = 9; this.first = false; this.nose = this.dig = this.wide = this.dirt = this.whip = this.slide = this.inside = this.held = this.charge = this.kick = this.lost = this.saved = this.bend = this.push = this.pull = this.aim = this.lever = this.strong = this.left = this.pop = 0; this.off = 9; this.was = false; this.full = this.a.corner * G; const h = this.hand; h.side = h.ahead = h.turn = h.pitch = h.roll = 0; }
   /** A new run. */
   fresh() { this.reset(); this.kicks = 0; }
+  /** The state as numbers, see Car.carry. */
+  carry(a: Float32Array, o: number, read: boolean): number { return carry(this, KEPT, a, o, read); }
   /** how brightly the exhaust burns, 0 … 1; for the picture and the sound */
   get glow() { return this.kick > .02 ? Math.min(1, .25 + this.kick) : 0; }
 

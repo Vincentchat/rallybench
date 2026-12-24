@@ -28,6 +28,7 @@ sound(game.car, game.events); ui.update(game.hud, game.playRate);
 | `physics/ai.ts` | the computer driver: speed plan for the line of the film, steering by slip angle, handbrake in the hairpin |
 | `game/game.ts` | phases, clock, splits, penalties, resets, ghost, what the tape records |
 | `game/stage.ts` | start, finish, weather along the road, pace notes read from the curvature of the road |
+| `physics/state.ts` | a moment of the car: copying, storing, what lies between two moments. An attitude is blended as one turn (`between`): angle by angle a car that turns over would stand on its wheels again for one picture |
 | `game/tape.ts`, `director.ts` | recording at 60 Hz; cuts, slow motion and left out pauses of the replay |
 | `game/record.ts`, `check.ts`, `physics/num.ts` | a run as inputs of the driver, and driving it again; sine, exponent & co. from + − × ÷ √ only, so that every browser gives the same digits |
 | `game/cameras.ts`, `helmet.ts` | cockpit with the head of the driver, outside cameras |
@@ -90,7 +91,19 @@ The other two cars have pages of their own: `settings.driving = 'arcade'` ([arca
 | `scrape` | bodywork rubs along something, every .09 s (`side`, `solid`) | 12 m/s |
 | `bang` | a wheel reaches the rubber stop (`wheel`) | 3 m/s |
 | `liftOff`, `land` | all wheels in the air for .06 s; back on the ground | 108 km/h; falling with 3.5 m/s |
-| `backfire`, `shiftUp`, `shiftDown` | pops in the exhaust (lifting above 4600 rpm, changing up, limiter); the lever moves | full boost |
+| `backfire` | something goes off in the exhaust, see below | foot off at high revs, full boost, hot pipe |
+| `shiftUp`, `shiftDown` | the lever moves | full boost |
+
+## Backfires
+
+Unburnt mixture that reaches the hot exhaust goes off there. `exhaust()` in `powertrain.ts` keeps three numbers for it: how hot the pipe is (seconds of load heat it, more seconds cool it), how much the engine would leave unburnt if it stopped burning now, and the time until the next bang. They follow the engine, not a dice; chance only spreads strength and gaps, from the seed of the car, so a replay and the copy in a race bang the same. It moves nothing: pictures and sound only.
+
+* **Foot off:** the fuel on the walls of the inlet still evaporates, but the throttle is shut. The first bang comes about a tenth of a second later, when that gas has gone down the pipe, and is the hardest; the others follow in longer and longer gaps, each weaker, until engine or pipe are too slow for it. Below about 3300 rpm nothing happens.
+* **Gear up at full throttle:** one bang, 10 ms after the spark is back: the charges that were left out go off together with the first one that burns. The blip on the way down leaves a little too.
+* **Limiter:** one bang with the first cut, then the engine only stutters, until it has been off the limiter for .4 s.
+* **Clutch open and foot on the gas**, at the start line or with the handbrake pulled: the turbo is kept turning by burning in the exhaust, in uneven bangs.
+
+A drive of the computer has about 90 of them. Two thirds are weak ones, at the start line and behind the first bang when the foot is off the gas; about ten are hard.
 
 ## Rules of the stage
 

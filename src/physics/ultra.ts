@@ -11,6 +11,7 @@ import type { Solid } from '../world/track.ts';
 import type { Car, Controls, Hand } from './car.ts';
 import { ULTRA, DT, G, type UltraParams } from './params.ts';
 import { atan2, cos, exp, sin } from './num.ts';
+import { carry } from './carry.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, sst = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const toward = (x: number, goal: number, step: number) => x < goal ? Math.min(goal, x + step) : Math.max(goal, x - step);
@@ -23,6 +24,9 @@ const SHORT = .5, CHAIN = 2.2, MOST = 8;
 const FLICK = .11;
 /** How much of the turning that the tyres make by themselves the hand takes away: what is left is felt as the ground. */
 const SURE = .85;
+
+/** What the next step depends on, without the points. */
+const KEPT = ['dir', 'aim', 'time', 'tank', 'fire', 'kick', 'idle', 'against', 'way', 'push', 'pull', 'flown', 'since', 'pop', 'lit', 'beat', 'last'];
 
 export class Ultra {
   readonly car: Car; /** his numbers */ readonly a: UltraParams;
@@ -40,6 +44,8 @@ export class Ultra {
   reset() { this.dir = this.aim = this.time = this.fire = this.kick = this.points = this.idle = this.against = this.way = this.push = this.pull = this.flown = this.pop = this.beat = 0; this.since = 9; this.combo = 1; this.last = -1; this.lit = false; const h = this.hand; h.side = h.ahead = h.turn = h.pitch = h.roll = 0; }
   /** A new run. */
   fresh() { this.reset(); this.tank = this.a.tank; this.total = this.call.n = this.call.points = this.call.time = 0; }
+  /** The state as numbers, see Car.carry. */
+  carry(a: Float32Array, o: number, read: boolean): number { this.beat &= 7; return carry(this, KEPT, a, o, read); }
   /** how brightly the exhaust burns, 0 … 1; for the picture and the sound */
   get glow() { return Math.max(this.fire, Math.min(1, this.kick * 4) * .6); }
 

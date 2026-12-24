@@ -31,6 +31,7 @@ import { pausePage, resultsPage } from './menus/end';
 import { Menu, type Desk, type Page, type Shortcut } from './menus/kit';
 import { garagePage, modsPage, onlinePage } from './menus/more';
 import { attackPage, cupPage, mainMenu, singlePage } from './menus/race';
+import { duelPage, heldPage, roomPage, type RoomDesk } from './menus/room';
 import { settingsPage } from './menus/settings';
 import { fatalPage, loadPage, still, type LoadPage } from './pages';
 import { addEntry, type Entry } from './results';
@@ -43,7 +44,7 @@ export interface UIEvents {
   /** what the computer needs on the stage that is loaded: the rivals of a race are measured by it */ par?(driving: Driving): Par;
 }
 /** test: nobody plays. The name is not asked for, no time is kept. Missing = the browser decides: one without a window or steered by a program belongs to a test. */
-export interface UIOptions { test?: boolean; /** a drive begins by itself: the loading page comes first, not the menu */ direct?: boolean; /** table of the world, only for tests of the interface */ table?: Table }
+export interface UIOptions { test?: boolean; /** a drive begins by itself: the loading page comes first, not the menu */ direct?: boolean; /** table of the world, only for tests of the interface */ table?: Table; /** this page is an online race: a room instead of the menu */ room?: RoomDesk | null }
 
 const KEYS: Record<string, Nav> = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'prev', PageUp: 'prev', KeyE: 'next', PageDown: 'next', KeyR: 'reset', Delete: 'del' };
 const PAD: Record<number, Nav> = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'ok', 1: 'back', 2: 'del', 3: 'reset', 4: 'prev', 5: 'next', 9: 'ok' };
@@ -61,13 +62,14 @@ export class UI implements Desk {
   /** what is driven, the weather for it, and what the others need on this stage */ private race: Race | null = null; private sky: Sky = 'stage'; private rivals: Par[] = [];
   private crowd: Online | null = null; online = 0; gpu: string | null = null; private entry: Entry | null = null;                     // the last run, as it stands in the list of best times
   private mine = new Set<string>(); private held = new Set<Nav>(); private repeatAt = 0; private guard = 0; private moved = 0; private cursor = true; private due = 0; driver: Driver = loadDriver(); readonly test: boolean; readonly scores: Scores; private world: Promise<unknown> | null = null;
+  private room: RoomDesk | null; /** the menu lies over an online race, which goes on */ private hold = false;
   private fps = h('div', 'fps'); private frames = 0; private countedAt = 0;
 
   constructor(readonly root: HTMLElement, settings: Settings, stage: Stage, private on: UIEvents, o: UIOptions = {}) {
-    this.test = o.test ?? robot(); this.scores = new Scores(o.table ?? server); this.s = { ...settings }; if (isHandheld()) this.el.dataset.input = 'touch'; this.el.append(this.hud.el, this.fps, this.arriving); root.append(this.el); this.apply();
+    this.test = o.test ?? robot(); this.scores = new Scores(o.table ?? server); this.s = { ...settings }; this.room = o.room ?? null; this.room?.called(this.driver.name); if (isHandheld()) this.el.dataset.input = 'touch'; this.el.append(this.hud.el, this.fps, this.arriving); root.append(this.el); this.apply();
     if (!this.test) this.crowd = new Online(n => { this.online = n ?? 0; const top = this.pages.at(-1); if (top instanceof Menu) top.paint(); });
     this.resize(); addEventListener('resize', this.resize); addEventListener('keydown', this.keydown, true); addEventListener('keyup', this.keyup, true); addEventListener('pointermove', this.pointer, true); addEventListener('gamepadconnected', this.plugged);
-    this.setStage(stage); this.el.dataset.phase = 'menu'; if (o.direct) { this.el.append(this.load.el); this.show('loading'); } else { this.phase = 'menu'; this.open(this.menuPage()); }
+    this.setStage(stage); this.el.dataset.phase = 'menu'; if (o.direct || this.room) { this.el.append(this.load.el); this.show('loading'); } else { this.phase = 'menu'; this.open(this.menuPage()); }
   }
 
   /** Another stage: maps and pictures are its own from now on, and its picture covers the canvas until ready(). */
@@ -91,10 +93,10 @@ export class UI implements Desk {
   /** The browser seems to draw with the built-in graphics chip: menu and pause say how to change that. May be called at any time, name = adapter.info.description. */
   slowGpu(name: string) { if (this.gpu !== null) return; this.gpu = name; const p = this.pages[0]; if (p instanceof Menu && p.name === 'menu') p.paint(); }
   /** progress 0…1, step = what is being loaded or built, for example "Trees"; detail = a second line, for example "48 of 190 MB" */
-  loading(progress: number, step: string, detail?: string) { this.load.set(progress, step, detail); if (this.live || this.arriving.classList.contains('sorry')) return; this.far.textContent = `Loading ${Math.floor(progress * 100)} %${detail ? ', ' + detail : ''}`; this.arriving.style.setProperty('--done', progress * 100 + '%'); }
+  loading(progress: number, step: string, detail?: string) { this.load.set(progress, step, detail); this.room?.loads(progress); if (this.live || this.arriving.classList.contains('sorry')) return; this.far.textContent = `Loading ${Math.floor(progress * 100)} %${detail ? ', ' + detail : ''}`; this.arriving.style.setProperty('--done', progress * 100 + '%'); }
   /** The stage can be seen: its picture goes away, and whoever has pressed Start already may drive. */
   ready() {
-    if (this.live || this.dead) return; this.load.set(1, ''); this.live = true; this.el.dataset.live = 'yes'; const b = this.back; this.back = null; b?.classList.add('gone'); setTimeout(() => b?.remove(), 950);
+    if (this.live || this.dead) return; this.load.set(1, ''); this.room?.loads(1); this.live = true; this.el.dataset.live = 'yes'; const b = this.back; this.back = null; b?.classList.add('gone'); setTimeout(() => b?.remove(), 950);
     if (this.wish && this.pages.at(-1) === this.wish) this.on.start(this.sky); this.wish = null;
   }
   /** Something went wrong that does not keep anybody from driving. */
@@ -103,7 +105,7 @@ export class UI implements Desk {
   /** Every frame. rate = speed of the replay (game.playRate), only to name it. */
   update(s: HudState, rate = 1) {
     if (this.dead || !this.live) return; this.now = s; if (this.s.fps) this.count();
-    if (s.phase !== this.phase) this.enter(s.phase, s); if (this.due && performance.now() > this.due) this.finish(s); this.hands(); if (!this.covered && !this.pages.length) this.hud.update(s, rate);
+    if (s.phase !== this.phase || !!s.held !== this.hold) this.enter(s.phase, s); if (this.due && performance.now() > this.due) this.finish(s); this.hands(); if (this.hold || (!this.covered && !this.pages.length)) { this.hud.race = this.room?.view ?? null; this.hud.update(s, rate); }
   }
   private count() { this.frames++; const t = performance.now(); if (t - this.countedAt < 500) return; if (t - this.countedAt < 1500) this.fps.textContent = Math.round(this.frames * 1000 / (t - this.countedAt)) + ' FPS'; this.frames = 0; this.countedAt = t; }
   /** Gamepad and mouse on the pages, with and without a stage. */
@@ -124,14 +126,15 @@ export class UI implements Desk {
   private show(name: string) { this.el.dataset.page = name; }
   private clear(keep?: HTMLElement) { for (const q of this.pages) if (q.el !== keep) q.el.remove(); this.pages = []; }
   private enter(p: Phase, s: HudState) {
-    this.phase = p; this.due = 0; this.el.dataset.phase = p; const l = this.load.el; if (l.isConnected && !l.classList.contains('gone')) { l.classList.add('gone'); setTimeout(() => l.remove(), 900); } this.clear(l); if (p === 'countdown') this.meet();
+    const held = !!s.held, stays = held && this.hold && p === 'drive'; this.phase = p; this.hold = held; this.due = 0; this.el.dataset.phase = p; if (stays) return; const l = this.load.el; if (l.isConnected && !l.classList.contains('gone')) { l.classList.add('gone'); setTimeout(() => l.remove(), 900); } this.clear(l); if (p === 'countdown') this.meet();
+    if (held && this.room) return this.open(heldPage(this, this.room, s, { resume: () => this.on.resume(), settings: () => this.open(settingsPage(this, this.el, true)) }));
     if (p === 'menu') this.open(this.menuPage()); else if (p === 'pause') this.open(pausePage(this, this.racing, { resume: () => this.on.resume(), settings: () => this.open(settingsPage(this, this.el, true)), restart: () => this.on.restart(), menu: () => this.on.menu() }));
     else if (p === 'finish' && this.known(s)) this.finish(s); else { this.show('drive'); (document.activeElement as HTMLElement | null)?.blur?.(); this.hud.touch(); if (p === 'finish') { this.due = performance.now() + STAND; this.send(s); } }
   }
   open(p: Page) { this.pages.at(-1)?.el.classList.add('under'); this.pages.push(p); this.el.append(p.el); this.show(p.name); this.held = this.buttons(); p.open(); }
   close() { if (this.pages.length < 2) return; this.pages.pop()!.el.remove(); const top = this.pages.at(-1)!; top.el.classList.remove('under'); this.show(top.name); top.open(); }
   go(to: Shortcut) { while (this.pages.length > 1) this.pages.pop()!.el.remove(); this.open(to === 'attack' ? attackPage(this) : to === 'mods' ? modsPage(this) : settingsPage(this, this.el)); }
-  private menuPage(): Page { return mainMenu(this, { cup: () => cupPage(this), single: () => singlePage(this), attack: () => attackPage(this), online: () => onlinePage(this), garage: () => garagePage(this) }); }
+  private menuPage(): Page { if (this.room) return roomPage(this, this.room, () => this.open(settingsPage(this, this.el, true))); return mainMenu(this, { cup: () => cupPage(this), single: () => singlePage(this), attack: () => attackPage(this), online: () => onlinePage(this), garage: () => garagePage(this) }); }
 
   // ---- what the pages ask for (Desk)
   get settings() { return this.s; }
@@ -139,7 +142,7 @@ export class UI implements Desk {
   /** measured = the graphics are left to the measurement again */
   change(s: Settings, measured = false) { saveSettings(s, this.s, measured); this.s = s; this.apply(); this.on.settings({ ...s }); }
   fullscreen() { this.on.fullscreen(); }
-  saveName(name: string) { this.driver = { ...this.driver, name, entered: true }; if (!this.test) saveDriver(this.driver); }
+  saveName(name: string) { this.driver = { ...this.driver, name, entered: true }; if (!this.test) saveDriver(this.driver); this.room?.called(name); }
   best(q: Stage) { return this.test ? null : loadBest(carFor(this.s), q)?.time ?? null; }
   async table(q: Stage) { this.scores.use(await this.on.board?.(q, carFor(this.s)) ?? -1); }
   drive(r: Race, sky: Sky) {
@@ -155,13 +158,13 @@ export class UI implements Desk {
   /** Out of the results while the next stage is on its way: the game that they belong to is gone. */
   private home() { this.phase = 'menu'; this.el.dataset.phase = 'menu'; this.clear(); this.open(this.menuPage()); }
   /** The run goes to the table of the world while the instruments still stand, so that the place is there with the results. Runs of the computer and of tests stay here. */
-  private send(s: HudState) { const r = s.result; this.world = null; if (!r || r.driver === 'computer' || r.driver === 'tuned' || this.test || !this.s.share) return; this.world = this.scores.send(r, this.stage, this.driver.id, this.driver.name, this.s.gearbox, drivingOf(r) === 'normal' ? this.s.steeringHelp : 0); }
+  private send(s: HudState) { const r = s.result; this.world = null; if (!r || r.driver === 'computer' || r.driver === 'tuned' || this.test || this.room || !this.s.share) return; this.world = this.scores.send(r, this.stage, this.driver.id, this.driver.name, this.s.gearbox, drivingOf(r) === 'normal' ? this.s.steeringHelp : 0); }
   /** The results of this run were open before: somebody comes back from the replay. */
   private known(s: HudState) { const r = s.result, e = this.entry; return !!r && !!e && r.time === e.time && r.topSpeed === e.topSpeed; }
   private finish(s: HudState) {
     const r = s.result, race = this.racing, again = this.known(s), m = this.map; this.due = 0;
-    if (r && !again) { this.entry = { time: r.time, splits: [...r.splits], penalties: r.penalties, topSpeed: r.topSpeed, gearbox: this.s.gearbox, date: Date.now(), name: this.driver.name, help: drivingOf(r) === 'normal' ? this.s.steeringHelp : 0 }; if (r.driver !== 'computer' && r.driver !== 'tuned') addEntry(this.stage, this.entry, drivingOf(r)); if (race.mode !== 'time') writeDown(race, r.time, this.rivals); }   // runs of the computer, of tests and of a tuned car do not count
-    const page = resultsPage(this, race, s, { way: m ? m.finish - m.start : this.stage.finish - this.stage.start, world: this.world }, { again: () => this.on.restart(), replay: () => this.on.replay(), menu: () => this.on.menu(), next: () => { race.at++; this.drive(race, this.sky); } });
+    if (r && !again) { this.entry = { time: r.time, splits: [...r.splits], penalties: r.penalties, topSpeed: r.topSpeed, gearbox: this.s.gearbox, date: Date.now(), name: this.driver.name, help: drivingOf(r) === 'normal' ? this.s.steeringHelp : 0 }; if (r.driver !== 'computer' && r.driver !== 'tuned' && !this.room) addEntry(this.stage, this.entry, drivingOf(r)); if (race.mode !== 'time') writeDown(race, r.time, this.rivals); }   // runs of the computer, of tests and of a tuned car do not count
+    const page = this.room && r ? duelPage(this, this.room, s, { replay: () => this.on.replay() }) : resultsPage(this, race, s, { way: m ? m.finish - m.start : this.stage.finish - this.stage.start, world: this.world }, { again: () => this.on.restart(), replay: () => this.on.replay(), menu: () => this.on.menu(), next: () => { race.at++; this.drive(race, this.sky); } });
     page.el.classList.toggle('fresh', !again); if (!again) this.guard = performance.now() + 800; this.open(page);   // a hand still on the handbrake must not start the stage again
   }
 

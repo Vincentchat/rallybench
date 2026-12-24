@@ -99,6 +99,8 @@ export type Phase = 'loading' | 'menu' | 'countdown' | 'drive' | 'pause' | 'fini
 /** The cars of the game. simulation: SIM_CAR in src/physics/params.ts, and nobody who helps; arcade: ARCADE_CAR, weight on the nose or on the driven wheels (src/physics/arcade.ts), and boost: the same with the exit boost; ultra: ULTRA_CAR, drifts and nitro (src/physics/ultra.ts).
  * Each has times, a ghost and a world table of its own. */
 export type Driving = 'normal' | 'simulation' | 'arcade' | 'boost' | 'ultra';
+/** All of them. The order is part of what the computers of an online race tell each other (src/game/rival.ts): new ones at the end. */
+export const DRIVINGS: readonly Driving[] = ['normal', 'simulation', 'arcade', 'boost', 'ultra'];
 /** The same as marks on a run; none = normal. boost only together with arcade. */
 export interface Marks { sim?: boolean; arcade?: boolean; boost?: boolean; ultra?: boolean }
 export const drivingOf = (r: Marks): Driving => r.ultra ? 'ultra' : r.arcade ? r.boost ? 'boost' : 'arcade' : r.sim ? 'simulation' : 'normal';
@@ -159,6 +161,8 @@ export interface RunResult { time: number; splits: number[]; penalties: number; 
 /** What the interface shows; passed every frame. */
 export interface HudState {
   phase: Phase;
+  /** only in an online race: the player has opened the menu, the race goes on */
+  held?: boolean;
   /** 3, 2, 1, 0 = go; only in the countdown */
   countdown: number;
   time: number;

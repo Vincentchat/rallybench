@@ -9,6 +9,7 @@
 | `app.ts` | life of the page: menu, load, warm up, measure, drive, pause, finish, replay, faults |
 | `stager.ts` | which stage is wanted, which one is coming, which one is shown; one change at a time, the last wish counts |
 | `choice.ts` | the stage that was chosen and its light, in the address and in the browser |
+| `room.ts` | the page of an [online race](race.md): connection and race, and what the interface needs of them |
 | `scene.ts` | canvas, renderer and the parts that hook into it (`PARTS`); size of the picture |
 | `frame.ts` | state of the game → `FrameInput`: lens, sun, haze, wind, shutter, look, plane of the road |
 | `pace.ts` | how often a picture is drawn and how fine |
@@ -75,6 +76,9 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 
 | Parameter | Meaning |
 |---|---|
+| `race=CODE` | the page of an [online race](race.md): wide stage, two cars, room with this code. `race=` makes up a code. `race=test&test=1` gives the wide stage without a connection, for tests |
+| `race=CODE&contact=off` | whoever opens a new room says whether the cars can hit each other: `on` or `off`, nothing = the connection decides |
+| `race=CODE&way=served` | tests of the connection: `served` only over the server, `straight` over the network even between two pages of one browser |
 | `film=1…560` | frame of the main shot: camera and car of the film, time stands still, 40 pictures, then `window.__ready` |
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |
@@ -107,7 +111,10 @@ Unless it says otherwise, they need the development server (or `BASE=` address o
 * `node tools/check_store.mjs [address]`: three visits; the second one must find every unpacked picture, the third one repairs two damaged files.
 * `node test/stages.test.ts`, `node test/flow.test.ts` (no server, no browser): data and files of all stages, changes of mind, the portions for the graphics card.
 * `BUILD_DIR=… python tools/compare.py world 150 270`: film | game | difference with the same exposure and numbers per region.
+* `node tools/crash.mjs out=shots/crash what=cut,side net=100 look=own,chase`: accidents of two cars as contact sheets, `node tools/duel.mjs`: a whole race between two pages, see [race.md](race.md#tests).
 * `node tools/manifest.mjs dist/assets`: part of the build, see below.
+
+One browser with WebGPU runs at a time on a computer, whoever comes later waits (`tools/browser.mjs`). Tests of pages without WebGPU ask for a `light` one and do not wait for it.
 
 ## Build
 
@@ -122,6 +129,7 @@ Unless it says otherwise, they need the development server (or `BASE=` address o
 | F10 menu (`src/dev`): other cars, numbers of the car, steering help | yes | not even in the files |
 | parameters in the address | all | `?stage=` and `&light=`, which the menu itself writes, and `?pc=1` |
 | `__app`, `__stats` … for tests and tools | yes | no |
+| online race (`?race=`) | yes | not yet: it comes with its entry in the menu |
 
 `npm run release` always makes a release and leaves the file alone. `"release": true` does it for the dev server and `npm run build` too; start the server again after a change. The robots of `tools/` need the tools in the page, so they run with the switch at `false`, all but one:
 

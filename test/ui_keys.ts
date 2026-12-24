@@ -2,14 +2,14 @@
  * Goes through all pages of the interface with the keyboard only, then with a pretended gamepad and with the mouse, and checks what happens. Needs the dev server.
  *   node test/ui_keys.ts [folder for pictures]
  */
-declare const process: { argv: string[]; exit(code: number): never };
+declare const process: { argv: string[]; env: Record<string, string | undefined>; exit(code: number): never };
 export {};
 const { openBrowser } = await import('../tools/' + 'browser.mjs'), dir = process.argv[2], B = await openBrowser({ w: 1280, h: 720 }); let bad = 0, shot = 0;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 try {
   const p = await B.browser.newPage(); await p.setViewport({ width: 1280, height: 720 }); p.on('pageerror', (e: Error) => { bad++; console.log('PAGE ERROR', e.message); });
   /** Loads the test page anew. __keys = what the game would get: keys that the interface let through */
-  const load = async (more = '') => { await p.goto('http://localhost:5199/test/ui.html?screen=menu&bg=/assets/ui/still.avif' + more, { waitUntil: 'domcontentloaded' }); await p.waitForFunction('window.__ready === true', { timeout: 60000 }); await p.evaluate(() => { const w = window as any; w.__keys = []; navigator.getGamepads = () => []; for (const k of ['openrally.plan', 'openrally.mods', 'trollvei84.keys', 'trollvei84.times']) localStorage.removeItem(k); addEventListener('keydown', e => w.__keys.push(e.code)); addEventListener('keyup', e => w.__keys.push('-' + e.code)); }); await p.keyboard.press('Shift'); await p.evaluate(() => { (window as any).__keys.length = 0; }); };      // a real gamepad on this computer must not change the hints
+  const load = async (more = '') => { await p.goto((process.env.BASE ?? 'http://localhost:5199') + '/test/ui.html?screen=menu&bg=/assets/ui/still.avif' + more, { waitUntil: 'domcontentloaded' }); await p.waitForFunction('window.__ready === true', { timeout: 60000 }); await p.evaluate(() => { const w = window as any; w.__keys = []; navigator.getGamepads = () => []; for (const k of ['openrally.plan', 'openrally.mods', 'trollvei84.keys', 'trollvei84.times']) localStorage.removeItem(k); addEventListener('keydown', e => w.__keys.push(e.code)); addEventListener('keyup', e => w.__keys.push('-' + e.code)); }); await p.keyboard.press('Shift'); await p.evaluate(() => { (window as any).__keys.length = 0; }); };      // a real gamepad on this computer must not change the hints
   const state = () => p.evaluate(() => {
     const w = window as any, e = document.querySelector<HTMLElement>('.ui')!, top = document.querySelector('.page:not(.under)'), s = (q: string) => top?.querySelector(q)?.textContent ?? '', sel = top?.querySelector<HTMLElement>('.sel'), f = document.querySelector<HTMLInputElement>('.letters input');
     return { page: e.dataset.page, modal: w.ui.modal, at: sel?.querySelector(':scope > footer > span, :scope > span:first-child, :scope > b')?.textContent ?? sel?.textContent ?? '', all: sel?.textContent ?? '', one: top?.querySelectorAll('.sel').length ?? 0, title: s('h1'), on: [...top?.querySelectorAll('.tabs .on, .rail .on, .seg .on') ?? []].map(x => x.textContent).join(' '), log: w.__log.at(-1) ?? '', logs: w.__log.join(' | '), keys: w.__keys.splice(0).join(' '), input: e.dataset.input, tip: s('.tip.ok'),

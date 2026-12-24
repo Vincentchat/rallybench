@@ -99,7 +99,7 @@ export function pixels(b: Uint8Array): number {
 /** Fingerprint of the contents of a file. */
 const print = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b as BufferSource)).subarray(0, 8), x => x.toString(16).padStart(2, '0')).join('');
 
-export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number }
+export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number; /** last work on the largest level (rgba8unorm), before the smaller ones are made of it */ change?: (enc: GPUCommandEncoder, picture: GPUTexture) => void }
 
 /** the programs that make the smaller levels and the blocks */
 interface Tools { mip: GPUComputePipeline; bc: GPUComputePipeline; half: GPUComputePipeline }
@@ -173,7 +173,7 @@ export class Textures {
     const unit = o.kind === 'gray' ? 8 : 16, trash: GPUBuffer[] = []; let bytes = 0;
     for (let layer = 0; layer < layers; layer++) {
       await this.put(list ? list[layer] : img, tmp, w, h, list ? 0 : layer * h);
-      const enc = d.createCommandEncoder();
+      const enc = d.createCommandEncoder(); o.change?.(enc, tmp);
       for (let m = 1; m < mips; m++) {
         const p = enc.beginComputePass(); p.setPipeline(mip); p.setBindGroup(0, d.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m - 1, mipLevelCount: 1 }) }, { binding: 1, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 2, resource: { buffer: this.modes[o.kind] } }] }));
         p.dispatchWorkgroups(Math.ceil(Math.max(1, w >> m) / 8), Math.ceil(Math.max(1, h >> m) / 8)); p.end();

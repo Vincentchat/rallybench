@@ -8,8 +8,10 @@ import sun from './wgsl/sun.wgsl?raw';
 import light from './wgsl/light.wgsl?raw';
 import around from './wgsl/around.wgsl?raw';
 import beside from './wgsl/outside_light.wgsl?raw';
+import { WIDE } from '../world/wide';
+import { besideTwo, sunTwo } from './two';
 
-/** No number of a stage may stand in here: compiling the shaders is the longest work of the start, so all stages share them. What is different comes with the uniforms of the light (AmbientParams, ambient.ts). */
-export const SHARED = [frame, ends, ambient, brdf, surface, sun, light, beside].join('\n');
+/** No number of a stage may stand in here: compiling the shaders is the longest work of the start, so all stages share them. What is different comes with the uniforms of the light (AmbientParams, ambient.ts). On the page of an online race they know two cars (two.ts). */
+export const SHARED = [frame, ends, ambient, brdf, surface, WIDE ? sunTwo(sun) : sun, light, WIDE ? besideTwo(beside) : beside].join('\n');
 /** For road, ditch water, props: uses group 1. */
 export const SHARED_GROUND = SHARED + '\n' + around;

@@ -5,8 +5,19 @@
 <base href="/">
 <!-- The interface with invented live data, without the game.
      ?screen=loading|menu|entry|cup|single|attack|best|online|garage|drive|paint|mods|make|settings|keyboard|gamepad|wheel|graphics|sound|name|credits|countdown|hud|split|penalty|cut|wrong|off|back|pause|line|finish|replay|unsupported|lost|dash
+             online|search|asked                                   looking for an opponent, on the page of the game for one
+             room|stranger|full|away|silent|next|race|held|result  the page of an online race
      &bg=/assets/ui/still_granlia.avif (a picture behind it, from ref/ without a path); &live=1 the time runs; &pad=1 a gamepad is used; &touch=1 a phone; &hud=0 without instruments; &gpu=name hint for a slow graphics card; &race=cup|single &at=2 a race that is under way
-     entry, name: &name=Moose &new=1 without a name &write=typed text; loading: &p=.4 &step=Trees &detail=… &unknown=1; countdown: &n=3; pace note: &note=3 left tightens&grade=3&side=-1&dist=80; finish: &first=1 &slow=1 &pen=1; replay: &rate=.4; dash: &vals=5,89,103 or &phase=countdown|split|finish -->
+     entry, name: &name=Moose &new=1 without a name &write=typed text; loading: &p=.4 &step=Trees &detail=… &unknown=1; countdown: &n=3; pace note: &note=3 left tightens&grade=3&side=-1&dist=80; finish: &first=1 &slow=1 &pen=1; replay: &rate=.4; dash: &vals=5,89,103 or &phase=countdown|split|finish
+
+     The search really runs, against people who do not exist. &friends=1 the entry in the menu, with &online=76 &looking=1; &seek=1 a search is running (menu, hud, pause …) &t=47 for so long already &drivers=9 lights on the road &races=2 &cut=1 no server
+     &found=.6 somebody is found after so many seconds &wait=15 how long he waits for an answer &yes=1.5 when he says yes after the own yes &he=1 or by himself &both=off contact in the race with him &tag=1 the own number is 17
+     An online race: &race=opening|alone|comes|loading|here|ready|full|off|old|left, for the loading screen also any = looks for an opponent; &far=.61 how far he has loaded &rival=name &random=1 a stranger &side=1 the own number is 17 &me=1 ready &ping=48 &served=1 over the server &waiting=2 others in front of the door
+     contact: &contact=auto|on|off, he = he has switched it off, back = he has switched it on again, slow = on with a slow connection, weak = Auto with a slow connection
+     stranger: &starts=8 &starting=1 the start clock is about to come; full: &ahead=1 &idle=1 they are not racing; race: &gap=-.84 &fines=5 &at=.515 his place &silent=1 &gone=1 &n=3 the start clock &t0=2 seconds on the clock; result: &his=61.92 his time, 0 = he still drives &no=1 he does not want to race again
+     voice chat: &voice=on|hold chosen here &ear=on|mute|dumb what he has &sound=looking|server|same no straight way for the voices &deaf=asking|refused|system|again|none|busy|unable the own microphone does not work &loud=me,he who speaks &mute=1 &hush=1 &novoice=1 there is none
+     &then=leaves,comes &after=1: every second he does the next thing: on, off, auto (contact), slow (the connection), comes (&newcomer=name), leaves, ready, no, talks, quiet (he switches the voice chat on, off)
+     In the console: view, line, seek, speech, hud and settle(contact, 'me' or 'he', the connection is good enough), comes(name), leaves(); __log = what the interface has asked the game for -->
 <style>
   html, body { margin: 0; height: 100%; background: #16201c; overflow: hidden; }
   #bg { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }

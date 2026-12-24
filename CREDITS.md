@@ -1,6 +1,6 @@
 # Credits
 
-**Open Rally** grew out of **Trollvei 84** ([RallyBench](https://github.com/matthewthedude/rallybench)) by [@matthewabides](https://x.com/matthewabides). What was changed: new menus and their pictures, cups and races against rivals, five graphics levels, keys that can be changed, a stage builder and the stage Granlia made with it.
+**Open Rally** grew out of **Trollvei 84** ([RallyBench](https://github.com/matthewthedude/rallybench)) by [@matthewabides](https://x.com/matthewabides). What was changed: new menus and their pictures, cups and races against rivals, five graphics levels, keys that can be changed, a stage builder and the stage Granlia made with it, light by day. The race for two, contact between cars, recorded backfires and the floor of the car come from its later version (December 2026).
 
 **Trollvei 84** was made with Claude, the AI model of Anthropic: first a film in Blender, then this game from the film. Code, shapes, textures, light, physics, sound and letters are its work, unless they stand below.
 All brands, names, number plates and places are invented; if one of them exists, that is chance.
@@ -17,9 +17,9 @@ From [Poly Haven](https://polyhaven.com), public domain ([CC0](https://polyhaven
 
 They were cropped, mixed, tinted and packed anew. The tarmac, the paint, the mud on the car, the cloth of the suit and everything else were computed.
 
-## Crash sounds: Freesound
+## Crashes and backfires: Freesound
 
-The crashes sound from recordings by people on [Freesound](https://freesound.org), public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)): [all 64 with their authors](docs/sounds.md). Thank you! Engine, road, rain and everything else is synthesised.
+Crashes and backfires sound from recordings by people on [Freesound](https://freesound.org), public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)): [all 69 with their authors](docs/sounds.md). Thank you! Engine, road, rain and everything else is synthesised.
 
 ## Letters
 

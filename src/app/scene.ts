@@ -68,7 +68,7 @@ export class Scene {
     for (const p of this.parts.values()) if (p.stage) R.staged.push(p);
   }
   /** Brings the data of a stage onto the graphics card; nobody sees it before show(). */
-  stage(q: Stage, loader: Loader): Promise<StageSet> { return this.R.stage(q, loader); }
+  stage(q: Stage, loader: Loader, track: Track): Promise<StageSet> { return this.R.stage(q, loader, track); }
   show(track: Track, set: StageSet) { set.show(); this.frame.use(track); }
 
   /** Hooks all parts in and takes small pictures behind the menu. If the graphics card complains about anything, they come in one at a time instead, and whoever is broken stays out. Needs a stage that is shown, and its game. */

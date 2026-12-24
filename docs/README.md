@@ -5,6 +5,8 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Start here: axes, units, folders, the passes of a picture, how light gets into the cabin |
 | [ASSETS.md](ASSETS.md) | Every file in `public/assets`, byte by byte |
 | [app.md](app.md) | Start, loop, control of the picture size, all parameters of the address, tools |
+| [race.md](race.md) | The online race for two: common clock, the opponent's car, contact, connection, the server's part |
+| [voice.md](voice.md) | Voice chat of the two: what is private, microphone, gate, keys |
 | [physics.md](physics.md), [handling.md](handling.md) | The car, the clock, the computer driver, the replay; how it feels and how that is measured |
 | [arcade.md](arcade.md) | The arcade mode: weight, brakes that help in the bend, exit boost, and proof that driving well pays |
 | [ultra.md](ultra.md) | Ultra arcade: drifts, nitro, points |
@@ -16,10 +18,10 @@
 | [probes.md](probes.md) | Live pictures of the surroundings: what paint, glass and wet road reflect, how bright the cabin is |
 | [rain.md](rain.md) | Water on the windscreen, wiper, drops on the other windows, rings in the puddles |
 | [car_inside.md](car_inside.md) | Cabin, driver, steering wheel: how the film's scene became shapes, materials and light of the game |
-| [car_outside.md](car_outside.md), [outside.md](outside.md), [fx.md](fx.md) | The car from outside: its shape and materials; shade, lamps, tracks, cameras; spray, mud, smoke |
+| [car_outside.md](car_outside.md), [car_under.md](car_under.md), [outside.md](outside.md), [fx.md](fx.md) | The car from outside: its shape and materials; its underbody; shade, lamps, tracks, cameras; spray, mud, smoke, backfires |
 | [film.md](film.md) | The last step of every picture: lens, exposure, halation, film curve, grain, motion blur of the cabin |
 | [audio.md](audio.md) | The synthesiser |
-| [sounds.md](sounds.md) | Whose recordings the crashes are made of |
+| [sounds.md](sounds.md) | Whose recordings the crashes and the bangs in the exhaust are made of |
 | [ui.md](ui.md) | Menu, instruments, letters |
 | [scores.md](scores.md) | The board of times: what is sent and kept, what is refused |
 | [hosting.md](hosting.md) | Hosts and prices, steps for the first time and for every release |

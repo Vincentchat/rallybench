@@ -25,9 +25,9 @@ Working title. RallyBench is the base; we bring in only what we need, in small p
 | 2 | **Settings and menu** | the layout below, five graphics levels | done |
 | 3 | **Light sets** | a race can pick clear day, overcast, dusk or night | clear day works on one stage |
 | 4 | **Open Rally identity** | new name, Matthew in the credits, arcade by default | done, the final name is still open |
-| 5 | **Modes and bots** | time attack, single race, cup; bots in levels | races against the clock done |
+| 5 | **Modes and bots** | time attack, single race, cup; bots in levels | races against the clock done; next: one bot on the road, with contact, then up to four cars |
 | 6 | **Cars as mods** | a second car, made with a documented path | |
-| 7 | **Online** | ghosts of others first, then rooms, then live races | |
+| 7 | **Online** | live races for two, then four, from our menus | a race for two with contact works, so far by address only |
 | 8 | **Steam** | Windows app, achievements, Workshop for mods | |
 | 9 | **Phone** | a light version, if step 8 goes well | |
 
@@ -101,7 +101,12 @@ Name, title sign, icons, texts. The code is MIT and the assets are CC BY 4.0: th
 
 - Rules of races, cups and points come from Racer-Game (`race-rules`): modes as data.
 - Bots use the driver we already have, with levels. One car costs about 0.07 ms per frame.
-- The road is under 5 m wide. So bots start one after the other, or drive as ghosts, before we try wheel to wheel.
+- The road is under 5 m wide, too little for two. The race for two brought the answer: a wide version of every stage (at least 6.6 m of tarmac), worked out while loading, without a new bake, and cars that really hit each other.
+
+**The order:**
+
+1. One bot that can be seen and touched, on the wide road, in Single race.
+2. Up to four cars, in Single race and in the cup. The contact and the drawing are made for two today, so this is the larger piece.
 
 ### 6. Cars as mods
 
@@ -109,9 +114,14 @@ The physics of a car is already a list of numbers. The body is the hard part: th
 
 ### 7. Online
 
-1. Ghosts of other players: the runs are already small and can be checked.
-2. Private rooms with reconnection, as in It's Poo Time.
-3. Live cars, with the network module of Racer-Game (tested there with 8 players).
+**Built, taken over from the new version of the original (December 2026):** a race for two over the network, with contact, on every stage and with every car ([docs/race.md](docs/race.md)). Each computer drives its own car and works out the other one with the same physics, so hits are felt at once. It goes straight from browser to browser, and over our small server where that is not possible. Room, menu during the race and result are in our style.
+
+**Still open, in this order:**
+
+1. An entry in the menu page *Online*, the choice of the stage for a room, and online in the release. Today only the address `/?race=` leads there.
+2. Four instead of two, after step 5.
+3. The search for a stranger, and voice chat. Both came along below the surface and are tested; their pages did not, because they have the look of the original.
+4. Ghosts of other players: the runs are already small and can be checked.
 
 ### 8. Steam, 9. Phone
 
@@ -123,4 +133,4 @@ The physics of a car is already a list of numbers. The body is the hard part: th
 
 - The final name.
 - Do mods run code, or only data? Data is safe; code needs a sandbox. Proposal: data first.
-- A server for live races: which one, and who pays for it.
+- A server for live races: the program is there (`tools/serve.ts`), and most races do not even pass through it. Open is where it runs. On Steam, its own network could take its place.

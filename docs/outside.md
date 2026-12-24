@@ -23,11 +23,11 @@ The ground shader calls `beside_sky(rel)` and multiplies its soft light with it.
 
 ## Lamps
 
-- `F.lamps` = head lamps, lamp pod, brake lamps, tail lamps, 0 to 1.
+- `F.lamps` = head lamps, lamp pod, brake lamps, tail lamps, 0 to 1. `F.burns` = which of them are still whole, one bit each (`burning()` in `src/damage/parts.ts`): the six in front from left to right, then the left and the right tail lamp. A broken one gives no light on the road, in the mist and in the drops and shows a dark lens, the others go on burning.
 - `beside_lamps_ground()` and `beside_lamps()` light the ground and the plants. The four front beams have the lobes of the film. The long streaks on the wet road are a stretched highlight for each lamp. The picture in the puddles comes from the mirrored car, so both do not count the same light twice.
 - `beside_lens()` draws a burning lens: reflector behind ribbed glass. The hot place wanders with the eye, the ribs disappear when they get finer than a pixel. The baked emission is the same from every side and would be a white disc.
 - `outside_air` adds the light that the mist scatters towards the eye. Single scattering, along the ray only the angle seen from the lamp counts: the beams of the front lamps have a closed form, the halo of tail lamps, flame and lenses is taken at four places along the ray. The mist behind the car gets thicker with its speed. The pass runs before the fog, which would dim the glow a second time: the result is divided by what the fog lets through.
-- A backfire lights the mist for .13 s. `Outside.flame` holds the length of the flame in metres.
+- A backfire lights road, plants, bodywork and underbody (`beside_flame`, up to 3 m) and the mist around it. `F.flame` = its light per steradian and how far behind the pipe it comes from, out of `src/render/flames.ts` ([fx.md](fx.md#backfires)). In puddles it is mirrored as a flame of its own, so the wet part of the road takes no light from it here. For the car itself (`beside_flame_car`) the flame is a ball of light and no point: from near it also reaches what stands edge-on to it, like the pipe that it comes from, and bare metal shines in it.
 
 ## Wheels in motion
 
@@ -58,6 +58,11 @@ The best run drives along as a car that one can look through. `game.ghost` is it
 - In front of the lens it dissolves between 5 and 1.5 m.
 - It costs .15 to .4 ms of a picture of 8 to 10 ms (12 m ahead, 1920 x 1080, preset high, RTX 4060 of a laptop, before it was lit by the air). On an Apple chip nothing could be measured: 0 ± .15 ms of 12.8.
 - Known limit: the mist is put on by depth, and the depth is that of the ghost. What shines through it in thick mist is a little too clear.
+
+## Two cars
+
+On the page of an [online race](race.md) the opponent has all of this too: shade, light of his lamps, tracks, wheels in motion, glow in the mist. `src/render/two.ts` writes the functions of `outside_light.wgsl` a second time for the car of the opponent (`F.other…` instead of `F.car…`); under the old name stand the two together. The strip of the tracks holds the marks of eight wheels.
+When the cars cannot touch, he fades where one would drive into the other, and a camera that stands inside or right behind him sees through him.
 
 ## Chase camera
 

@@ -29,7 +29,7 @@ export class Files extends Loader {
   /** bytes of every file that have arrived; the files that count for the progress */ private got = new Map<string, number>(); private counted = new Set<string>(); private sum = 0; private all = 0; private wire = false;
 
   override async init(made: Made | null = null) {
-    this.made = made; let list: List; try { const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) return; list = await r.json() as List; } catch { return; }
+    this.made = made; let list: List; try { const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) { void r.body?.cancel(); return; } list = await r.json() as List; } catch { return; }
     this.part = list.part; this.items = list.files.filter(q => !OWN.test(q.path)); for (const q of this.items) this.byPath.set(q.path, q); await this.open();
   }
   override hash(path: string) { return this.byPath.get(path)?.hash ?? null; }

@@ -8,6 +8,7 @@ import type { DamageNow } from '../damage/types';
 import type { Loader } from '../core/loader';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
+import type { Broken, Past } from '../fx/steam';
 
 /** Everything a frame depends on. */
 export interface FrameInput {
@@ -17,7 +18,7 @@ export interface FrameInput {
   /** 0 = closed clouds .. 1 = the sun of the film; unit vector to the sun; its irradiance at normal incidence; brightness of the sky, fog and rain (1 = film) */
   sun: number; sunDir: Vec3; sunColor: Vec3; sky: number; fog: number; rain: number;
   /** strength of the haze in front of the sun: .8 in the cockpit shot of the film, .45 at its end */
-  haze?: number; wind: Vec3;
+  haze?: number; wind: Vec3; /** its mean, without the gusts: what stays in the air for a while drifts with it, m/s */ breeze?: Vec3;
   /** car space to world, speed in m/s, place on the stage */
   car: Mat4; speed: number; sd: [number, number];
   /** the stage that is seen: height of the ground, for what falls on it and flies over it */
@@ -36,13 +37,22 @@ export interface FrameInput {
   state?: CarState | null; events?: readonly CarEvent[];
   /** what is bent and broken, and the moment of it that is to be seen (seconds on the tape; runs backwards in a replay that is wound back). none = the car is whole */
   damage?: DamageNow | null;
+  /** where the car was before, on the same clock: its smoke stays in the air there. none = as if it had always moved as it does now */
+  past?: Past | null;
+  /** more cars whose engine may steam (fx/steam.ts) */
+  others?: readonly Broken[] | null;
   /** the car of the best run: car space to world, its state, how clearly it may be seen 0 … 1 */
   ghost?: { car: Mat4; state: CarState; show: number } | null;
+  /** online race: the car of the opponent, his blows and dents, how clearly it may be seen 0 … 1 */
+  rival?: RivalInput | null;
   /** the camera has jumped: forget the pictures of the past */
   cut?: boolean;
   /** lens, film stock and print (default: HERO in the cockpit, OUTSIDE elsewhere); strength of the grain, 1 = film; how much the exposure follows the light, 1 = film */
   look?: Readonly<FilmLook>; grain?: number; autoExposure?: number;
 }
+
+/** The car of the opponent in one picture. `sd` is the place on the stage as it was baked, `jumped`: it has been put somewhere else. */
+export interface RivalInput { car: Mat4; state: CarState; events: readonly CarEvent[]; damage: DamageNow | null; sd: [number, number]; show: number; jumped: boolean; past?: Past | null }
 
 export type ViewTarget = 'main' | 'mirror' | 'cube' | 'shadow';
 export interface WorldView {
@@ -75,7 +85,7 @@ export interface Piece {
   /** Hooks itself into the renderer; called in a fixed order when everything is loaded. Must work again after it was undone (scene.ts looks for broken parts that way). */
   attach?(): void;
   /** The data of a stage, for pieces that have some. */
-  stage?(q: Stage, loader: Loader): Promise<StageSet>;
+  stage?(q: Stage, loader: Loader, track: Track): Promise<StageSet>;
   /** This stage has no data for it: draw nothing. */
   bare?(): void;
 }

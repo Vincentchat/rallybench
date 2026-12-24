@@ -15,6 +15,7 @@ import { ARCADE, ULTRA, DT, G, HANDS, SIM, type ArcadeParams, type UltraParams, 
 import { Arcade } from './arcade.ts';
 import { Ultra } from './ultra.ts';
 import { asin, atan2, cos, exp, pow, sin, tan } from './num.ts';
+import { carry } from './carry.ts';
 
 export interface DriverMode {
   /** true = the value comes from a stick, wheel or trigger and is passed on more directly */
@@ -40,6 +41,9 @@ export const CURVE = 1.35;
 /** The left foot: how fast it learns the pressure that the tyres hold (1/s, down and up again), and how much it gives way at once when a wheel slips too much. */
 const LOCK = { down: 8, up: 3.5, give: .8 };
 
+/** What the next step depends on; `out` too, the angle of the front wheels goes on from there. */
+const KEPT = ['key', 'gas', 'pedal', 'grip', 'lock', 'lockR', 'tread', 'still', 'wait', 'clutch', 'down', 'reverse', 'side', 'beat'], OUT = ['steer', 'throttle', 'brake', 'handbrake', 'rear', 'clutch'], HAND = ['side', 'ahead', 'turn', 'pitch', 'roll'];
+
 export class Driver {
   readonly out: Controls = newControls(); readonly car: Car;
   private key = 0; private gas = 0; private pedal = 0; private grip = 1; private lock = 1; private lockR = 1; private tread = 0; private still = 0; private wait = 0; private clutch = 0; private down = false;
@@ -50,6 +54,13 @@ export class Driver {
 
   constructor(car: Car, hands: HandParams = HANDS, ultra: UltraParams = ULTRA, arcade: ArcadeParams = ARCADE) { this.car = car; this.hands = hands; this.ultra = new Ultra(car, ultra); this.arcade = new Arcade(car, arcade); }
   reset() { this.key = this.gas = this.pedal = this.tread = this.still = this.wait = this.clutch = 0; this.grip = this.lock = this.lockR = 1; this.reverse = this.down = false; const o = this.out; o.steer = o.throttle = o.brake = o.handbrake = o.clutch = 0; o.rear = 1; o.hand = null; this.side = this.beat = 0; this.ultra.reset(); this.arcade.reset(); this.car.glow = 0; }
+
+  /** The state as numbers, see Car.carry. */
+  carry(a: Float32Array, o: number, read: boolean): number {
+    this.beat &= 7; o = carry(this.out, OUT, a, carry(this, KEPT, a, o, read), read); o = this.ultra.carry(a, this.arcade.carry(a, o, read), read);
+    // whose hand is on the car: of nobody, of the arcade mode, of Ultra arcade
+    const hands = [null, this.arcade.hand, this.ultra.hand]; if (read) this.out.hand = hands[a[o]] ?? null; else a[o] = Math.max(0, hands.indexOf(this.out.hand ?? null)); const h = hands[a[o]]; o++; if (h) return carry(h, HAND, a, o, read); if (!read) a.fill(0, o, o + HAND.length); return o + HAND.length;
+  }
 
   /** Angle of the front wheels at which the front tyres roll without slip. */
   freeAngle(): number { const c = this.car, v = c.speed, side = c.sideSpeed - c.rot[2] * (c.p.yFront - c.p.cgY); return atan2(side, Math.max(Math.abs(v), 2.5)) * sst(1.5, 5, v); }

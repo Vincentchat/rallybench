@@ -109,10 +109,13 @@
 .menu.pause .main { inset: 0; align-items: center; justify-content: center; gap: 0; } .menu.pause h2 { font-size: var(--title); font-weight: 800; line-height: 1; letter-spacing: -.035em; } .ui .menu.pause .main > p { margin: .14rem 0 .34rem; }
 .menu .stack { width: 4.4rem; display: grid; gap: .12rem; } .ui .menu .stack .button { height: .72rem; padding: 0 .26rem; justify-content: flex-start; gap: .2rem; } .ui .menu .stack .button.sel { background: var(--sign); box-shadow: none; }
 
+/* an online race goes on behind it */
+.menu.pause.held { backdrop-filter: none; }
+
 /* ---- results */
 .menu .score { position: absolute; right: var(--edge); top: .46rem; text-align: right; font-size: var(--title); font-weight: 800; line-height: 1; letter-spacing: -.02em; color: var(--sign); text-shadow: 0 .02rem .14rem rgba(0, 0, 0, .55); }
 .menu .score div { display: flex; justify-content: flex-end; gap: .08rem; margin-top: .14rem; } .menu .score b { padding: 0 .16rem; font-size: var(--row); line-height: .44rem; letter-spacing: -.01em; background: var(--sign); color: var(--ink); text-shadow: none; }
-.menu .panel.results { flex: 0 1 auto; min-height: 0; width: 5rem; max-width: 100%; padding: 0 .28rem; display: flex; flex-direction: column; } .menu .results .lines { min-height: 0; overflow: hidden auto; scrollbar-width: none; margin: 0 -.28rem; padding: 0 .28rem; } .menu .results .line:last-child { border-bottom: 0; } .menu .results .seg { flex: none; margin: 0 -.28rem; }
+.menu .panel.results { flex: 0 1 auto; min-height: 0; width: 5rem; max-width: 100%; padding: 0 .28rem; display: flex; flex-direction: column; } .menu .results .lines { min-height: 0; overflow: hidden auto; scrollbar-width: none; margin: 0 -.28rem; padding: 0 .28rem; } .menu .results .line:last-child { border-bottom: 0; } .menu .results .seg { flex: none; margin: 0 -.28rem; } .menu .results h2 { flex: none; font-size: var(--name); line-height: .72rem; }
 .menu.fresh :is(.results, .score, .bar) { animation: rise .35s both; } .menu.fresh .results { animation-delay: .1s; } .menu.fresh .bar { animation-delay: .2s; } @keyframes rise { from { opacity: 0; transform: translateY(.2rem); } }
 
 /* ---- name of the driver */

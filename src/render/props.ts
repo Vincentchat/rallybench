@@ -1,4 +1,5 @@
 /** Things beside the road: marker posts, snow poles, tape, arrow boards, signs, fences, culverts, timber. Data: pipeline/stage (docs/stage.md), shader: wgsl/props.wgsl. */
+import type { CarEvent, CarState } from '../types';
 import type { Loader } from '../core/loader';
 import { Pipes } from '../core/pipes';
 import { bufferOf, shader } from '../core/gpu';
@@ -8,6 +9,8 @@ import type { FrameInput, Piece as Part, StageSet, WorldPart, WorldView } from '
 import { SHARED_GROUND } from './shared';
 import type { Track } from '../world/track';
 import type { Stage } from '../world/stages';
+import { WIDE as RACE_STAGE } from '../world/wide';
+import { wideProps } from './wide';
 import code from './wgsl/props.wgsl?raw';
 
 /** opaque = boards, posts, timber; thin = round sticks; tape = two-sided ribbons; wire = fence wires, only near the camera of the picture */
@@ -95,7 +98,7 @@ const len = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z);
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: readonly number[], b: readonly number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** Quaternion to rows of the turn. */
 const matrix = ([x, y, z, w]: number[]) => [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
-interface Thrown { solid: number; t0: number; flight: Flight; /** place of the car at that moment */ x: number; y: number; moves: boolean }
+interface Thrown { /** it was the car of the opponent (online race) */ his: boolean; solid: number; t0: number; flight: Flight; /** place of the car at that moment */ x: number; y: number; moves: boolean }
 
 /** The things of one stage. */
 interface Placed { group: GPUBindGroup; meta: PropsMeta; vb: GPUBuffer; at: GPUBuffer; ib: GPUBuffer; poseBuf: GPUBuffer; poses: Float32Array<ArrayBuffer>; pieces: Piece[]; rows: Map<number, number> }
@@ -124,8 +127,9 @@ export class Props implements WorldPart, Part {
   }
 
   /** The things of a stage. */
-  async stage(q: Stage, loader: Loader): Promise<StageSet> {
+  async stage(q: Stage, loader: Loader, track: Track): Promise<StageSet> {
     const d = this.R.gpu.device, U = GPUBufferUsage, p = await loader.pack<PropsMeta>(q.dir + 'props.pack'), m = p.meta, [vb, wh, ib, pc] = await Promise.all([p.bytes('vb'), p.bytes('wh'), p.bytes('ib'), p.get<Float32Array>('pieces')]), pieces: Piece[] = [], rows = new Map<number, number>();
+    if (RACE_STAGE) wideProps(vb, new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength / 4), pc, m.nodes, track);
     const nodes = new Float32Array(m.nodes.length * 8); m.nodes.forEach((n, i) => { nodes.set(n.lo, i * 8); nodes.set(n.size, i * 8 + 4); for (const q of n.draws) q.node = i; });
     const n = pc.length / PIECE, poses = new Float32Array(Math.max(1, n + 1) * ROW);                       // one row more than pieces: the last one looks for its neighbour
     for (let i = 0; i < n; i++) { const q = pc.subarray(i * PIECE, (i + 1) * PIECE), solid = Math.round(q[3]), top = Array.from(q.subarray(6, 9)); pieces.push({ solid, type: m.pieceTypes[q[4]] ?? '', x: q[0], y: q[1], z: q[2], height: len(top[0], top[1], top[2]), half: q[5], top, side: Array.from(q.subarray(9, 12)) }); rows.set(solid, i); poses.set([q[0], q[1], q[2], 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], i * ROW); }
@@ -152,14 +156,16 @@ export class Props implements WorldPart, Part {
     const c = i.state; if (!c) return; let d = this.last === this.last ? c.t - this.last : 0; const way = len(c.x - this.lx, c.y - this.ly), was = this.clock;
     // the clock of the car starts again when it is put back on the road: ours goes on, unless this is another run
     if (Math.abs(d) > .5) { if (way > 60 || (d < 0 && c.s < 12)) { this.reset(); d = 0; } else d = Math.sign(-d) * i.dt; } else if (d < -1e-4 || d > 2.5 * i.dt + .002) this.wound = true; if (this.last !== this.last) this.clock = c.t; this.last = c.t; this.lx = c.x; this.ly = c.y; this.clock += d; const now = this.clock;
-    for (const e of i.events ?? []) {
-      if (e.type !== 'hit' || e.solid === undefined || !this.piece(e.solid) || this.thrown.has(e.solid)) continue; const age = clamp(c.t - e.t, 0, .2), v: [number, number, number] = [e.vx ?? c.vx, e.vy ?? c.vy, e.vz ?? c.vz], old = this.memory.find(q => q.solid === e.solid && q.flight.hit.t === e.t && q.flight.hit.v[0] === v[0]);
-      if (old) { old.t0 = now - age; old.moves = true; this.thrown.set(e.solid, old); continue; } if (this.fresh) { this.memory.length = 0; this.fresh = false; }
-      const x = c.x - v[0] * age, y = c.y - v[1] * age, q: Thrown = { solid: e.solid, t0: now - age, flight: new Flight(this.piece(e.solid)!, { solid: e.solid, t: e.t, v }, { x, y, z: c.z - v[2] * age, yaw: c.yaw - c.yawRate * age, v, age: 0 }, i.track ?? null), x, y, moves: true }; this.memory.push(q); this.thrown.set(e.solid, q);
-    }
+    const other = this.R.his, h = other?.state ?? c; for (const e of i.events ?? []) this.hit(e, c, false, i.track); if (other) for (const e of other.events ?? []) this.hit(e, h, true, i.track);
     // the replay is wound: no events come, but the hits are known
-    for (const q of this.memory) { if (now < q.t0) { if (this.thrown.delete(q.solid)) this.setPiece(q.solid, null); } else if (this.wound && !this.thrown.has(q.solid) && was <= q.t0 + .1 && len(c.x - q.x, c.y - q.y) < 3 + 1.5 * Math.abs(now - q.t0) * c.speed) { this.thrown.set(q.solid, q); q.moves = true; } }
-    for (const q of this.thrown.values()) if (q.moves || d < 0) { q.flight.car = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, v: [c.vx, c.vy, c.vz], age: now - q.t0 }; q.moves = q.flight.at(now - q.t0, this.pose); this.setPiece(q.solid, this.pose); }
+    for (const q of this.memory) { const o = q.his ? h : c; if (now < q.t0) { if (this.thrown.delete(q.solid)) this.setPiece(q.solid, null); } else if (this.wound && !this.thrown.has(q.solid) && was <= q.t0 + .1 && len(o.x - q.x, o.y - q.y) < 3 + 1.5 * Math.abs(now - q.t0) * o.speed) { this.thrown.set(q.solid, q); q.moves = true; } }
+    for (const q of this.thrown.values()) if (q.moves || d < 0) { const o = q.his ? h : c; q.flight.car = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, v: [o.vx, o.vy, o.vz], age: now - q.t0 }; q.moves = q.flight.at(now - q.t0, this.pose); this.setPiece(q.solid, this.pose); }
+  }
+  /** Something falls: c = the car that has hit it. */
+  private hit(e: CarEvent, c: CarState, his: boolean, track: Track | null = null) {
+    if (e.type !== 'hit' || e.solid === undefined || !this.piece(e.solid) || this.thrown.has(e.solid)) return; const now = this.clock, age = clamp(c.t - e.t, 0, .2), v: [number, number, number] = [e.vx ?? c.vx, e.vy ?? c.vy, e.vz ?? c.vz], old = this.memory.find(q => q.solid === e.solid && q.flight.hit.t === e.t && q.flight.hit.v[0] === v[0]);
+    if (old) { old.t0 = now - age; old.moves = true; this.thrown.set(e.solid, old); return; } if (this.fresh) { this.memory.length = 0; this.fresh = false; }
+    const x = c.x - v[0] * age, y = c.y - v[1] * age, q: Thrown = { his, solid: e.solid, t0: now - age, flight: new Flight(this.piece(e.solid)!, { solid: e.solid, t: e.t, v }, { x, y, z: c.z - v[2] * age, yaw: c.yaw - c.yawRate * age, v, age: 0 }, track), x, y, moves: true }; this.memory.push(q); this.thrown.set(e.solid, q);
   }
 
   prepare(i?: FrameInput) { const N = this.now; if (!N) return; if (i) this.fly(i); if (this.to < this.from) return; const o = this.from * ROW; this.R.gpu.queue.writeBuffer(N.poseBuf, o * 4, N.poses, o, (this.to + 1) * ROW - o); this.from = Infinity; this.to = -1; }

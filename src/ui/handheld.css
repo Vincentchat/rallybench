@@ -16,6 +16,9 @@ main > div { position: relative; z-index: 2; }
 .words h1 { font-size: .68rem; font-weight: 700; line-height: 1.08; text-wrap: balance; }
 .words p { margin: .2rem 0 .34rem; text-wrap: pretty; }
 .share { display: block; margin-top: .22rem; padding: .24rem .4rem; border: 0; font: inherit; font-weight: 700; color: var(--ink); background: var(--sign); cursor: pointer; }
+.share b { font-weight: inherit; }
+.share .logo { margin-right: .1rem; vertical-align: -.1em; }
+button.follow { padding: 0; border: 0; font-family: inherit; text-align: left; background: none; cursor: pointer; }
 .handheld input { width: 100%; padding: .12rem; border: 1px solid rgba(239, 234, 221, .4); font: inherit; font-size: 16px; color: inherit; background: none; }
 /* across: the words stand on the left, the car on the right */
 @media (orientation: landscape) {
