@@ -25,9 +25,9 @@ Working title. RallyBench is the base; we bring in only what we need, in small p
 | 2 | **Settings and menu** | the layout below, five graphics levels | done |
 | 3 | **Light sets** | a race can pick clear day, overcast, dusk or night | clear day works on one stage |
 | 4 | **Open Rally identity** | new name, Matthew in the credits, arcade by default | done, the final name is still open |
-| 5 | **Modes and bots** | time attack, single race, cup; bots in levels | races against the clock done; next: one bot on the road, with contact, then up to four cars |
+| 5 | **Modes and bots** | time attack, single race, cup; bots in levels | races against the clock done; next: one bot on the road, with contact, then up to eight cars ([night plan](docs/night-plan.md)) |
 | 6 | **Cars as mods** | a second car, made with a documented path | |
-| 7 | **Online** | live races for two, then four, from our menus | a race for two with contact works, so far by address only |
+| 7 | **Online** | live races for two, then up to eight, from our menus | a race for two with contact works, so far by address only |
 | 8 | **Steam** | Windows app, achievements, Workshop for mods | |
 | 9 | **Phone** | a light version, if step 8 goes well | |
 
@@ -106,7 +106,10 @@ Name, title sign, icons, texts. The code is MIT and the assets are CC BY 4.0: th
 **The order:**
 
 1. One bot that can be seen and touched, on the wide road, in Single race.
-2. Up to four cars, in Single race and in the cup. The contact and the drawing are made for two today, so this is the larger piece.
+2. A rallycross circuit with laps, 13 m wide, as a test track for many cars.
+3. Up to eight cars, in Single race and in the cup. The contact and the drawing are made for two today, so this is the largest piece.
+
+How, with checks and fallbacks: [docs/night-plan.md](docs/night-plan.md).
 
 ### 6. Cars as mods
 
@@ -119,7 +122,7 @@ The physics of a car is already a list of numbers. The body is the hard part: th
 **Still open, in this order:**
 
 1. An entry in the menu page *Online*, the choice of the stage for a room, and online in the release. Today only the address `/?race=` leads there.
-2. Four instead of two, after step 5.
+2. Up to eight instead of two, after step 5, with bots in the empty seats and a way back after a lost connection. **Decided: with a referee.** Players send only their controls; one program drives all cars and tells everybody. It is the same race code as against bots, without a picture. It replaces the race for two as soon as it passes the same tests ([night plan](docs/night-plan.md)).
 3. The search for a stranger, and voice chat. Both came along below the surface and are tested; their pages did not, because they have the look of the original.
 4. Ghosts of other players: the runs are already small and can be checked.
 
@@ -133,4 +136,4 @@ The physics of a car is already a list of numbers. The body is the hard part: th
 
 - The final name.
 - Do mods run code, or only data? Data is safe; code needs a sandbox. Proposal: data first.
-- A server for live races: the program is there (`tools/serve.ts`), and most races do not even pass through it. Open is where it runs. On Steam, its own network could take its place.
+- A server for live races: with the referee, public races run on it (`tools/serve.ts`), so it has to be rented. Open is where. Between friends the PC of one player could be the referee, and on Steam its own network could carry the messages.
