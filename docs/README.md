@@ -21,6 +21,7 @@
 | [car_inside.md](car_inside.md) | Cabin, driver, steering wheel: how the film's scene became shapes, materials and light of the game |
 | [car_outside.md](car_outside.md), [car_under.md](car_under.md), [outside.md](outside.md), [fx.md](fx.md) | The car from outside: its shape and materials; its underbody; shade, lamps, tracks, cameras; spray, mud, smoke, backfires |
 | [film.md](film.md) | The last step of every picture: lens, exposure, halation, film curve, grain, motion blur of the cabin |
+| [photoreal.md](photoreal.md) | **Plan:** contact shadows, ambient occlusion, 200 % render scale, five levels for every setting, and how we get closer to a photo |
 | [audio.md](audio.md) | The synthesiser |
 | [sounds.md](sounds.md) | Whose recordings the crashes and the bangs in the exhaust are made of |
 | [ui.md](ui.md) | Menu, instruments, letters |
