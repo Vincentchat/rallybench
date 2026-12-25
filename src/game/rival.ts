@@ -8,7 +8,8 @@ import type { Track } from '../world/track.ts';
 import { Car, type Controls } from '../physics/car.ts';
 import { Driver, newInput, type DriverMode } from '../physics/driver.ts';
 import { after, copyCar, fromTurn, lerpCar, newCarState, noTurn, toTurn } from '../physics/state.ts';
-import { clear, newBody, type Body } from '../physics/meet.ts';
+import { clear, copyBody, newBody, type Body } from '../physics/meet.ts';
+import { NOBODY } from '../physics/collide.ts';
 import { CAR, CARS, DT, refill } from '../physics/params.ts';
 import { cos, exp, hypot, sin } from '../physics/num.ts';
 
@@ -49,7 +50,8 @@ export class Rival {
   /** what he has knocked over here, and in which step: his own computer tells the same a moment later (Race), until then it may turn out to be a wrong guess */
   private fell: { index: number; tick: number }[] = []; private known = 0;
   /** words that wait, the oldest first: when the clock over there is ahead of ours, the newest one belongs to a step that has not come yet */
-  private words: Float32Array[] = []; private spare: Float32Array[] = []; private inp = newInput(); private mode: DriverMode = { analogSteer: false, analogPedals: false, help: .5, gearbox: 'auto' }; private a = newCarState(); private b = newCarState(); /** what the picture still adds to the guess, m, and as a turn */ private off = new Float64Array(3); private tilt = noTurn(); private jumps = 0; private lean = [0, 0]; private head = [0, 0, 0]; private told = new Map<string, number>(); private start = 0;
+  /** in a race with more than two (net/player.ts): whom he can touch in a step, instead of the own car alone; and where he was in every step, for the others */ near: ((tick: number) => readonly Body[]) | null = null; readonly trace = new Past(); private here = newBody(); /** where he was seen before the news, and whether they have put him somewhere else */ private was = new Float64Array(3); private wasTurn = noTurn(); private put = false; /** posts that he has just knocked over here, for the own car */ readonly down: { index: number; tick: number }[] = [];
+  private words: Float32Array[] = []; private spare: Float32Array[] = []; private inp = newInput(); private mode: DriverMode = { analogSteer: false, analogPedals: false, help: .5, gearbox: 'auto' }; private a = newCarState(); private b = newCarState(); /** what the picture still adds to the guess, m, and as a turn */ private off = new Float64Array(3); private tilt = noTurn(); private jumps = 0; private lean = [0, 0]; private head = [0, 0, 0]; private told = new Map<string, number>(); private start = 0; private one: Body[] = [];
 
   constructor(track: Track) { this.body = new Car(track, structuredClone(CAR)); this.driver = new Driver(this.body); }
   /** Which of the cars he drives. */
@@ -58,7 +60,7 @@ export class Rival {
 
   /** A new race: the car stands at (s, d) and waits; `start` = steps of the countdown. */
   place(s: number, d: number, start: number, driving: Driving = this.driving) {
-    this.equip(driving); this.start = start; this.body.place(s, d); this.driver.reset(); this.body.body.mend(); this.fell.length = this.known = 0; this.spare.push(...this.words.splice(0)); this.heard = -1; this.flags = this.fines = this.jumps = 0; this.straight(); this.told.clear(); this.events.length = 0; this.cuts++; this.lean[0] = this.lean[1] = 0; this.head.fill(0); const i = this.inp; i.steer = i.throttle = i.brake = i.handbrake = i.nitro = 0;
+    this.equip(driving); this.start = start; this.body.place(s, d); this.driver.reset(); this.body.body.mend(); this.fell.length = this.known = this.down.length = 0; this.spare.push(...this.words.splice(0)); this.heard = -1; this.flags = this.fines = this.jumps = 0; this.straight(); this.told.clear(); this.trace.clear(); this.events.length = 0; this.cuts++; this.lean[0] = this.lean[1] = 0; this.head.fill(0); const i = this.inp; i.steer = i.throttle = i.brake = i.handbrake = i.nitro = 0;
     this.body.write(this.a); this.body.write(this.b); copyCar(this.b, this.car);
   }
 
@@ -66,12 +68,19 @@ export class Rival {
   hear(m: Float32Array) { const W = this.words; if (m[H.tick] <= (W.length ? W[W.length - 1][H.tick] : this.heard)) return; const s = this.spare.pop(); if (s?.length === m.length) { s.set(m); W.push(s); } else W.push(m.slice()); if (W.length > 64) this.spare.push(W.shift()!); }
 
   /** Before the own car makes its next steps; `tick` = steps that it has made, world = the own car's list of what lies on the ground. */
-  begin(tick: number, past: Past, world: { readonly broken: Uint8Array; readonly brokenList: readonly number[] }) {
+  begin(tick: number, past: Past, world: { readonly broken: Uint8Array; readonly brokenList: readonly number[] }) { const from = this.open(tick, world); if (from < 0) return; for (let j = from; j < tick; j++) this.again(j, past.get(j), tick); this.shut(); }
+  /** The same in three parts, for a race in which several cars are driven again together (net/player.ts). First he is put where the newest word says. Returns the step from which on his steps have to be made again, −1 = there is no news. */
+  open(tick: number, world: { readonly broken: Uint8Array; readonly brokenList: readonly number[] }): number {
     for (const mine = this.body.body.broken, L = world.brokenList; this.known < L.length; this.known++) mine[L[this.known]] = 1;
-    const W = this.words; while (W.length > 1 && W[1][H.tick] < tick) this.spare.push(W.shift()!); const m = W[0]; if (!m || m[H.tick] >= tick) return; W.shift(); this.spare.push(m);
-    const b = this.b, off = this.off, x = b.x + off[0], y = b.y + off[1], z = b.z + off[2], seen = after(this.tilt, toTurn(b, Q), SEEN), from = Math.max(m[H.tick], tick - PAST + 1); this.stand(world.broken, from, tick); this.take(m);
-    for (let j = from; j < tick; j++) { if (j === tick - 1) this.body.write(this.a); this.step(j, past.get(j), tick); } this.body.write(b); this.miss = hypot(b.x - x + off[0], b.y - y + off[1]);
-    if (m[H.jumps] !== this.jumps || hypot(x - b.x, y - b.y) > FAR) { this.straight(); this.jumps = m[H.jumps]; this.cuts++; } else { off[0] = x - b.x; off[1] = y - b.y; off[2] = z - b.z; after(seen, toTurn(b, Q), this.tilt, true); }
+    const W = this.words; while (W.length > 1 && W[1][H.tick] < tick) this.spare.push(W.shift()!); const m = W[0]; if (!m || m[H.tick] >= tick) return -1; W.shift(); this.spare.push(m);
+    const b = this.b, off = this.off, p = this.was, from = Math.max(m[H.tick], tick - PAST + 1); p[0] = b.x + off[0]; p[1] = b.y + off[1]; p[2] = b.z + off[2]; after(this.tilt, toTurn(b, Q), this.wasTurn); this.put = m[H.jumps] !== this.jumps; this.jumps = m[H.jumps]; this.stand(world.broken, from, tick); this.take(m); return from;
+  }
+  /** One of these steps. */
+  again(j: number, own: Body | null, now: number) { if (j === now - 1) this.body.write(this.a); this.step(j, own, now); }
+  /** He has made them all: the picture passes over from where he was seen. */
+  shut() {
+    const b = this.b, off = this.off, [x, y, z] = this.was; this.body.write(b); this.miss = hypot(b.x - x + off[0], b.y - y + off[1]);
+    if (this.put || hypot(x - b.x, y - b.y) > FAR) { this.straight(); this.cuts++; } else { off[0] = x - b.x; off[1] = y - b.y; off[2] = z - b.z; after(this.wasTurn, toTurn(b, Q), this.tilt, true); }
   }
   /** Posts that fall only in the steps that are made again stand once more, and those that nobody else has seen fall within a second. */
   private stand(world: Uint8Array, from: number, now: number) { const F = this.fell; let n = 0; for (const q of F) { if (world[q.index]) continue; if (q.tick >= from || now - q.tick > 480) this.body.body.broken[q.index] = 0; else F[n++] = q; } F.length = n; }
@@ -81,8 +90,10 @@ export class Rival {
 
   /** The own car makes the step `tick`: this one makes it too. own = the own car just before the contacts of that step, or null when nothing can touch. last = the last step before the picture. */
   follow(tick: number, own: Body | null, last: boolean) { if (last) this.body.write(this.a); this.step(tick, own, tick); if (last) this.body.write(this.b); }
+  /** Where he is before the step `tick`, and what he is about to do: what somebody else runs into in this step. */
+  mark(tick: number) { const o = this.here, b = this.body, u = b.body.drift; copyBody(b, o); if (Math.abs(u[0]) + Math.abs(u[1]) < .2) { o.vel[0] += u[0]; o.vel[1] += u[1]; } this.trace.put(tick, o); }
   private step(j: number, own: Body | null, now: number) {
-    const wait = j < this.start, i = this.inp; let c: Controls; if (this.flags & FLAG.computer) c = this.driver.out; else { i.clutch = wait ? 1 : 0; c = this.driver.step(i, this.mode); if (wait) c.brake = 1; } this.body.body.other = own; this.body.t = j * DT; this.body.step(c); const L = this.body.body.brokenList; if (L.length) { for (const index of L) this.fell.push({ index, tick: j }); L.length = 0; } const E = this.body.events; if (!E.length) return;
+    const wait = j < this.start, i = this.inp; let c: Controls; if (this.flags & FLAG.computer) c = this.driver.out; else { i.clutch = wait ? 1 : 0; c = this.driver.step(i, this.mode); if (wait) c.brake = 1; } this.body.body.others = this.near ? this.near(j) : own ? this.one : NOBODY; if (own) this.one[0] = own; this.body.t = j * DT; this.body.step(c); const L = this.body.body.brokenList; if (L.length) { for (const index of L) { this.fell.push({ index, tick: j }); if (this.near) this.down.push({ index, tick: j }); } L.length = 0; } const E = this.body.events; if (!E.length) return;
     for (const e of E) { if (!GUESSED.has(e.type)) continue; const k = e.type + e.wheel, was = this.told.get(k) ?? -1e9; if (j - was < (e.type === 'backfire' ? SOON : AGAIN)) continue; this.told.set(k, j); if (now - j < OLD) this.events.push(e); } E.length = 0;
   }
 

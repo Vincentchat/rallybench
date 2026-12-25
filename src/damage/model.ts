@@ -55,6 +55,13 @@ export class Damage implements DamageState {
     this.dents.length = this.stars.length = this.bursts.length = this.fate.length = this.jerks.length = this.leans.length = 0; for (let i = 0; i < COUNT; i++) this.fate.push(never(hash(i, 3))); this.steam = Infinity; this.leak = 0; for (const b of this.bent) { b.t = Infinity; b.camber = b.toe = b.back = 0; }
     this.open.clear(); this.blow = this.jerk = null; this.load.fill(0); this.borne.fill(0); this.held.fill(0); this.due.fill(this.next = Infinity); this.by.length = 0; this.dragAt = this.jolt = 0; this.up = NaN; this.crazedBy = null; this.hurt = false; this.version++;
   }
+  /** An exact copy of all that is bent and broken (game/keep.ts keeps the car itself). */
+  copy(): unknown { const { dents, stars, bursts, fate, steam, leak, bent, jerks, open, blow, jerk, leans, load, borne, held, due, next, by, wx, wy, wz, dragAt, tick, crazedBy, jolt, up, hurt } = this; return structuredClone({ dents, stars, bursts, fate, steam, leak, bent, jerks, open, blow, jerk, leans, load, borne, held, due, next, by, wx, wy, wz, dragAt, tick, crazedBy, jolt, up, hurt }); }
+  /** Somebody who knows it better (the referee of an online race) says what the car looks like. */
+  adopt(S: DamageState) {
+    const fill = <T extends object>(a: T[], b: readonly T[]) => { a.length = 0; for (const q of b) a.push({ ...q }); }; this.open.clear(); fill(this.dents, S.dents); fill(this.stars, S.stars); fill(this.bursts, S.bursts); this.fate.forEach((f, i) => Object.assign(f, S.fate[i])); this.bent.forEach((q, i) => Object.assign(q, S.bent[i])); this.steam = S.steam; this.leak = S.leak; this.version++;
+  }
+  restore(copy: unknown) { const me = this as any, c = structuredClone(copy) as any; for (const k in c) { const x = me[k]; if (Array.isArray(x)) { x.length = 0; for (const e of c[k]) x.push(e); } else if (x instanceof Float64Array) x.set(c[k]); else me[k] = c[k]; } this.version++; }
   /** Is anything broken at all? */
   get any() { return this.hurt; }
 

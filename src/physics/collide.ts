@@ -23,10 +23,13 @@ const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;
 /** Bushes and young trees: the car goes through. Bending the stems takes a constant push, throwing them aside grows with the square of the speed: m/s², times thin + thick · radius; and how much a bush at one side turns the car, rad per metre. */
 const BUSH = { thin: .3, thick: 1.6, bend: 1.5, sweep: .011, turn: .2 };
 
+/** Nobody else is on the road. */
+export const NOBODY: readonly Body[] = [];
+
 export class Collider {
   private car: Car; private near: Solid[] = []; private nx = 1e9; private ny = 1e9; private sd: StagePoint = { s: 0, d: 0 };
   /** things that broke away: 1 per index of track.solids, and the list in the order in which it happened */
-  readonly broken: Uint8Array; readonly brokenList: number[] = [];
+  broken: Uint8Array; brokenList: number[] = [];
   /** 0 … 1: branches against the body */
   brush = 0;
   /** velocity of the car before the contacts of this step, world */
@@ -35,13 +38,15 @@ export class Collider {
   private at = -1;
   /** Somebody who wants to know where the body touches something (the dents in the picture). It is only told: nothing of the drive depends on it, and it must not change the car. The object is used again for the next touch. */
   onTouch: ((q: Touch) => void) | null = null; private told: Touch = newTouch();
-  /** The car of the opponent, as long as the two can touch; null = nobody else is on the road. `self` = this car just before the contacts of the step: what the opponent's car runs into. */
-  other: Body | null = null; readonly self: Body = newBody();
+  /** The other cars that this one can touch; none = nobody else is on the road. `self` = this car just before the contacts of the step: what the car of an opponent runs into. */
+  others: readonly Body[] = NOBODY; readonly self: Body = newBody();
   /** what engine, brakes and road have added to the velocity in the last step, and the velocity at its end: who steps first needs to know what the other car is about to do, or a push between two cars would be worth less in one direction */
   readonly drift = new Float64Array(3); private end = new Float64Array(3);
 
   constructor(car: Car) { this.car = car; this.broken = new Uint8Array(car.track.solids.length); }
 
+  /** What falls here lies there as well: all cars of a race have one list of posts. */
+  share(with_: Collider) { this.broken = with_.broken; this.brokenList = with_.brokenList; }
   /** Everything stands again. */
   mend() { this.broken.fill(0); this.brokenList.length = 0; }
   /** The state of the car came from somewhere else: look at the ground below every point again. */
@@ -66,7 +71,7 @@ export class Collider {
   }
 
   step() {
-    const v = this.car.vel, u = this.drift, e = this.end; this.before.set(v); u[0] = v[0] - e[0]; u[1] = v[1] - e[1]; u[2] = v[2] - e[2]; if (this.other) { copyBody(this.car, this.self); meet(this.car, this.other); } this.solids(); this.at = -1; this.ground(); e.set(v);
+    const v = this.car.vel, u = this.drift, e = this.end; this.before.set(v); u[0] = v[0] - e[0]; u[1] = v[1] - e[1]; u[2] = v[2] - e[2]; const O = this.others; if (O.length) { copyBody(this.car, this.self); for (let i = 0; i < O.length; i++) meet(this.car, O[i]); } this.solids(); this.at = -1; this.ground(); e.set(v);
   }
 
   private solids() {

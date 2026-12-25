@@ -28,7 +28,7 @@ export function loadPage(q: Stage): LoadPage {
   const X = new Float32Array(PTS), Y = new Float32Array(PTS), L = new Float32Array(PTS); let map: StageMap | null = null, scale = 1, oy = 0, curve = 0, target = 0, shown = 0, last = performance.now(), dirty = true, end = PTS - 1;                                          // end = the point that is the finish
   const shape = () => {
     const e = curve < .5 ? 4 * curve ** 3 : 1 - (2 - 2 * curve) ** 3 / 2, d: string[] = [], path = (a: number, b: number) => 'M' + d.slice(a, b + 1).join('L');
-    for (let i = 0; i < PTS; i++) { const f = i / (PTS - 1); let x = EDGE + f * (MAP_W - 2 * EDGE), y = MAP_H / 2; if (map) { map.at(f * map.length, pos); x += (EDGE + pos.x * scale - x) * e; y += (oy + pos.y * scale - y) * e; } X[i] = x; Y[i] = y; L[i] = i ? L[i - 1] + Math.hypot(x - X[i - 1], y - Y[i - 1]) : 0; d.push(x.toFixed(1) + ' ' + y.toFixed(1)); }
+    for (let i = 0; i < PTS; i++) { const f = i / (PTS - 1); let x = EDGE + f * (MAP_W - 2 * EDGE), y = MAP_H / 2; if (map) { map.at(map.from + f * map.length, pos); x += (EDGE + pos.x * scale - x) * e; y += (oy + pos.y * scale - y) * e; } X[i] = x; Y[i] = y; L[i] = i ? L[i - 1] + Math.hypot(x - X[i - 1], y - Y[i - 1]) : 0; d.push(x.toFixed(1) + ' ' + y.toFixed(1)); }
     edge.setAttribute('d', path(0, PTS - 1)); road.setAttribute('d', path(0, end)); done.setAttribute('d', path(0, end)); out.setAttribute('d', path(end, PTS - 1)); done.style.strokeDasharray = `${L[end]} ${L[end] + 9}`;
   };
   shape();
@@ -36,7 +36,7 @@ export function loadPage(q: Stage): LoadPage {
     el,
     set(f, s, more) { target = Math.max(target, Math.min(1, f)); if (s) step.set(s); if (more !== undefined) detail.set(more); },
     setMap(m) {
-      map = m; end = Math.round(m.finish / m.length * (PTS - 1)); scale = (MAP_W - 2 * EDGE) / m.w; oy = (MAP_H - m.h * scale) / 2; const n = (v: number) => v.toFixed(1); let t = '';
+      map = m; end = Math.round((m.finish - m.from) / m.length * (PTS - 1)); scale = (MAP_W - 2 * EDGE) / m.w; oy = (MAP_H - m.h * scale) / 2; const n = (v: number) => v.toFixed(1); let t = '';
       /** page coordinates beside the road: `off` to the right of the driving direction, `on` ahead */
       const at = (s: number, off: number, on = 0) => { m.at(s, pos); return [EDGE + pos.x * scale - Math.sin(pos.a) * off + Math.cos(pos.a) * on, oy + pos.y * scale + Math.cos(pos.a) * off + Math.sin(pos.a) * on]; };
       const label = (s: number, off: number, text: string) => { const [x, y] = at(s, off), side = Math.sin(pos.a) * -Math.sign(off); t += `<text x="${n(x)}" y="${n(y)}" class="${side > .45 ? 'start' : side < -.45 ? 'end' : ''}">${text}</text>`; };
@@ -44,7 +44,7 @@ export function loadPage(q: Stage): LoadPage {
       const tight = m.corners.filter(c => c.grade === 1); if (tight.length > 3) tight.forEach((c, i) => label(c.apex, -c.side * 30, String(i + 1)));
       else for (const c of m.corners) if (c.s0 < m.finish - 40) label(c.apex, -c.side * 30, c.grade === 1 ? 'hairpin' : String(c.grade)); if (m.jump) label(m.jump, 30, 'jump');
       for (const s of [...m.splits, m.finish]) { const a = at(s, -14), b = at(s, 14); t += `<path class="split" d="M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}"/>`; }
-      const b = (s: number, off: number, on: number, d: string) => { const [x, y] = at(s, off, on); t += `<g class="post" transform="translate(${n(x)} ${n(y)})">${d}</g>`; }; b(0, 0, -46, START_BOARD); b(m.finish, 44, 0, FINISH_BOARD);
+      const b = (s: number, off: number, on: number, d: string) => { const [x, y] = at(s, off, on); t += `<g class="post" transform="translate(${n(x)} ${n(y)})">${d}</g>`; }; if (!m.from) b(0, 0, -46, START_BOARD); b(m.finish, 44, 0, FINISH_BOARD);
       marks.innerHTML = t; svg.classList.add('known'); dirty = true;
     },
     tick() {

@@ -16,6 +16,10 @@ fn on_car(p: vec3f) -> bool {
   let heave = O.heave[select(0u, 1u, p.x > 0) + select(2u, 0u, p.y > 0)]; return p.z > heave + .035 && abs(abs(p.x) - .78) < .115 && abs(abs(p.y) - 1.23) < .34;
 }
 
+/** The halos of the other cars come as one small picture. */
+@group(1) @binding(0) var small: texture_2d<f32>;
+@fragment fn outside_far(i: FsOut) -> @location(0) vec4f { return vec4f(textureSampleLevel(small, linearClamp, i.uv, 0).rgb, 0); }
+
 /** Multiplies the picture. The car itself is left out by its place. */
 @fragment fn outside_shade(i: FsOut) -> @location(0) vec4f {
   let z = textureLoad(depth, vec2i(i.pos.xy), 0); if (z <= 0) { discard; }
@@ -41,7 +45,7 @@ fn halo(at: vec3f, axis: vec3f, ray: vec3f, len: f32, size: f32, thin: f32) -> f
 }
 /** What the mist adds to the picture. It is drawn before the fog of the world, which would dim it once more: therefore divided by what the fog lets through. */
 @fragment fn outside_air(i: FsOut) -> @location(0) vec4f {
-  let z = textureLoad(depth, vec2i(i.pos.xy), 0); let ray = ray_dir(i.uv - V.jitter.xy); var len = 70.0; var through = 1.0; if (z > 0) { let rel = rel_from_depth(i.uv, z); len = length(rel); through = 1 - fog_between(V.cam, V.cam + rel).amount; }
+  let z = textureLoad(depth, vec2i(i.uv * vec2f(textureDimensions(depth))), 0); let ray = ray_dir(i.uv - V.jitter.xy); var len = 70.0; var through = 1.0; if (z > 0) { let rel = rel_from_depth(i.uv, z); len = length(rel); through = 1 - fog_between(V.cam, V.cam + rel).amount; }
   let car = F.carPos - V.cam; var c = vec3f(0);
   for (var i = 0; i < 2; i++) {
     let s = f32(i) * 2 - 1; let front = O.front[i]; let tail = O.back[i];

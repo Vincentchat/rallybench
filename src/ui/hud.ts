@@ -1,5 +1,4 @@
 /** Everything that lies on the picture during the drive. update() only moves things and switches classes; texts change a few times per corner. */
-import type { RaceView } from '../game/online';
 import type { Driving, HudState } from '../types';
 import { ArcadeHud } from './arcade';
 import { UltraHud } from './ultra';
@@ -8,13 +7,13 @@ import { Counter, Digits } from './digits';
 import { StartClock } from './clock';
 import { Flag, Txt, h, markup } from './dom';
 import { bend } from './drawings';
-import { RaceLine } from './duel';
 import { clock, delta, distance, speed, type Units } from './format';
 import type { Place, StageMap } from './map';
+import { PlaceLine, coat } from './place';
 import { hint, shownPad } from './widgets';
 import { buttonName, padConfig } from '../game/pad';
 import { keyFor, keysOf, keyName } from '../game/keys';
-import { nth, placeAt, type Par } from '../game/race';
+import { nth } from '../game/race';
 
 const DARK = 10, REV0 = 2000, REV1 = 5200;                                                              // rev bar: 10 plain segments up to the first shift light, then the 10 lights of the dash
 const MAP = 250, WARN = 150;                                                                            // width of the map in 1/100 rem; a pace note's bar is full at this distance in metres
@@ -36,12 +35,9 @@ class Pedal {
 export class Hud {
   readonly el = h('div', 'hud');
   units: Units = 'km/h';
-  /** a race: their times on this stage. The splits say the place and the time to the first one, not to the own best run */
-  rivals: Par[] = [];
   /** the player holds a gamepad: the texts name its buttons */
   pad = false;
-  /** the opponent of an online race */
-  race: RaceView | null = null; private line2: RaceLine | null = null; private dot: HTMLElement | null = null;
+  /** the others of a race: their line and their dots on the map */ private places = new PlaceLine(); private crowd = false; private dots: HTMLElement[] = [];
   // time
   private time = new Counter('9:59.9'); private pen = new Txt(); private penOn: Flag; private bestLine = h('div', 'best'); private best = new Txt(); private noBest = new Flag(this.bestLine, 'none'); private split = h('div', 'split'); private sName = new Txt(); private sTime = new Txt(); private sDelta = new Txt(); private sOn = new Flag(this.split, 'on'); private sFast = new Flag(this.split, 'fast'); private seen = 0; private lineEnd = -1; private before = 0; private fined = 0;
   // speed, gear, revs
@@ -70,14 +66,16 @@ export class Hud {
   setMap(m: StageMap) {
     this.stage = m; const k = MAP / m.w, H = m.h * k; let t = '';
     for (const s of [m.start, ...m.splits, m.finish]) { m.at(s, this.pos); const u = Math.sin(this.pos.a) * 6.5, v = Math.cos(this.pos.a) * 6.5, x = this.pos.x * k, y = this.pos.y * k; t += `<path class="tick" d="M${(x + u).toFixed(1)} ${(y - v).toFixed(1)}L${(x - u).toFixed(1)} ${(y + v).toFixed(1)}"/>`; }
-    this.map.querySelector('svg')?.remove(); this.map.prepend(markup(`<svg viewBox="-10 -10 ${(MAP + 20).toFixed(1)} ${(H + 20).toFixed(1)}" style="width:${(MAP + 20) / 100}rem;height:${((H + 20) / 100).toFixed(3)}rem"><path class="under" d="${m.path(k, 0, m.length)}"/><path class="out" d="${m.path(k, m.finish, m.length)}"/><path class="line" d="${m.path(k, 0, m.finish)}"/><path class="done"/>${t}</svg>`)); this.done = this.map.querySelector('.done'); this.lastS = this.doneAt = -1;
+    this.map.querySelector('svg')?.remove(); this.map.prepend(markup(`<svg viewBox="-10 -10 ${(MAP + 20).toFixed(1)} ${(H + 20).toFixed(1)}" style="width:${(MAP + 20) / 100}rem;height:${((H + 20) / 100).toFixed(3)}rem"><path class="under" d="${m.path(k, m.from, m.from + m.length)}"/><path class="out" d="${m.path(k, m.finish, m.from + m.length)}"/><path class="line" d="${m.path(k, m.from, m.finish)}"/><path class="done"/>${t}</svg>`)); this.done = this.map.querySelector('.done'); this.lastS = this.doneAt = -1;
   }
 
-  /** The opponent: a line below the clock and a second dot on the map. */
-  private duel(v: RaceView) {
-    if (!this.line2) { this.line2 = new RaceLine(); const st = this.el.querySelector('.stage')!; st.classList.add('two'); st.append(this.line2.el); this.dot = h('i', 'car his'); this.map.insertBefore(this.dot, this.car); } this.line2.update(v);
-    if (this.stage) { const k = MAP / this.stage.w / 100; this.stage.at(v.progress * this.stage.length, this.pos); this.dot!.style.transform = `translate(${(this.pos.x * k).toFixed(4)}rem,${(this.pos.y * k).toFixed(4)}rem)`; this.dot!.style.opacity = v.left ? '0' : ''; }
+  /** Others drive as well: the place below the clock, and a dot for each of them. */
+  private others(r: HudState['race']) {
+    if (!!r !== this.crowd) { this.crowd = !!r; const st = this.el.querySelector('.stage')!; st.classList.toggle('two', this.crowd); if (r) st.prepend(this.places.el, this.places.end); else { this.places.el.remove(); this.places.end.remove(); } }
+    const n = r?.at.length ?? 0; while (this.dots.length > n) this.dots.pop()!.remove(); while (this.dots.length < n) { const e = h('i', 'car his'); this.map.insertBefore(e, this.car); this.dots.push(e); } if (!r) return; this.places.update(r); r.at.forEach((p, i) => { this.put(this.dots[i], p); const c = coat(r.cars[i]).body; if (this.dots[i].dataset.coat !== c) { this.dots[i].dataset.coat = c; this.dots[i].style.background = c; } });
   }
+  /** A dot on the map; part = 0 … 1 of the whole length. */
+  private put(e: HTMLElement, part: number) { if (!this.stage) return; const k = MAP / this.stage.w / 100; this.stage.at(part * this.stage.length, this.pos); e.style.transform = `translate(${(this.pos.x * k).toFixed(4)}rem,${(this.pos.y * k).toFixed(4)}rem)`; }
   /** Somebody pressed a key or moved the mouse: the replay shows its keys again. */
   touch() { this.touched = performance.now(); }
 
@@ -87,14 +85,14 @@ export class Hud {
   /** rate = speed of the replay: less than 1 in slow motion, 0 while it is held, ±4 while it is wound */
   update(s: HudState, rate = 1) {
     const drive = s.phase === 'drive', go = s.phase === 'countdown', end = s.phase === 'finish';
-    if (s.phase === 'replay') { const on = performance.now() - this.touched < 5000; this.rOn.set(on); if (on) { this.rTime.set(clock(s.time, 1, true)); this.rRate.set(!rate ? 'Held' : Math.abs(rate) > 1 ? `${rate < 0 ? '−' : ''}${Math.round(Math.abs(rate))}×` : rate < .9 ? 'Slow motion' : ''); } return; } this.rOn.set(false); if (this.race) this.duel(this.race);
+    if (s.phase === 'replay') { const on = performance.now() - this.touched < 5000; this.rOn.set(on); if (on) { this.rTime.set(clock(s.time, 1, true)); this.rRate.set(!rate ? 'Held' : Math.abs(rate) > 1 ? `${rate < 0 ? '−' : ''}${Math.round(Math.abs(rate))}×` : rate < .9 ? 'Slow motion' : ''); } return; } this.rOn.set(false); this.others(s.race);
     if (s.time < this.before) this.lineEnd = this.backEnd = -1; this.before = s.time;                     // a new run
     // start: the clock says GO for another second, the first pace note takes its place
     if (go) this.open = s.countdown <= 1; else if (!drive || s.time > .9) this.open = false; this.start.set(go ? s.countdown : this.open ? 0 : null); this.kOn.set(go); if (go && !this.counting) this.keys.replaceChildren(...driveHints(modeOf(s))); this.counting = go; this.wild.update(s.ultra, drive, go); this.weight.update(s.arcade, drive, go);
     // time
     this.time.set(Math.min(s.time, 599.9) * 10); this.penOn.set(s.penalties > 0); if (s.penalties > 0) this.pen.set(`+${s.penalties.toFixed(0)} s`); this.noBest.set(!s.best); if (s.best) this.best.set(clock(s.best));
     let n = 0; for (let i = 0; i < s.splits.length; i++) if (s.splits[i].time > 0) n++;
-    if (n !== this.seen) { if (n > this.seen && drive) { const q = s.splits[n - 1], first = Math.min(...this.rivals.map(r => r.splits[n - 1])), d = this.rivals.length ? q.time - first : q.delta; this.line(this.rivals.length ? nth(placeAt(this.rivals, n - 1, q.time)) : 'Split ' + n, clock(q.time), d === null ? '' : delta(d), (d ?? 0) < 0, s.time + 5); } this.seen = n; }
+    if (n !== this.seen) { if (n > this.seen && drive) { const q = s.splits[n - 1], r = s.race, d = r ? r.ahead ?? (r.behind === null ? null : -r.behind) : q.delta; this.line(r ? nth(r.place) : (s.lap ? 'Lap ' : 'Split ') + n, clock(s.lap ? q.time - (s.splits[n - 2]?.time ?? 0) : q.time), d === null ? '' : delta(d), (d ?? 0) < 0, s.time + 5); } this.seen = n; }
     // a penalty: the car stands on the road again, or it drives on after a cut that has gained time
     const more = s.penalties - this.fined; if (more) { this.fined = s.penalties; if (more > 0 && drive) { if (s.speed < 3) { this.more = more; this.backEnd = s.time + 2.5; } else this.line('Corner cut', '', `+${more.toFixed(0)} s`, false, s.time + 4); } }
     if (end && s.result) { const r = s.result, d = r.previousBest === null ? 0 : r.time - r.previousBest; this.line('Finish', clock(r.time), r.previousBest === null ? '' : delta(d), d < 0, Infinity); }
@@ -106,12 +104,12 @@ export class Hud {
     while (this.lit < lit) this.segs[this.lit++].classList.add('on'); while (this.lit > lit) this.segs[--this.lit].classList.remove('on'); this.shift.set(leds > 8 && s.gear > 0 && s.gear < 6);
     this.corner(drive && !this.open && !s.wrongWay ? s.note : null);
     // map: the dot moves smoothly, the line behind it grows every 8 metres
-    const at = s.progress * (this.stage?.length ?? 0);
+    let at = s.progress * (this.stage?.length ?? 0); if (this.stage && at < this.stage.from) at += this.stage.length;
     if (this.stage && Math.abs(at - this.lastS) > .3) {
       const k = MAP / this.stage.w / 100; this.lastS = at; this.stage.at(at, this.pos); this.car.style.transform = `translate(${(this.pos.x * k).toFixed(4)}rem,${(this.pos.y * k).toFixed(4)}rem)`;
       const d = Math.floor(at / 8); if (d !== this.doneAt) { this.doneAt = d; this.done!.setAttribute('d', this.stage.path(k * 100, this.stage.start, Math.max(this.stage.start, Math.min(this.stage.finish, d * 8)))); }
     }
-    this.togo.set(distance(s.toGo, this.units));
+    this.togo.set(s.lap ? `Lap ${s.lap.now} / ${s.lap.of}` : distance(s.toGo, this.units));
     // alarm
     if (s.offRoad && drive) { if (this.offSince < 0) this.offSince = s.time; } else this.offSince = -1;
     const lost = this.offSince >= 0 && s.time - this.offSince > 2.5, back = s.time < this.backEnd; this.aOn.set(drive && (s.wrongWay || lost || back)); const key = this.pad ? buttonName(shownPad(), padConfig(shownPad()).keys.reset) : keyName(keysOf('reset')[0]); if (drive && s.wrongWay) { this.aText.set('Wrong way'); this.aHelp.set(`Turn round, or press ${key} to be put back (+5 s)`); } else if (lost) { this.aText.set('Off the road'); this.aHelp.set(`${key} puts you back (+5 s)`); } else if (back) { this.aText.set('Back on the road'); this.aHelp.set(`+${this.more.toFixed(0)} s`); }

@@ -1,13 +1,13 @@
 /** The car seen from outside: what it does to its surroundings. See docs/outside.md. */
 import { burning } from '../damage/parts';
-import { shader } from '../core/gpu';
+import { shader, target } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import { HDR, VIEW_BYTES, entry, layoutOf } from './layouts';
 import { MOUTH, type Flames } from './flames';
+import type { OtherCar } from './others';
 import type { FrameInput, Piece, WorldPart } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED } from './shared';
-import { WIDE } from '../world/wide';
 import { Tracks } from './outside_tracks';
 import lightCode from './wgsl/outside_light.wgsl?raw';
 import passCode from './wgsl/outside.wgsl?raw';
@@ -16,8 +16,12 @@ import { GROUND_CODE } from './ground';
 
 /** So far a wheel can rise into its arch before it would come through the metal, m. The physics goes a little further in a ditch, the picture does not. */
 export const ARCH = .1;
+/** The halos of the other cars are drawn into a picture that is so many times smaller. */
+const SMALL = 4;
+/** Metres from the camera up to which the wheels of another car are blurred by their turning, and its lamps have a halo in the mist. */
+const SPIN = 22, GLOW = 140;
 
-/** Numbers for one car. In a race the car of the opponent has them too. */
+/** Numbers for one car. In a race each of the others has them too. */
 class Around {
   readonly uniform: GPUBuffer; readonly data = new Float32Array(16); readonly wheels = new Float32Array(32); readonly wheelBuf: GPUBuffer; group!: GPUBindGroup; bound: GPUTexture | null = null; wheelGroup!: GPUBindGroup; wheelBound: GPUTexture | null = null;
   constructor(private d: GPUDevice) { const usage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST; this.uniform = d.createBuffer({ size: this.data.byteLength, usage, label: 'outside' }); this.wheelBuf = d.createBuffer({ size: this.wheels.byteLength, usage, label: 'wheels' }); }
@@ -40,25 +44,27 @@ class Around {
 
 export class Outside implements WorldPart, Piece {
   private tracks!: Tracks;
-  readonly name = 'outside'; private layout: GPUBindGroupLayout; private shade!: GPURenderPipeline; private air!: GPURenderPipeline; private box = [0, 0, 0, 0]; private own: Around; private his: Around | null; private wheelLayout: GPUBindGroupLayout; private wheelPipe!: GPURenderPipeline;
+  readonly name = 'outside'; private layout: GPUBindGroupLayout; private shade!: GPURenderPipeline; private air!: GPURenderPipeline; private far!: GPURenderPipeline; private small: GPUTexture | null = null; private smallGroup!: GPUBindGroup; private smallLayout: GPUBindGroupLayout; private box = [0, 0, 0, 0]; private own: Around; /** those of the others by their numbers */ private his: Around[] = []; private wheelLayout: GPUBindGroupLayout; private wheelPipe!: GPURenderPipeline;
   /** shade: the pass that darkens the finished picture, only as long as the ground does not ask beside_sky() itself; tracks: only when the ground reads them */
   readonly options = { shade: !GROUND_CODE.includes('beside_sky('), glow: true, wheels: true, tracks: GROUND_CODE.includes('tyre_tracks(') };
 
-  constructor(private R: Renderer) { this.layout = layoutOf(R.gpu, 'outside', [entry.tex(0, 'depth', '2d', 2), entry.uni(1, false, 2)]); this.wheelLayout = layoutOf(R.gpu, 'wheels', [entry.tex(0, 'depth', '2d', 2), entry.tex(1, 'float', '2d', 2), entry.uni(2, false, 2)]); this.own = new Around(R.gpu.device); this.his = WIDE ? new Around(R.gpu.device) : null; }
+  constructor(private R: Renderer) { this.smallLayout = layoutOf(R.gpu, 'halos', [entry.tex(0, 'float', '2d', 2)]); this.layout = layoutOf(R.gpu, 'outside', [entry.tex(0, 'depth', '2d', 2), entry.uni(1, false, 2)]); this.wheelLayout = layoutOf(R.gpu, 'wheels', [entry.tex(0, 'depth', '2d', 2), entry.tex(1, 'float', '2d', 2), entry.uni(2, false, 2)]); this.own = new Around(R.gpu.device); }
+  private of(o: OtherCar) { return this.his[o.id] ??= new Around(this.R.gpu.device); }
 
   async load(_: Loader) {
     const R = this.R, d = R.gpu.device, module = shader(d, [SHARED, SHARED.includes('fn beside_sky(') ? '' : lightCode, passCode].join('\n'), 'outside'), layout = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.layout] });
     // the alpha of the picture stays in both: it tells what moves with the car
-    const pipe = (label: string, entryPoint: string, color: GPUBlendComponent) => d.createRenderPipelineAsync({ label, layout, vertex: { module, entryPoint: 'fs_vertex' }, fragment: { module, entryPoint, targets: [{ format: HDR, blend: { color, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }] } });
-    [this.shade, this.air] = await Promise.all([pipe('shade of the car', 'outside_shade', { srcFactor: 'zero', dstFactor: 'src' }), pipe('glow of the lamps', 'outside_air', { srcFactor: 'one', dstFactor: 'one' })]); this.tracks = await Tracks.create(R);
+    const pipe = (label: string, entryPoint: string, color: GPUBlendComponent, own = layout) => d.createRenderPipelineAsync({ label, layout: own, vertex: { module, entryPoint: 'fs_vertex' }, fragment: { module, entryPoint, targets: [{ format: HDR, blend: { color, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }] } });
+    [this.shade, this.air, this.far] = await Promise.all([pipe('shade of the car', 'outside_shade', { srcFactor: 'zero', dstFactor: 'src' }), pipe('glow of the lamps', 'outside_air', { srcFactor: 'one', dstFactor: 'one' }), pipe('glow of the others', 'outside_far', { srcFactor: 'one', dstFactor: 'one' }, d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.smallLayout] }))]); this.tracks = await Tracks.create(R);
     const wheels = shader(d, SHARED + '\n' + wheelCode, 'wheels'); this.wheelPipe = await d.createRenderPipelineAsync({ label: 'wheels in motion', layout: d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.wheelLayout] }), vertex: { module: wheels, entryPoint: 'wheel_vertex' }, fragment: { module: wheels, entryPoint: 'wheel_blur', targets: [{ format: HDR, writeMask: 7 }] } });
   }
   attach() { const R = this.R; R.air.push((enc, i) => this.encode(enc, i)); R.before.push((enc, i) => { if (this.options.tracks) this.tracks.encode(enc, i); }); R.over.unshift((enc, i, picture) => { if (!i.cockpit) this.spin(enc, i, picture, this.own, R.group); });
-    if (this.his) R.behind.push((enc, i, picture) => { if (R.his && R.rival && i.rival!.show > .7) this.spin(enc, R.his, picture, this.his!, R.rival); });
+    // only of the nearest ones: from farther away nobody sees how the picture of a wheel is spread
+    R.behind.push((enc, i, picture) => { for (const o of R.others) if (o.away < SPIN && o.input.show > .7) this.spin(enc, o.his, picture, this.of(o), o.frame); });
   }
   draw() { /* everything happens in passes of its own */ }
 
-  prepare(i: FrameInput) { this.own.prepare(i, 1, this.R.flames); const his = this.R.his; if (his) this.his?.prepare(his, i.rival!.show, this.R.flames2); }
+  prepare(i: FrameInput) { this.own.prepare(i, 1, this.R.flames); for (const o of this.R.others) this.of(o).prepare(o.his, o.input.show, o.flames); }
 
   /** Part of the picture that a box in car space covers, in pixels; false = nothing of it can be seen. */
   private covers(i: FrameInput, lo: number[], hi: number[], W = this.R.rw, H = this.R.rh): boolean {
@@ -72,11 +78,17 @@ export class Outside implements WorldPart, Piece {
   }
 
   private encode(enc: GPUCommandEncoder, i: FrameInput) {
-    const R = this.R, o = this.options, t = R.t, p = enc.beginRenderPass({ label: 'around the car', colorAttachments: [{ view: t.color.createView(), loadOp: 'load', storeOp: 'store' }], timestampWrites: R.timer.pass('car around') });
-    const use = (c: Around, frame: GPUBindGroup) => { if (c.bound !== t.depth) { c.group = R.gpu.device.createBindGroup({ layout: this.layout, entries: [{ binding: 0, resource: t.depth.createView() }, { binding: 1, resource: { buffer: c.uniform } }] }); c.bound = t.depth; } p.setBindGroup(0, frame, [R.main.slot * VIEW_BYTES]); p.setBindGroup(1, c.group); };
-    const glow = (c: Around, i: FrameInput) => { if (o.glow && c.data[4] + c.data[5] + c.data[6] > 0 && this.covers(i, [-9, -9, -2], [9, 45, 5])) { const [x, y, w, h] = this.box; p.setPipeline(this.air); p.setScissorRect(x, y, w, h); p.draw(3); } };
-    use(this.own, R.group); if (o.shade && this.covers(i, [-4.4, -6, -1.5], [4.4, 6, .8])) { const [x, y, w, h] = this.box; p.setPipeline(this.shade); p.setScissorRect(x, y, w, h); p.draw(3); }
-    if (!i.cockpit) glow(this.own, i); if (this.his && R.his && R.rival) { use(this.his, R.rival); glow(this.his, R.his); } p.end();
+    const R = this.R, o = this.options, t = R.t, d = R.gpu.device, off = [R.main.slot * VIEW_BYTES], L = o.glow ? R.others.filter(q => q.away < GLOW) : [];
+    const use = (p: GPURenderPassEncoder, c: Around, frame: GPUBindGroup) => { if (c.bound !== t.depth) { c.group = d.createBindGroup({ layout: this.layout, entries: [{ binding: 0, resource: t.depth.createView() }, { binding: 1, resource: { buffer: c.uniform } }] }); c.bound = t.depth; } p.setBindGroup(0, frame, off); p.setBindGroup(1, c.group); };
+    const glow = (p: GPURenderPassEncoder, c: Around, frame: GPUBindGroup, i: FrameInput, W = R.rw, H = R.rh) => { if (o.glow && c.data[4] + c.data[5] + c.data[6] > 0 && this.covers(i, [-9, -9, -2], [9, 45, 5], W, H)) { const [x, y, w, h] = this.box; use(p, c, frame); p.setPipeline(this.air); p.setScissorRect(x, y, w, h); p.draw(3); } };
+    // each halo can cover the whole picture, and it is soft: those of the others go into a small one first
+    if (L.length) {
+      const w = Math.ceil(R.rw / SMALL), h = Math.ceil(R.rh / SMALL); if (this.small?.width !== w || this.small.height !== h) { this.small?.destroy(); this.small = target(d, { w, h, format: HDR, label: 'halos of the others' }); this.smallGroup = d.createBindGroup({ layout: this.smallLayout, entries: [{ binding: 0, resource: this.small.createView() }] }); }
+      const p = enc.beginRenderPass({ label: 'halos of the others', colorAttachments: [{ view: this.small.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }], timestampWrites: R.timer.pass('halos of the others') }); for (const q of L) glow(p, this.of(q), q.frame, q.his, w, h); p.end();
+    }
+    const p = enc.beginRenderPass({ label: 'around the car', colorAttachments: [{ view: t.color.createView(), loadOp: 'load', storeOp: 'store' }], timestampWrites: R.timer.pass('car around') });
+    if (o.shade && this.covers(i, [-4.4, -6, -1.5], [4.4, 6, .8])) { const [x, y, w, h] = this.box; use(p, this.own, R.group); p.setPipeline(this.shade); p.setScissorRect(x, y, w, h); p.draw(3); }
+    if (!i.cockpit) glow(p, this.own, R.group, i); if (L.length) { p.setBindGroup(0, R.group, off); p.setBindGroup(1, this.smallGroup); p.setPipeline(this.far); p.setScissorRect(0, 0, R.rw, R.rh); p.draw(3); } p.end();
   }
 
   /** Rims and tyres are spread along their way around the axle, like the shutter of a camera does it. Before the spray is drawn over them. */

@@ -8,10 +8,10 @@ import type { Car } from './car.ts';
 import { CAR, DT } from './params.ts';
 import { hypot } from './num.ts';
 
-/** Instead of an index in track.solids: the other car. The damage gets one number per quarter of the car, OTHER … OTHER + 3, so that two places that touch at the same time keep apart. */
+/** Instead of an index in track.solids: another car. The damage gets one number per quarter of the own car and per opponent, OTHER + 4 · id … + 3, so that two places that touch at the same time keep apart. */
 export const OTHER = 2e6;
-/** What a contact needs to know of a car: centre of mass and its velocity in the world, turning in car space, axes (right, forward, up). `Car` fits. gentle: nobody has driven it to where it is, so it does not hit (SOFT). */
-export interface Body { readonly pos: Float64Array; readonly vel: Float64Array; readonly rot: Float64Array; readonly R: Float64Array; gentle?: boolean }
+/** What a contact needs to know of a car: centre of mass and its velocity in the world, turning in car space, axes (right, forward, up). `Car` fits. gentle: nobody has driven it to where it is, so it does not hit (SOFT). id: which car of the race it is, missing = there is only one. */
+export interface Body { readonly pos: Float64Array; readonly vel: Float64Array; readonly rot: Float64Array; readonly R: Float64Array; gentle?: boolean; id?: number }
 export const newBody = (): Body => ({ pos: new Float64Array(3), vel: new Float64Array(3), rot: new Float64Array(3), R: new Float64Array(9) });
 export function copyBody(a: Body, o: Body) { o.pos.set(a.pos); o.vel.set(a.vel); o.rot.set(a.rot); o.R.set(a.R); }
 
@@ -83,14 +83,14 @@ export function meet(c: Car, o: Body) {
   }
   if (o.gentle) { const x = v[0] - c.vel[0], y = v[1] - c.vel[1], k = Math.min(1, SOFT.slow * DT / Math.max(hypot(x, y), 1e-9)); c.vel[0] += x * k; c.vel[1] += y * k; for (let i = 0; i < 3; i++) c.rot[i] += (w[i] - c.rot[i]) * k; }
   else if (all > 0) {
-    const dx = v[0] - c.vel[0], dy = v[1] - c.vel[1], took = hypot(dx, dy), f = c.body.onTouch, t = told, turn = R[2] * c.rot[0] + R[5] * c.rot[1] + R[8] * c.rot[2], other = Q[2] * o.rot[0] + Q[5] * o.rot[1] + Q[8] * o.rot[2]; let slide = 0, side = 0;
+    const dx = v[0] - c.vel[0], dy = v[1] - c.vel[1], took = hypot(dx, dy), f = c.body.onTouch, t = told, him = OTHER + 4 * (o.id ?? 0), turn = R[2] * c.rot[0] + R[5] * c.rot[1] + R[8] * c.rot[2], other = Q[2] * o.rot[0] + Q[5] * o.rot[1] + Q[8] * o.rot[2]; let slide = 0, side = 0;
     for (let k = 0; k < 28; k += 7) {
       const j = quarter[k]; if (j <= 0) continue; const l = 1 / Math.max(hypot(quarter[k + 3], quarter[k + 4]), 1e-9), nx = quarter[k + 3] * l, ny = quarter[k + 4] * l, half = quarter[k + 5] / j / 2, rx = quarter[k + 1] / j, ry = quarter[k + 2] / j, sx = rx + pos[0] - q[0], sy = ry + pos[1] - q[1];
       // how fast this car slides along the other one there
       let ux = c.vel[0] - turn * ry - o.vel[0] + other * sy, uy = c.vel[1] + turn * rx - o.vel[1] - other * sx; const un = ux * nx + uy * ny; ux -= un * nx; uy -= un * ny; slide = Math.max(slide, hypot(ux, uy)); const px = rx - nx * half, py = ry - ny * half, x = px * R[0] + py * R[1]; side += x * j / all;
-      if (!f) continue; t.solid = OTHER + k / 7; t.r = .5; t.x = x; t.y = px * R[3] + py * R[4] + c.p.cgY; t.z = .5 + h; t.top = clamp(1 + 2 * h, .5, 1.7); t.nx = nx * R[0] + ny * R[1]; t.ny = nx * R[3] + ny * R[4]; t.nz = nx * R[6] + ny * R[7]; t.ux = R[2]; t.uy = R[5]; t.uz = R[8]; t.dv = j * iM; t.sx = ux * R[0] + uy * R[1]; t.sy = ux * R[3] + uy * R[4]; t.sz = ux * R[6] + uy * R[7]; f(t);
+      if (!f) continue; t.solid = him + k / 7; t.r = .5; t.x = x; t.y = px * R[3] + py * R[4] + c.p.cgY; t.z = .5 + h; t.top = clamp(1 + 2 * h, .5, 1.7); t.nx = nx * R[0] + ny * R[1]; t.ny = nx * R[3] + ny * R[4]; t.nz = nx * R[6] + ny * R[7]; t.ux = R[2]; t.uy = R[5]; t.uz = R[8]; t.dv = j * iM; t.sx = ux * R[0] + uy * R[1]; t.sy = ux * R[3] + uy * R[4]; t.sz = ux * R[6] + uy * R[7]; f(t);
     }
-    side = clamp(side / .8, -1, 1); if (took > c.hit) { c.hit = took; c.hitSolid = OTHER; c.hitSide = side; } if (slide > c.scrape) { c.scrape = slide; c.scrapeSolid = OTHER; if (took <= .6) c.hitSide = side; }
+    side = clamp(side / .8, -1, 1); if (took > c.hit) { c.hit = took; c.hitSolid = him; c.hitSide = side; } if (slide > c.scrape) { c.scrape = slide; c.scrapeSolid = him; if (took <= .6) c.hitSide = side; }
     c.vel[0] = v[0]; c.vel[1] = v[1]; for (let k = 0; k < 3; k++) { c.rot[k] = w[k]; c.jolt[k] += dx * R[3 * k] + dy * R[3 * k + 1]; }
   }
   // ---- out of each other, each car by its half

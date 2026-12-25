@@ -7,12 +7,13 @@ import { Textures } from '../core/textures';
 import { cross, dot, halton, mat4, norm, type Mat4, type Vec3 } from '../core/math';
 import { burning } from '../damage/parts';
 import { DEPTH, FRAME_BYTES, HDR, SUN_BYTES, VIEW_BYTES, depthState, entry, layoutOf, MOVE } from './layouts';
-import { WIDE } from '../world/wide';
 import { ViewData } from './view';
 import { Scatter, type ViewOptions } from './scatter';
 import { loadAmbient, type Ambient } from './ambient';
 import { CarLayer } from './cabin';
 import { Flames } from './flames';
+import { Crowd } from './crowd';
+import { Nearest, OtherCar } from './others';
 import { FilmPost, HERO, OUTSIDE } from './post/film';
 import { SHARED } from './shared';
 import type { Stage } from '../world/stages';
@@ -21,6 +22,7 @@ import type { FrameInput, Piece, StageSet, ViewTarget, WorldPart, WorldView } fr
 import passCode from './wgsl/passes.wgsl?raw';
 import taaCode from './wgsl/taa.wgsl?raw';
 import motionCode from './wgsl/motion.wgsl?raw';
+import crowdCode from './wgsl/crowd.wgsl?raw';
 
 export { SHARED } from './shared';
 export type { FrameInput } from './parts';
@@ -29,12 +31,14 @@ export interface SunBaked { volume: GPUTexture; ground: GPUTexture; height: GPUT
 export interface ViewSpec { name: string; target: ViewTarget; /** null = depth only */ format?: GPUTextureFormat | null; /** the camera matrix contains a reflection (mirror, cube faces) */ mirrored?: boolean; far?: number; /** which plants, null = none */ scatter?: Partial<ViewOptions> | null }
 
 const SLOTS = 48;
+/** Numbers of the anti-aliasing: four, then how the own car has moved since the last picture, the seven others, the car of the best run. */
+const TAA_BYTES = 16 + 9 * 64;
 
 export class Renderer {
   readonly textures: Textures; readonly timer: Timer; readonly frameLayout: GPUBindGroupLayout; readonly scatter: Scatter; private frameBuf: GPUBuffer; private viewBuf: GPUBuffer; private sunBuf: GPUBuffer; private frameData = new Float32Array(FRAME_BYTES / 4); private frameU32 = new Uint32Array(this.frameData.buffer);
-  readonly views: ViewData[] = Array.from({ length: SLOTS }, () => new ViewData()); frame = 0; private slots = 0; ambient!: Ambient; group!: GPUBindGroup; /** the same for drawing the car of the opponent and what belongs to it: "the car" is then his; only on the page of a race */ rival: GPUBindGroup | null = null; private rivalBuf: GPUBuffer | null = null; private rivalData = new Float32Array(FRAME_BYTES / 4); private rivalU32 = new Uint32Array(this.rivalData.buffer); private noise: GPUTexture; private samplers: GPUSampler[]; private sunMap: GPUTexture; /** what the sun reaches on this stage; bindFrame() after a change */ sunBaked: SunBaked; /** no such data */ readonly noSun: SunBaked; readonly white: GPUTexture;
+  readonly views: ViewData[] = Array.from({ length: SLOTS }, () => new ViewData()); frame = 0; private slots = 0; ambient!: Ambient; group!: GPUBindGroup; private noise: GPUTexture; private samplers: GPUSampler[]; private sunMap: GPUTexture; /** what the sun reaches on this stage; bindFrame() after a change */ sunBaked: SunBaked; /** no such data */ readonly noSun: SunBaked; readonly white: GPUTexture;
   private pass1: GPUBindGroupLayout; private taaLayout: GPUBindGroupLayout; private mbLayout: GPUBindGroupLayout; private pipes: Record<string, GPURenderPipeline> = {}; private taaBuf: GPUBuffer; private mbBuf: [GPUBuffer, GPUBuffer];
-  t!: Record<'color' | 'depth' | 'fogged' | 'motion' | 'blurA' | 'world', GPUTexture> & { hist: [GPUTexture, GPUTexture] }; opt: RenderOptions = { width: 0, height: 0, scale: 1 }; rw = 0; rh = 0; reset = true; readonly main: WorldView; readonly car: CarLayer; input: FrameInput | null = null; /** the same picture as if the car of the opponent were the own one; null = he cannot be seen */ his: FrameInput | null = null; /** what burns at the exhausts, own car and opponent */ readonly flames = new Flames(); readonly flames2 = new Flames(); film: FilmPost | null = null; /** the last picture before lens and film, for tests */ hdr!: GPUTexture; private blitPipe!: GPURenderPipeline; halfPipe!: GPURenderPipeline; private carPrev = mat4.create(); private ghostPrev = mat4.create(); private ghostSeen = false; private groups = new Map<string, GPUBindGroup>(); private shaftBound: GPUTexture | null = null;
+  t!: Record<'color' | 'depth' | 'fogged' | 'motion' | 'blurA' | 'world', GPUTexture> & { hist: [GPUTexture, GPUTexture] }; opt: RenderOptions = { width: 0, height: 0, scale: 1 }; rw = 0; rh = 0; reset = true; readonly main: WorldView; readonly car: CarLayer; input: FrameInput | null = null; /** the other cars of a race by their numbers (others.ts), those of this picture, the nearest first, and who has a sharp shadow */ readonly cars: OtherCar[] = []; others: OtherCar[] = []; readonly nearest = new Nearest(2); /** what they do to the light around them */ readonly crowd: Crowd; private bare!: GPUBindGroup; /** what burns at the exhaust of the own car */ readonly flames = new Flames(); film: FilmPost | null = null; /** the last picture before lens and film, for tests */ hdr!: GPUTexture; private blitPipe!: GPURenderPipeline; halfPipe!: GPURenderPipeline; private carPrev = mat4.create(); private ghostPrev = mat4.create(); private ghostSeen = false; private groups = new Map<string, GPUBindGroup>(); private shaftBound: GPUTexture | null = null;
   /** everything that stands in the world, drawn in this order */
   readonly parts: WorldPart[] = [];
   /** every view of the world: a part builds its programs for all of them while it loads (core/pipes.ts) */
@@ -47,7 +51,7 @@ export class Renderer {
   readonly air: ((enc: GPUCommandEncoder, i: FrameInput) => void)[] = []; shaft: GPUTexture | null = null;
   /** passes that draw into the finished, blurred picture of the world: water, smoke and dirt in the air, with motion blur and smooth edges of their own (colour only, alpha stays). front = depth of the bonnet when the camera sits in the car */
   readonly over: ((enc: GPUCommandEncoder, i: FrameInput, picture: GPUTexture, front: GPUTexture | null) => void)[] = [];
-  /** the same from every camera, before the cabin comes in front of the world: what belongs to the car of the opponent */
+  /** the same from every camera, before the cabin comes in front of the world: what belongs to the other cars */
   readonly behind: ((enc: GPUCommandEncoder, i: FrameInput, picture: GPUTexture) => void)[] = [];
   /** group 1 of the ground shaders */
   readonly aroundLayout: GPUBindGroupLayout; readonly aroundNone: GPUBindGroup;
@@ -57,8 +61,8 @@ export class Renderer {
 
   constructor(readonly gpu: Gpu) {
     const d = gpu.device, { tex, smp, uni } = entry; this.textures = new Textures(gpu); this.timer = new Timer(gpu);
-    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15)]);
-    this.frameBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame' }); this.viewBuf = d.createBuffer({ size: VIEW_BYTES * SLOTS, usage: 72, label: 'views' }); this.sunBuf = d.createBuffer({ size: SUN_BYTES, usage: 72, label: 'sun' }); if (WIDE) this.rivalBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame, car of the opponent' });
+    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15), tex(16), tex(17)]); this.crowd = new Crowd(gpu);
+    this.frameBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame' }); this.viewBuf = d.createBuffer({ size: VIEW_BYTES * SLOTS, usage: 72, label: 'views' }); this.sunBuf = d.createBuffer({ size: SUN_BYTES, usage: 72, label: 'sun' });
     this.samplers = [d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }), d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }), d.createSampler({ compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' })];
     this.noise = d.createTexture({ size: [NOISE, NOISE], format: 'rgba8unorm', usage: 6, label: 'blue noise' }); this.sunMap = target(d, { w: 16, h: 16, layers: 2, format: DEPTH, label: 'sun map' });
     const one = (dimension: GPUTextureDimension) => { const t = d.createTexture({ size: [1, 1, 1], dimension, format: 'rgba8unorm', usage: 6, label: 'white' }); gpu.queue.writeTexture({ texture: t }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 256 }, [1, 1]); return t; }; this.white = one('2d'); this.sunBaked = this.noSun = { volume: one('3d'), ground: this.white, height: this.white };
@@ -66,7 +70,7 @@ export class Renderer {
     this.scatter = new Scatter(gpu, this.frameLayout, SHARED); this.staged.push({ load: async () => {}, stage: (q, loader, track) => this.scatter.stage(q, loader, track), bare: () => this.scatter.bare() });
     this.main = this.addView({ name: 'main', target: 'main', scatter: { lodMin: 0, lodMax: 3, maxDist: 320, minSize: .0011 } }); this.parts.push(this.plants());
     const F2 = 2; this.pass1 = layoutOf(gpu, 'pass', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2)]); this.taaLayout = layoutOf(gpu, 'taa', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2), uni(3, false, F2)]); this.mbLayout = layoutOf(gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2)]);
-    this.taaBuf = d.createBuffer({ size: 160, usage: 72 }); this.mbBuf = [d.createBuffer({ size: 16, usage: 72 }), d.createBuffer({ size: 16, usage: 72 })];
+    this.taaBuf = d.createBuffer({ size: TAA_BYTES, usage: 72 }); this.mbBuf = [d.createBuffer({ size: 16, usage: 72 }), d.createBuffer({ size: 16, usage: 72 })];
     this.programs = Promise.all([this.build(), blueNoise(gpu, this.noise)]); this.programs.catch(() => { /* load() hears of it */ });
     this.car = new CarLayer(this); this.parts.unshift(this.car.part());
   }
@@ -78,7 +82,7 @@ export class Renderer {
     full('sky', m, 'sky', [HDR], null, depthState(false, 'greater-equal')); full('fog', m, 'fog', [HDR], this.pass1); full('mirrorFog', m, 'mirror_fog', [HDR], this.pass1); full('down', m, 'down', [HDR], this.pass1); full('copy', m, 'copy', [HDR], this.pass1); full('show', m, 'show', [gpu.canvasFormat], this.pass1); full('raw', m, 'raw', [HDR], this.pass1);
     make({ label: 'half', layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.pass1] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: 'copy', targets: [{ format: 'rgba8unorm-srgb' }] } }, p => { this.halfPipe = p; });
     make({ label: 'blit', layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.pass1] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: 'copy_world', targets: [{ format: HDR }, { format: MOVE, writeMask: 0 }] }, depthStencil: depthState(false, 'always') }, p => { this.blitPipe = p; });
-    const fsv = passCode.slice(passCode.indexOf('@vertex'), passCode.indexOf('@fragment')); full('taa', await text(SHARED + taaCode + fsv, 'taa'), 'taa', [HDR, HDR], this.taaLayout); full('blur', await text(SHARED + motionCode + fsv, 'motion blur'), 'blur', [HDR], this.mbLayout); await Promise.all(jobs);
+    const fsv = passCode.slice(passCode.indexOf('@vertex'), passCode.indexOf('@fragment')); full('taa', await text(SHARED + taaCode + fsv, 'taa'), 'taa', [HDR, HDR], this.taaLayout); full('blur', await text(SHARED + motionCode + fsv, 'motion blur'), 'blur', [HDR], this.mbLayout); jobs.push(this.crowd.build(await text(SHARED + crowdCode, 'maps of the others'), this.frameLayout)); await Promise.all(jobs);
   }
 
   /** What all stages share: film, plants, car. */
@@ -90,10 +94,9 @@ export class Renderer {
     const sets = all.flatMap(r => r.status === 'fulfilled' ? [r.value] : []), bad = all.find(r => r.status === 'rejected'), free = () => { for (const s of sets) s.free(); }; if (bad) { free(); throw (bad as PromiseRejectedResult).reason; }
     return { free, show: () => { for (const s of sets) s.show(); this.main.far = q.sight.far; if (this.main.scatter) this.main.scatter.o.maxDist = q.sight.trees; this.bindFrame(); this.reset = true; } };
   }
-  bindFrame() {
-    const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {});
-    const frame = (label: string, buffer: GPUBuffer) => this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }] });
-    this.group = frame('frame', this.frameBuf); if (this.rivalBuf) this.rival = frame('frame, car of the opponent', this.rivalBuf);
+  bindFrame() { this.group = this.frameGroup('frame', this.frameBuf); this.bare = this.frameGroup('frame without the maps of the others', this.frameBuf, false); for (const o of this.cars) o.frame = this.frameGroup(`frame, car ${o.id + 2}`, o.buffer); }
+  private frameGroup(label: string, buffer: GPUBuffer, maps = true): GPUBindGroup {
+    const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {}); return this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }, { binding: 16, resource: v(maps ? this.crowd.lamps : this.white) }, { binding: 17, resource: v(maps ? this.crowd.shade : this.white) }] });
   }
 
   resize(o: RenderOptions) {
@@ -105,18 +108,21 @@ export class Renderer {
 
   /** Uniforms of the frame and of the main view. */
   prepare(i: FrameInput) {
-    this.input = i; if (i.cut) this.reset = true; const r = i.rival; this.his = WIDE && r && r.show > .01 ? { ...i, car: r.car, state: r.state, events: r.events, damage: r.damage, speed: r.state.speed, sd: r.sd, cockpit: false, ghost: null, rival: null, past: r.past, others: null, cut: !!i.cut || r.jumped } : null;
+    this.input = i; if (i.cut) this.reset = true; this.meet(i);
     const f = this.frameData, q = this.gpu.queue, n = this.frame++, j = n % 16 + 1, jx = halton(j, 2) - .5, jy = halton(j, 3) - .5, c = i.car;
-    f.set([...i.sunDir, i.sun, ...i.sunColor, i.sky, c[12], c[13], c[14], i.time, c[0], c[1], c[2], i.rain, c[4], c[5], c[6], 1, c[8], c[9], c[10], i.fog, ...i.road, ...i.wind, 0, i.sd[0], i.sd[1], i.speed, i.dt, i.lamps?.head ?? 0, i.lamps?.aux ?? 0, (i.state?.brake ?? 0) > .04 ? 1 : 0, i.lamps?.tail ?? 0]); this.frameU32[31] = n; this.frameU32[51] = burning(i.damage); const F = this.flames; F.step(i); f[60] = F.light; f[61] = F.place; if (this.rivalBuf) this.two(i, f); q.writeBuffer(this.frameBuf, 0, f);
+    f.set([...i.sunDir, i.sun, ...i.sunColor, i.sky, c[12], c[13], c[14], i.time, c[0], c[1], c[2], i.rain, c[4], c[5], c[6], 1, c[8], c[9], c[10], i.fog, ...i.road, ...i.wind, 0, i.sd[0], i.sd[1], i.speed, i.dt, i.lamps?.head ?? 0, i.lamps?.aux ?? 0, (i.state?.brake ?? 0) > .04 ? 1 : 0, i.lamps?.tail ?? 0]); this.frameU32[31] = n; this.list(i, f, this.frameU32);
     const v = this.main.data; for (const p of this.parts) p.prepare?.(i); v.set(i.camera, { tanX: i.tanX, tanY: i.tanY, near: i.near ?? .08 }, this.rw, this.rh, jx, jy, 0, i.lodScale); if (v.jumped) this.reset = true; this.writeView(this.main.slot);
     if (this.ambient.haze !== (i.haze ?? .8)) { this.ambient.haze = i.haze ?? .8; q.writeBuffer(this.ambient.params, 7 * 16 + 12, new Float32Array([this.ambient.haze])); }
   }
-  /** Two cars: the other one for the shaders of the world, and the whole once more the other way round. */
-  private two(i: FrameInput, f: Float32Array) {
-    const r = i.rival, h = this.rivalData, F = this.flames2; const own = this.frameU32[51]; f.fill(0, 40, 60); this.frameU32[51] = own; f[62] = f[63] = F.count = F.smokes = 0; if (!r || !this.his) return; F.step(this.his); f[62] = F.light * r.show; f[63] = F.place; const c = r.car, L = i.lamps, others = burning(r.damage);
-    f.set([c[12], c[13], c[14], r.show, c[0], c[1], c[2], 0, c[4], c[5], c[6], 0, c[8], c[9], c[10], 0, L?.head ?? 0, L?.aux ?? 0, r.state.brake > .04 ? 1 : 0, L?.tail ?? 0], 40); this.frameU32[51] = own; this.frameU32[55] = others;
-    h.set(f); h.set(f.subarray(40, 43), 8); h.set(f.subarray(44, 47), 12); h.set(f.subarray(48, 51), 16); h.set(f.subarray(52, 55), 20); h.set(r.sd, 32); h[34] = r.state.speed; h.set(f.subarray(56, 60), 36); h.set(f.subarray(8, 11), 40); h[43] = 1; h.set(f.subarray(12, 15), 44); h[47] = 1; h.set(f.subarray(16, 19), 48); h.set(f.subarray(20, 23), 52); h.set(f.subarray(36, 40), 56); h.set(f.subarray(62, 64), 60); h.set(f.subarray(60, 62), 62); this.rivalU32[51] = others; this.rivalU32[55] = own;
-    for (let k = 56; k < 60; k++) f[k] *= r.show; this.gpu.queue.writeBuffer(this.rivalBuf!, 0, h);
+  /** Which other cars are in this picture, and which of them have a sharp shadow. */
+  private meet(i: FrameInput) {
+    const C = this.cars, N = this.nearest; for (const o of C) { o.was = o.seen; o.seen = false; }
+    for (const r of i.rivals ?? []) if (r.show > .01) { while (C.length <= r.id) { const o = new OtherCar(C.length, this.gpu.device); if (this.ambient) o.frame = this.frameGroup(`frame, car ${o.id + 2}`, o.buffer); C.push(o); } C[r.id].meet(i, r); }
+    const L = this.others = C.filter(o => o.seen).sort((a, b) => a.away - b.away); N.share(L, this.car.options.sharp, i.dt, !!i.cut); for (const o of L) { o.slot = N.at(o); o.sharp = o.slot < 0 ? 0 : N.much[o.slot]; }
+  }
+  /** The own car and the list of the others for the shaders of the world, then for each of the others the whole once more in which that one is "the car". */
+  private list(i: FrameInput, f: Float32Array, u: Uint32Array) {
+    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
   }
   /** Finished picture as background of a pass that has a depth buffer; alpha 0 = world. */
   blitInto(p: GPURenderPassEncoder, src: GPUTextureView, offsets: number[]) { p.setPipeline(this.blitPipe); p.setBindGroup(0, this.group, offsets); p.setBindGroup(1, this.pictureGroup(src)); p.draw(3); }
@@ -156,14 +162,14 @@ export class Renderer {
 
   /** The world layer up to the finished, blurred picture in t.world. */
   world(enc: GPUCommandEncoder, i: FrameInput) {
-    const t = this.t, view = this.main.data, v = (x: GPUTexture, m = 0) => x.createView({ baseMipLevel: m, mipLevelCount: 1 }); this.car.encodeShadow(enc, i); for (const f of this.before) f(enc, i); this.car.encodeMask(enc, i);
+    const t = this.t, view = this.main.data, v = (x: GPUTexture, m = 0) => x.createView({ baseMipLevel: m, mipLevelCount: 1 }); this.crowd.encode(enc, this.bare, this.frameU32[41], l => this.timer.pass(l)); this.car.encodeShadow(enc, i); for (const f of this.before) f(enc, i); this.car.encodeMask(enc, i);
     this.encodeView(enc, this.main, v(t.color), v(t.depth));
     for (const f of this.air) f(enc, i); const shaft = this.shaft ?? this.white; if (shaft !== this.shaftBound) { this.groups.delete('fog'); this.shaftBound = shaft; }
     this.fullscreen(enc, 'fog', [v(t.fogged)], this.bind('fog', this.pass1, [v(t.color), v(t.depth), v(shaft)]));
     // resolve over time, blur along the motion
-    const a = this.frame & 1, step = mat4.create(), inv = mat4.create(), r = this.his && i.rival, g = r || i.ghost;
+    const a = this.frame & 1, step = mat4.create(), inv = mat4.create(), g = i.ghost;
     // relative to the cameras: prev = step * (rel + cam) - camPrev
-    const cam = view.pos, f = new Float32Array(40), put = (at: number, now: Mat4, was: Mat4) => { mat4.mul(step, was, mat4.invert(inv, now)); f.set(step, at); for (let k = 0; k < 3; k++) f[at + 12 + k] = step[k] * cam[0] + step[4 + k] * cam[1] + step[8 + k] * cam[2] + step[12 + k] - (cam[k] - view.f[68 + k]); mat4.copy(was, now); }; f[0] = this.reset ? 1 : 0; f[1] = this.opt.scale < .95 ? 1.6 : 2.4; f[2] = this.opt.width; f[3] = this.opt.height; put(4, i.car, this.carPrev); if (g) { if (!this.ghostSeen || r?.jumped) mat4.copy(this.ghostPrev, g.car); put(20, g.car, this.ghostPrev); } this.ghostSeen = !!g; this.gpu.queue.writeBuffer(this.taaBuf, 0, f); this.reset = false;
+    const cam = view.pos, f = new Float32Array(TAA_BYTES / 4), put = (at: number, now: Mat4, was: Mat4) => { mat4.mul(step, was, mat4.invert(inv, now)); f.set(step, at); for (let k = 0; k < 3; k++) f[at + 12 + k] = step[k] * cam[0] + step[4 + k] * cam[1] + step[8 + k] * cam[2] + step[12 + k] - (cam[k] - view.f[68 + k]); mat4.copy(was, now); }; f[0] = this.reset ? 1 : 0; f[1] = this.opt.scale < .95 ? 1.6 : 2.4; f[2] = this.opt.width; f[3] = this.opt.height; put(4, i.car, this.carPrev); for (const o of this.others) { const c = o.input.car; if (!o.was || o.input.jumped) mat4.copy(o.before, c); put(20 + o.id * 16, c, o.before); } if (g) { if (!this.ghostSeen) mat4.copy(this.ghostPrev, g.car); put(20 + 7 * 16, g.car, this.ghostPrev); } this.ghostSeen = !!g; this.gpu.queue.writeBuffer(this.taaBuf, 0, f); this.reset = false;
     this.fullscreen(enc, 'taa', [v(t.hist[a]), v(t.motion)], this.bind('taa' + a, this.taaLayout, [v(t.fogged), v(t.depth), v(t.hist[1 - a]), this.taaBuf]));
     const sh = i.dt > 0 ? i.shutter / Math.max(i.dt, 1 / 240) : 0; this.gpu.queue.writeBuffer(this.mbBuf[0], 0, new Float32Array([sh, 9, 0, .12])); this.gpu.queue.writeBuffer(this.mbBuf[1], 0, new Float32Array([sh, 5, 1, .12]));
     this.fullscreen(enc, 'blur', [v(t.blurA)], this.bind('mb' + a, this.mbLayout, [v(t.hist[a]), v(t.motion), this.mbBuf[0]]), this.main.slot, 'clear', 'blur wide'); this.fullscreen(enc, 'blur', [v(t.world)], this.bind('mb2', this.mbLayout, [v(t.blurA), v(t.motion), this.mbBuf[1]]), this.main.slot, 'clear', 'blur fine'); for (const f of this.behind) f(enc, i, t.world);

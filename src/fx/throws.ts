@@ -26,9 +26,9 @@ export class Throws {
   private sites = new Float64Array(MOST_SITES * SITE); private count = 0;
   readonly track: Track; private done = 0; private last: Burst | null = null; private rest = new Float64Array(11); private hint = NaN; private at = { s: 0, d: 0 }; private c = centrePoint(); private surface = surfacePoint(); private near: Solid[] = []; private slope = { x: 0, y: 0, z: 1 }; private ax = 1; private ay = 0;
 
-  private who: number;
+  private who: number; /** the livery it wears: flakes of paint have these colours (src/game/liveries.ts) */ livery = 0;
 
-  /** who: 1 = the car of the opponent in an online race, whose paint has other colours */
+  /** who: 0 = the own car, else the number of another one in the list of the shaders, from 1 on */
   constructor(track: Track, who = 0) { this.track = track; this.who = who << 8; }
   clear() { this.life++; this.length = this.done = this.count = 0; this.last = null; this.rest.fill(0); }
 
@@ -87,7 +87,7 @@ export class Throws {
   private some(kind: number, n: number, b: Burst, sx: number, sy: number, sz: number, late: number, tint: Three = ASH, own = 0, x = b.x, y = b.y, z = b.z) { if (n <= 0) return; const all = this.rest[kind] + n, k = Math.floor(all); if (k < 3) { this.rest[kind] = all; return; } this.rest[kind] = all - k; this.add(kind, k, b, sx, sy, sz, late, tint, own, x, y, z); }
   private add(kind: number, n: number, b: Burst, sx: number, sy: number, sz: number, late: number, tint: Three = ASH, own = 0, x = b.x, y = b.y, z = b.z) {
     const k = this.length; if (k >= MOST_THROWS || n < 1) return; const f = this.f, u = this.u, o = k * THROW, T = this.track, at = this.at, h = T.sample(at.s, this.c).heading, g = T.normal(at.s, at.d, this.slope, .3);
-    f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = b.force; f[o + 4] = b.vx; f[o + 5] = b.vy; f[o + 6] = b.vz; f[o + 7] = b.slide; f[o + 8] = b.nx; f[o + 9] = b.ny; f[o + 10] = b.nz; u[o + 11] = kind | this.who; f[o + 12] = this.ax; f[o + 13] = this.ay; f[o + 14] = 0; u[o + 15] = Math.imul(Math.floor(b.seed * 4294967295) ^ k, 0x9E3779B1) >>> 0;
+    f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = b.force; f[o + 4] = b.vx; f[o + 5] = b.vy; f[o + 6] = b.vz; f[o + 7] = b.slide; f[o + 8] = b.nx; f[o + 9] = b.ny; f[o + 10] = b.nz; u[o + 11] = kind | this.who | this.livery << 16; f[o + 12] = this.ax; f[o + 13] = this.ay; f[o + 14] = 0; u[o + 15] = Math.imul(Math.floor(b.seed * 4294967295) ^ k, 0x9E3779B1) >>> 0;
     f[o + 16] = sx; f[o + 17] = sy; f[o + 18] = sz; f[o + 19] = late; f[o + 20] = tint[0]; f[o + 21] = tint[1]; f[o + 22] = tint[2]; f[o + 23] = own; f[o + 24] = b.floor - z; f[o + 25] = -g.x / g.z; f[o + 26] = -g.y / g.z; f[o + 27] = b.made === 'wood' || b.made === 'metal' ? 1 : 0; f[o + 28] = at.s; f[o + 29] = at.d; f[o + 30] = Math.sin(h); f[o + 31] = Math.cos(h);
     this.time[k] = b.t; this.bits[k] = Math.min(n, 1200); this.kind[k] = kind; this.site[k] = kind === KIND.spark ? -1 : this.place(b); this.length++;
   }

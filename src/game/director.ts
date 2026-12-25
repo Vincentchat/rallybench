@@ -21,7 +21,7 @@ export class Director {
 
   private views: Shot[] | null = null;
   /** The cameras along the stage, every tripod where it has a free view. */
-  get shots(): Shot[] { return this.views ??= shotsOf(this.track.stage).map(p => { const q = p.d === undefined ? p : { ...p, d: this.track.side(p.d) }; return q.kind === 'stand' ? this.free(q) : q; }); }
+  get shots(): Shot[] { return this.views ??= shotsOf(this.track.stage).map(p => { const q = p.d === undefined || this.track.stage.width ? p : { ...p, d: this.track.side(p.d) }; return q.kind === 'stand' ? this.free(q) : q; }); }
   /** The camera for a car at the place s, or null behind the last one. */
   shotAt(s: number): Shot | null { return this.shots.find(q => s >= q.from && s < q.to) ?? null; }
 
@@ -60,7 +60,7 @@ export class Director {
   private beside(tape: Tape, t: number, solid: number): Shot | null {
     const T = this.track, c = newCarState(), o = T.solids[solid], at = { s: 0, d: 0 }, i0 = Math.round(t / STEP), a = Math.max(i0 - 10, 0), b = Math.min(i0 + 22, this.x.length); tape.at(t, c); const hx = o ? (o.x + c.x) / 2 : c.x, hy = o ? (o.y + c.y) / 2 : c.y, to = o ? Math.atan2(o.x - c.x, o.y - c.y) : Math.atan2(c.vx, c.vy); let best: Shot | null = null, most = .7;
     for (const far of [5.8, 7, 5, 8.5]) for (const by of [58, 75, 40, 95, 115, 135]) for (const side of [1, -1]) {
-      const A = to + side * by * Math.PI / 180, x = hx + Math.sin(A) * far, y = hy + Math.cos(A) * far; T.project(x, y, c.s, at); const { s, d } = at, z = T.height(s, d) + 1.35; if (s < 1 || s > T.length - 1 || Math.abs(d) > 24) continue; let seen = 0, all = 0, free = true;
+      const A = to + side * by * Math.PI / 180, x = hx + Math.sin(A) * far, y = hy + Math.cos(A) * far; T.project(x, y, c.s, at); const { s, d } = at, z = T.height(s, d) + 1.35; if (s !== T.bound(s, 1, 1) || Math.abs(d) > 24) continue; let seen = 0, all = 0, free = true;
       for (let i = a; i < b && free; i++) {
         const dx = x - this.x[i], dy = y - this.y[i], sn = Math.sin(this.yaw[i]), cs = Math.cos(this.yaw[i]); if (Math.abs(dx * cs - dy * sn) < 1.9 && Math.abs(dx * sn + dy * cs) < 3) free = false; if (i < i0 - 3 || i > i0 + 14) continue; all++; let over = !this.behind(dx, dy, i);
         for (const k of [.3, .5, .7]) { T.project(this.x[i] + dx * k, this.y[i] + dy * k, s, at); if (T.height(at.s, at.d) > this.z[i] + .55 + (z - this.z[i] - .55) * k - .15) over = false; } if (over) seen++;
@@ -83,8 +83,8 @@ export class Director {
 
   // ---------------------------------------------------------------- is the car in the picture?
   private choose(shot: Shot, a: number, b: number): Shot {
-    if (this.good(shot, a, b)) return shot; const m = Math.min(b - 1, a + Math.round((b - a) * .55)), side = this.d[m] > 0 ? -1 : 1, s = clamp(this.s[m] + 7, 4, this.track.length - 4);
-    for (const m of [0, 2, -2, 4, -4]) for (const d of [this.track.side(side * 3.1), this.track.side(-side * 3.1)]) { const q: Shot = { name: 'corner', kind: 'stand', from: 0, to: 0, s: clamp(s + m, 4, this.track.length - 4), d, h: 1.35, fov: 30, fov2: 50, near: 9 }; if (this.good(q, a, b) && !this.blocked(q, q.s!, a, b)) return q; }
+    if (this.good(shot, a, b)) return shot; const m = Math.min(b - 1, a + Math.round((b - a) * .55)), side = this.d[m] > 0 ? -1 : 1, s = this.track.bound(this.s[m] + 7, 4, 4);
+    for (const m of [0, 2, -2, 4, -4]) for (const d of [this.track.side(side * 3.1), this.track.side(-side * 3.1)]) { const q: Shot = { name: 'corner', kind: 'stand', from: 0, to: 0, s: this.track.bound(s + m, 4, 4), d, h: 1.35, fov: 30, fov2: 50, near: 9 }; if (this.good(q, a, b) && !this.blocked(q, q.s!, a, b)) return q; }
     return Math.abs(this.d[m]) < this.track.side(3) && this.cuts[this.cuts.length - 1]?.shot === CHASE ? CABIN : CHASE;
   }
 

@@ -8,10 +8,10 @@ import type { Piece, StageSet, WorldPart, WorldView } from './parts';
 import { LENGTH, REACH, reflect, type End } from '../world/ends';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
-import { WIDE, WIDE_CODE } from '../world/wide';
+import { WIDE_CODE } from '../world/wide';
 import { SHARED_GROUND } from './shared';
 import { wideLand, wideRoad, wideWater } from './wide';
-import { trackTexture, tracksCode } from './outside_tracks';
+import { trackTexture } from './outside_tracks';
 import rings from '../rain/rings.wgsl?raw';
 import trackCode from './wgsl/outside_tracks.wgsl?raw';
 import common from './wgsl/road_common.wgsl?raw';
@@ -20,7 +20,7 @@ import landCode from './wgsl/land.wgsl?raw';
 import waterCode from './wgsl/water.wgsl?raw';
 
 /** Text of the shader module of the ground, without SHARED_GROUND in front of it. */
-export const GROUND_CODE = [rings, tracksCode(trackCode), WIDE_CODE, common, roadCode, landCode, waterCode].join('\n');
+export const GROUND_CODE = [rings, trackCode, WIDE_CODE, common, roadCode, landCode, waterCode].join('\n');
 
 interface TexInfo { file: string; size: [number, number]; layers: number; srgb: boolean; compress?: boolean }
 interface RoadMeta { rows: number; cols: number; lods: { first: number; count: number; until: number }[] }
@@ -82,7 +82,7 @@ export class Ground implements WorldPart, Piece {
   async stage(q: Stage, loader: Loader, track: Track): Promise<StageSet> {
     const d = this.R.gpu.device, U = GPUBufferUsage, [road, land] = await Promise.all([loader.pack<RoadMeta>(q.dir + 'road.pack'), loader.pack<LandMeta>(q.dir + 'land.pack')]), roads: Ball[] = [], lands: Box[] = [], waters: Ball[] = [], twice = (s0: number, s1: number) => copies(q.mirror, s0, s1);
     const [rv, ri, rc, lv, li, lc, wv, wi] = await Promise.all([road.bytes('vb'), road.bytes('ib'), road.get<Float32Array>('chunks'), land.bytes('vb'), land.bytes('ib'), land.get<Float32Array>('chunks'), land.get<Float32Array>('water_vb'), land.get<Uint32Array>('water_ib')]);
-    if (WIDE) { wideRoad(rv, rc, (road.meta as RoadMeta & { scale: number }).scale); wideLand(lv, new Uint32Array(li.buffer, li.byteOffset, li.byteLength / 4), lc, track); wideWater(wv, track); }
+    if (q.wide) { wideRoad(rv, rc, (road.meta as RoadMeta & { scale: number }).scale); wideLand(lv, new Uint32Array(li.buffer, li.byteOffset, li.byteLength / 4), lc, track); wideWater(wv, track); }
     const vertex = (a: ArrayBufferView, l: string) => bufferOf(d, a, U.VERTEX, l), index = (a: ArrayBufferView, l: string) => bufferOf(d, a, U.INDEX, l);
     const vb = { road: vertex(rv, 'road vertices'), land: vertex(lv, 'land vertices'), water: vertex(wv, 'ditch vertices') }, ib = { road: index(ri, 'road indices'), land: index(li, 'land indices'), water: index(wi, 'ditch indices') };
     for (let i = 0; i < rc.length / 8; i++) for (const end of twice(rc[i * 8 + 3], rc[i * 8 + 4])) roads.push({ i, end, ...reflect(end, { x: rc[i * 8], y: rc[i * 8 + 1] }), z: rc[i * 8 + 2], r: rc[i * 8 + 5] });

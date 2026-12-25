@@ -9,6 +9,7 @@ import { cleanName } from '../net/name.ts';
 import { decent } from '../net/rude.ts';
 import { Copied, Telling, type Changes } from '../damage/copy.ts';
 import { copyBody, depth, newBody, overlap } from '../physics/meet.ts';
+import { NOBODY } from '../physics/collide.ts';
 import { CAR } from '../physics/params.ts';
 import { newCarState } from '../physics/state.ts';
 import { DT } from '../physics/params.ts';
@@ -87,9 +88,9 @@ export class Online implements Mate {
   /** the server has brought the two together: their first race starts by itself. eyes: does anybody look at this page? */ random = false; eyes = () => true; private first = true; private soon = 0; /** the own wish to wait, not to race again; does he wait for nothing? */ private hold = false; private declined = false; private will = true;
   private line: Line | null = null; private now: () => number; private copy = new Copied(); private telling = new Telling(); private past = new Past(); private size: number; private buf: Float32Array; private board: number;
   private n = 0; private t0 = 0; /** the cars can touch each other in this race: never changes until the finish · they can right now · but without a blow */ private contact = true; private armed = false; private soft = false; private deep = 0; /** the connection has been judged; since when it says something else than `fit` */ private known = false; private doubt = 0; private way = false; private jumps = 0; private looseTo = 0; private loose = false; private heardAt = -1e9; private saidAt = -1e9; private newsAt = -1e9; private keys = ''; private last = 0;
-  /** his drive so far, picture by picture with the tape of the own car */ readonly tape = new Tape(); private taped = newCarState(); private cuts = 0; private pending: CarEvent[] = []; private mine: CarEvent[] = []; private posts = 0; private own = new Float32Array(420); private his = new Float32Array(420); private ownK = 0; private hisK = 0; private evAt = 0;
+  /** his drive so far, picture by picture with the tape of the own car */ readonly tape = new Tape(); private taped = newCarState(); private cuts = 0; private pending: CarEvent[] = []; private mine: CarEvent[] = []; private posts = 0; private own: Float32Array; private his: Float32Array; private ownK = 0; private hisK = 0; private evAt = 0;
 
-  constructor(game: Game, now: () => number = () => performance.now()) { this.game = game; this.now = now; this.rival = new Rival(game.track); this.damage = { state: this.copy, t: 0 }; this.size = wordSize(game.body, game.driver); this.buf = new Float32Array(this.size); this.board = fingerprint(game.track) * 100 + TALK; game.mate = this; }
+  constructor(game: Game, now: () => number = () => performance.now()) { this.game = game; this.now = now; this.rival = new Rival(game.track); const n = Math.ceil((game.stage.finish - game.stage.start) / EVERY) + 2; this.own = new Float32Array(n); this.his = new Float32Array(n); this.damage = { state: this.copy, t: 0 }; this.size = wordSize(game.body, game.driver); this.buf = new Float32Array(this.size); this.board = fingerprint(game.track) * 100 + TALK; game.mate = this; }
 
   // ---------------------------------------------------------------- the room
   /** Somebody has come (his game may still load) or gone. */
@@ -146,17 +147,17 @@ export class Online implements Mate {
   }
 
   // ---------------------------------------------------------------- the steps of the physics (Mate)
-  begin(tick: number) {
-    if (!this.on) return; const R = this.rival, own = this.game.body, was = this.armed ? depth(own, R.body) : 0; this.past.gentle = this.soft; R.begin(tick, this.past, own.body);
+  begin(tick: number, _n = 1) {
+    void _n; if (!this.on) return; const R = this.rival, own = this.game.body, was = this.armed ? depth(own, R.body) : 0; this.past.gentle = this.soft; R.begin(tick, this.past, own.body);
     // who was put back on the road can be touched again after two seconds, but not while one car stands in the other
     this.loose = tick < this.looseTo || (this.loose && overlap(own, R.body)); if (!this.contact || this.loose || R.heard < 0 || R.flags & FLAG.loose || this.last - this.heardAt > QUIET) { this.armed = this.soft = false; return; } if (!this.armed) { this.armed = true; this.soft = overlap(own, R.body); this.deep = 0; return; }
     // only what somebody has driven can hit: not a car that new words have put into the own one, nor one of which nobody knows what it does by now, nor one that stands in the own one when it is heard again
     const deep = depth(own, R.body); if (tick - R.heard > STALE || deep > was + SPRUNG || deep > this.deep + LEAP) this.soft = true; else if (deep < OUT) this.soft = false; this.deep = deep;
   }
   before() {
-    const q = this.game.body.body; if (!this.armed) { q.other = null; return; } const b = this.rival.body, o = this.ahead, u = b.body.drift; copyBody(b, o); if (Math.abs(u[0]) + Math.abs(u[1]) < .2) { o.vel[0] += u[0]; o.vel[1] += u[1]; } o.gentle = this.soft; q.other = o;
+    const q = this.game.body.body; if (!this.armed) { q.others = NOBODY; return; } const b = this.rival.body, o = this.ahead, u = b.body.drift; copyBody(b, o); if (Math.abs(u[0]) + Math.abs(u[1]) < .2) { o.vel[0] += u[0]; o.vel[1] += u[1]; } o.gentle = this.soft; q.others = this.him;
   }
-  private ahead = newBody();
+  private ahead = newBody(); private him = [this.ahead];
   after(tick: number, last: boolean) { if (!this.on) { if (this.parked) this.rival.follow(tick, null, last); return; } const q = this.game.body.body; if (this.armed) this.past.put(tick, q.self); q.self.gentle = this.soft; this.rival.follow(tick, this.armed ? q.self : null, last); }
   show(k: number, dt: number) { if (!this.on) { if (this.parked) this.rival.show(k, dt); return; } this.rival.show(k, dt); if (this.armed) this.rival.apart(this.game.car); }
   stamp() { if (!this.on) return; const R = this.rival, T = this.tape; if (R.cuts !== this.cuts) { this.cuts = R.cuts; T.jump(); } R.stamp(this.taped); T.add(this.taped); }
@@ -186,7 +187,7 @@ export class Online implements Mate {
   /** Both are timed at the same places; the one that is behind tells how much. */
   private gap() {
     const G = this.game, R = this.rival, v = this.view, t = G.time - WAIT * DT, { start: START, finish: FINISH } = G.stage; if (t <= 0) return; const pass = (a: Float32Array, k: number, s: number) => { while (START + k * EVERY <= Math.min(s, FINISH)) a[k++] = t; return k; };
-    this.ownK = pass(this.own, this.ownK, G.car.s); this.hisK = pass(this.his, this.hisK, R.car.s); v.fines = R.fines; v.progress = clamp(R.car.s / G.track.length, 0, 1); const k = Math.min(this.ownK, this.hisK) - 1; if (k > 0) v.gap = this.own[k] + G.hud.penalties - this.his[k] - R.fines;
+    this.ownK = pass(this.own, this.ownK, G.car.s); this.hisK = pass(this.his, this.hisK, R.car.s); v.fines = R.fines; v.progress = G.track.part(R.car.s); const k = Math.min(this.ownK, this.hisK) - 1; if (k > 0) v.gap = this.own[k] + G.hud.penalties - this.his[k] - R.fines;
   }
   /** He is as solid as he feels: while the cars cannot touch he fades where one would drive into the other. */
   private look(t: number, dt: number) {

@@ -28,7 +28,7 @@ const BEND = [13, 7, -720, -6, 120, 137] as const, REST = Array.from({ length: B
 const PANES = [ID.doorL, ID.doorR, ID.quarterL, ID.quarterR, ID.rear];
 type Side = 'pane' | 'shell'; type Pipes = Record<Side | `${Side}_broken` | `${Side}_crack` | `${Side}_crumb`, GPURenderPipeline>;
 
-/** What has become of one windscreen: its cracks, how far its frame has given way, since when it is out. In a race that of the opponent has one of its own. */
+/** What has become of one windscreen: its cracks, how far its frame has given way, since when it is out. In a race every car has one of its own. */
 export class Broken {
   private web = new Web(); private known: Star[] = []; /** the star with which the whole pane went, −1 = none; the older star from which it went later */ private whole = -1; private later = -1; readonly pieces: GPUBuffer; private tiles: GPUTexture; private stars: GPUBuffer; readonly group: GPUBindGroup; private starData = new Float32Array(HEAD + REST.length * 4); private bends = this.starData.subarray(HEAD); private bentBy = 0; private bent = false; /** how far the upper edge of the frame has folded, m */ private fold = 0; /** pieces of cracks */ count = 0; /** seconds since the windscreen fell out, < 0 = it is there */ out = -1; /** to be drawn with the shaders for broken glass */ on = false;
   constructor(private d: GPUDevice, layout: GPUBindGroupLayout) {
@@ -72,7 +72,7 @@ export class Windscreen implements Piece {
     const pipe = (vertex: string, fragment: string, side: Side, broken: boolean, line = false) => d.createRenderPipelineAsync({ label: `windscreen ${fragment}`, layout: d.createPipelineLayout({ bindGroupLayouts: broken ? [...whole, cracks] : whole }), vertex: { module: m, entryPoint: vertex, buffers: [line ? strip : mesh] }, fragment: { module: m, entryPoint: fragment, targets: side === 'shell' ? [{ format: HDR, blend: over }] : [{ format: HDR, ...(line ? { blend: over } : {}) }, { format: MOVE, writeMask: 0 }] }, primitive: { cullMode: 'none', topology: line ? 'triangle-strip' : 'triangle-list' }, depthStencil: depthState(false) });
     const crumbs = (side: Side) => d.createRenderPipelineAsync({ label: `windscreen crumbs ${side}`, layout: d.createPipelineLayout({ bindGroupLayouts: [...whole, cracks] }), vertex: { module: m, entryPoint: 'crumb_vertex' }, fragment: { module: m, entryPoint: side === 'pane' ? 'crumb_fragment' : 'crumb_shell_fragment', targets: side === 'pane' ? [{ format: HDR }, { format: MOVE }] : [{ format: HDR }] }, primitive: { cullMode: 'none' }, depthStencil: depthState() });
     const [a, b, c, e, f, g, h, k] = await Promise.all([pipe('pane_vertex', 'pane_fragment', 'pane', false), pipe('shell_vertex', 'shell_fragment', 'shell', false), pipe('pane_broken_vertex', 'pane_broken', 'pane', true), pipe('shell_broken_vertex', 'shell_broken', 'shell', true), pipe('crack_vertex', 'crack_fragment', 'pane', true, true), pipe('crack_shell_vertex', 'crack_shell_fragment', 'shell', true, true), crumbs('pane'), crumbs('shell')]); this.pipes = { pane: a, shell: b, pane_broken: c, shell_broken: e, pane_crack: f, shell_crack: g, pane_crumb: h, shell_crumb: k }; await windows;
-    this.panes = d.createBuffer({ label: 'panes', size: this.paneData.byteLength, usage: U.UNIFORM | U.COPY_DST }); this.own = new Broken(d, cracks); if (R.car.rival) R.car.rival.glass = new Broken(d, cracks);
+    this.panes = d.createBuffer({ label: 'panes', size: this.paneData.byteLength, usage: U.UNIFORM | U.COPY_DST }); this.own = new Broken(d, cracks); R.car.rivals.glass = () => new Broken(d, cracks);
     const dry = new Web(); for (const seed of [.2, .7]) { dry.add({ x: 0, y: 0, z: 1.1, force: 1, seed }, seed < .5); dry.tiles(dry.stars.length - 1); }       // practice behind the loading screen: so the first crack of a run does not hold up the picture
   }
   attach() { this.R.before.push((enc, i) => this.update(enc, i)); this.R.car.wet = this; }
@@ -84,11 +84,11 @@ export class Windscreen implements Piece {
 
   /** Once per picture, before anything is drawn. Seen from outside the glass is not visible, so its water rests. */
   private update(enc: GPUCommandEncoder, i: FrameInput) {
-    const trial = this.practice = this.trial > 0 && this.trial-- % 2 === 1; this.own.update(i.damage, i.cockpit, trial); if (this.R.his) this.R.car.rival?.glass?.update(this.R.his.damage, false); this.burst(i.damage, trial); if (!i.cockpit) return; const s = i.state, q = this.step; q.dt = i.dt; q.rain = i.rain; q.speed = i.speed; q.ax = s?.ax ?? 0; q.ay = s?.ay ?? 0; q.az = s?.az ?? 0; q.splash = q.splashSide = 0; q.bare = this.own.out > .2; q.wake = this.R.his && i.rival!.show > .5 ? this.wake(this.R.his, i.car) : 0;
+    const trial = this.practice = this.trial > 0 && this.trial-- % 2 === 1; this.own.update(i.damage, i.cockpit, trial); for (const o of this.R.car.rivals.now) this.R.car.rivals.of(o).glass?.update(o.input.damage, false); this.burst(i.damage, trial); if (!i.cockpit) return; const s = i.state, q = this.step; q.dt = i.dt; q.rain = i.rain; q.speed = i.speed; q.ax = s?.ax ?? 0; q.ay = s?.ay ?? 0; q.az = s?.az ?? 0; q.splash = q.splashSide = 0; q.bare = this.own.out > .2; q.wake = 0; for (const o of this.R.others) if (o.input.show > .5) q.wake = Math.max(q.wake, this.wake(o.his, i.car));
     for (const e of i.events ?? []) if (e.type === 'splash' && e.strength > q.splash!) { q.splash = e.strength; q.splashSide = e.side; }
     const t = this.R.timer; this.rain.update(enc, q, 0, { sim: t.pass('rain sim') as GPUComputePassTimestampWrites | undefined, splat: t.pass('rain drops'), mips: t.pass('rain levels') as GPUComputePassTimestampWrites | undefined });
   }
-  /** Online race: how much of the spray of the car in front hits the pane, 0 … 1. car = the own one. */
+  /** A race: how much of the spray of a car in front hits the pane, 0 … 1. car = the own one. */
   private wake(h: FrameInput, car: ArrayLike<number>): number {
     const m = h.car, s = h.state!, o = [0, 1, 2].map(k => car[12 + k] + .8 * car[4 + k] - m[12 + k]), side = m[0] * o[0] + m[1] * o[1] + m[2] * o[2], back = -1.8 - (m[4] * o[0] + m[5] * o[1] + m[6] * o[2]), v = Math.hypot(s.vx, s.vy); if (back < .3 || back > 45 || v < 4 || m[10] < .3) return 0;
     return Math.min(1, (v / 26) ** 1.6 * (.4 + .9 * h.rain) * Math.exp(-back / 11) * 1.5) * Math.exp(-((side / (1.3 + .11 * back)) ** 2));
@@ -110,7 +110,7 @@ export class Windscreen implements Piece {
   outside(p: GPURenderPassEncoder) { this.wiper.draw(p); }
   /** Blurred levels of what lies behind the glass, for the light in the drops. */
   behind(enc: GPUCommandEncoder, picture: GPUTextureView, world: GPUTextureView, width: number, height: number) { this.rain.prepare(enc, picture, width, height, world, this.R.timer.pass('behind') as GPUComputePassTimestampWrites | undefined); }
-  /** From outside: what the glass mirrors, over the cabin behind it. For the car of the opponent with his frame numbers and his glass; fades: he can be seen through, then without the crumbs. */
+  /** From outside: what the glass mirrors, over the cabin behind it. For another car with its frame numbers and its glass; fades: it can be seen through, then without the crumbs. */
   shell(p: GPURenderPassEncoder | GPURenderBundleEncoder, offsets: number[], car: GPUBindGroup, picture: GPUTextureView, cube: GPUTextureView, frame = this.R.group, glass = this.own, fades = false) { this.pane(p, 'shell', offsets, car, picture, cube, frame, glass, fades); }
   /** From inside: over the picture, before the cabin panes. */
   glass(p: GPURenderPassEncoder, offsets: number[], car: GPUBindGroup, picture: GPUTextureView, cube: GPUTextureView) { this.pane(p, 'pane', offsets, car, picture, cube, this.R.group, this.own, false); }

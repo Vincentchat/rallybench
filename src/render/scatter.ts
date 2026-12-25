@@ -10,7 +10,6 @@ import type { Textures } from '../core/textures';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
 import type { StageSet } from './parts';
-import { WIDE } from '../world/wide';
 import { widePlants } from './wide';
 import cullCode from './wgsl/scatter_cull.wgsl?raw';
 import { Cells, type Cone } from './cells';
@@ -68,7 +67,7 @@ export class Scatter {
   /** Where they stand on this stage. */
   async stage(q: Stage, loader: Loader, track: Track): Promise<StageSet> {
     const d = this.gpu.device, V = GPUBufferUsage, sc = await loader.pack<ScatterMeta>(q.dir + 'scatter.pack'), shapes = this.shapes, [inst, sd] = await Promise.all([sc.bytes('inst'), sc.has('sd') ? sc.bytes('sd') : Promise.resolve(new Uint8Array(sc.shape('inst')[0] * 4))]);
-    const n = sc.shape('inst')[0], buckets: Bucket[] = [], word = new Uint32Array(inst.buffer, inst.byteOffset, n * 4), pos = new Float32Array(inst.buffer, inst.byteOffset, n * 4); if (WIDE) widePlants(pos, new Int16Array(sd.buffer, sd.byteOffset, n * 2), track);
+    const n = sc.shape('inst')[0], buckets: Bucket[] = [], word = new Uint32Array(inst.buffer, inst.byteOffset, n * 4), pos = new Float32Array(inst.buffer, inst.byteOffset, n * 4); if (q.wide) widePlants(pos, new Int16Array(sd.buffer, sd.byteOffset, n * 2), track);
     // the slowest changing thing first: which shapes exist
     const names = sc.meta.variants, vf = new Float32Array(names.length * STRIDE), vu = new Uint32Array(vf.buffer), metas = names.map(k => shapes[k] ?? null), cls = new Int32Array(names.length).fill(0);
     sc.meta.classes.forEach((c, ci) => { for (let i = c.first; i < c.first + c.count; i++) cls[word[i * 4 + 3] >>> 24] = ci; });

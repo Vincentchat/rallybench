@@ -12,7 +12,7 @@ struct CarU { cam: vec3f, fill: f32, sunDir: vec3f, sun: f32, sunColor: vec3f, s
 @group(1) @binding(7) var behind: texture_2d<f32>;                         // the finished world behind the glass
 @group(1) @binding(8) var spare: texture_2d<f32>;
 
-/** Only in the pipelines for the car of the opponent while it fades. */
+/** Only in the pipelines for another car while it fades. */
 override FADES: bool = false;
 /** Grain by grain, all parts of the car at the same pixels, so that one does not look into it; the anti-aliasing makes a veil of it. */
 fn faded(pix: vec2f) -> bool { return FADES && noise4(pix, F.frame).w >= C.rival; }
@@ -32,11 +32,12 @@ fn outside_mirror(r: vec3f, rough: f32) -> vec3f { return textureSampleLevel(env
 
 /** Shadow of the car's own parts on itself; the sun is a disc, so the edge gets softer with distance. */
 fn own_shadow(p: vec3f, g: vec3f, pix: vec2f) -> f32 {
+  if (F.sharp <= 0) { return 1; }
   let q = (C.shadow * vec4f(p + g * .004, 1)).xyz; let uv = vec2f(q.x * .5 + .5, .5 - q.y * .5); if (any(uv < vec2f(0)) || any(uv > vec2f(1))) { return 1; }
   let size = vec2f(textureDimensions(carShadow)); let nz = noise4(pix, F.frame); let a = nz.x * 2 * PI; let cs = vec2f(cos(a), sin(a)); var block = 0.0; var cnt = 0.0;
   for (var i = 0; i < 6; i++) { let r = sqrt((f32(i) + nz.y) / 6) * .02; let b = f32(i) * 2.399963; let o = vec2f(cos(b) * cs.x - sin(b) * cs.y, cos(b) * cs.y + sin(b) * cs.x) * r; let z = textureLoad(carShadow, clamp(vec2i((uv + o) * size), vec2i(0), vec2i(size) - 1), 0); if (z > q.z) { block += z; cnt += 1; } }
   if (cnt == 0) { return 1; } let gap = (block / cnt - q.z) * 6.0; let w = clamp(gap * .028 / 5.0, .0008, .02); var s = 0.0;
   for (var i = 0; i < 10; i++) { let r = sqrt((f32(i) + nz.z) / 10) * w; let b = f32(i) * 2.399963; let o = vec2f(cos(b) * cs.x - sin(b) * cs.y, cos(b) * cs.y + sin(b) * cs.x) * r; s += textureSampleCompareLevel(carShadow, shadowCompare, uv + o, q.z); }
-  return s / 10;
+  return mix(1, s / 10, F.sharp);
 }
 

@@ -18,7 +18,7 @@ const TORN = 64;
 const NEAR = 3.4;
 
 /** What the graphics card holds of the steam of one car. */
-interface Plume { steam: Steam; /** the upper side of the car, and which one it is */ top: GPUTexture; shape: number; /** its nozzles, and which ones */ nozzles: GPUBuffer; sets: number; block: GPUBuffer; draws: GPUBuffer; work: GPUBindGroup; made: GPUBindGroup; read: GPUBindGroup; list: GPUBindGroup; /** it is that of the opponent */ his: boolean }
+interface Plume { steam: Steam; /** the upper side of the car, and which one it is */ top: GPUTexture; shape: number; /** its nozzles, and which ones */ nozzles: GPUBuffer; sets: number; block: GPUBuffer; draws: GPUBuffer; work: GPUBindGroup; made: GPUBindGroup; read: GPUBindGroup; list: GPUBindGroup; /** whose it is: number of another car, −1 = the own one */ who: number }
 
 /** Half floats of numbers that are neither tiny nor huge. */
 const halves = (f: Float32Array): Uint16Array<ArrayBuffer> => { const u = new Uint32Array(f.buffer, f.byteOffset, f.length), o = new Uint16Array(f.length); for (let k = 0; k < f.length; k++) { const e = (u[k] >>> 23 & 255) - 112; o[k] = u[k] >>> 16 & 0x8000 | (e <= 0 ? 0 : e > 30 ? 0x7bff : e << 10 | u[k] >>> 13 & 1023); } return o; };
@@ -51,7 +51,7 @@ export class Plumes {
   private plume(): Plume {
     const d = this.R.gpu.device, U = GPUBufferUsage, buf = (label: string, size: number, usage: number) => d.createBuffer({ label: 'fx steam' + label, size, usage }), b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } }), g = (label: string, layout: GPUBindGroupLayout, entries: GPUBindGroupEntry[]) => d.createBindGroup({ label: 'fx steam' + label, layout, entries });
     const block = buf('', BLOCK * 4, U.UNIFORM | U.COPY_DST), draws = buf(', draws', USED * 16, U.STORAGE | U.INDIRECT | U.COPY_DST), blobs = buf(', list', PARCELS * USED * BLOB, U.STORAGE), nozzles = buf(', nozzles', SETS * STRANDS * NOZZLE * 4, U.STORAGE | U.COPY_DST), grid = d.createTexture({ label: 'fx steam, grid', size: [...CELLS], dimension: '3d', format: HDR, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }).createView(), top = d.createTexture({ label: 'fx steam, bodywork', size: [TOP.nx, TOP.ny], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    return { his: false, top, shape: -1, nozzles, sets: -1, steam: new Steam(), block, draws, work: g('', this.workLayout, [b(0, block), b(1, buf(', parcels', PARCELS * PARCEL, U.STORAGE)), b(2, buf(', cells', CELLS[0] * CELLS[1] * CELLS[2] * 4, U.STORAGE)), b(3, blobs), b(4, draws), { binding: 5, resource: top.createView() }, b(6, nozzles)]), made: g(', grid', this.madeLayout, [{ binding: 0, resource: grid }]), read: g(', light', this.readLayout, [{ binding: 1, resource: grid }]), list: g(', list', this.listLayout, [b(0, blobs)]) };
+    return { who: -1, top, shape: -1, nozzles, sets: -1, steam: new Steam(), block, draws, work: g('', this.workLayout, [b(0, block), b(1, buf(', parcels', PARCELS * PARCEL, U.STORAGE)), b(2, buf(', cells', CELLS[0] * CELLS[1] * CELLS[2] * 4, U.STORAGE)), b(3, blobs), b(4, draws), { binding: 5, resource: top.createView() }, b(6, nozzles)]), made: g(', grid', this.madeLayout, [{ binding: 0, resource: grid }]), read: g(', light', this.readLayout, [{ binding: 1, resource: grid }]), list: g(', list', this.listLayout, [b(0, blobs)]) };
   }
 
   /** Steam of the cars whose radiator leaks, the farthest one first. room = how much detail there may be, 0 … 1. */
@@ -60,18 +60,18 @@ export class Plumes {
     const far = (q: Broken) => Math.hypot(q.car[12] - i.camera[12], q.car[13] - i.camera[13], q.car[14] - i.camera[14]); if (L.length > 1) L.sort((a, b) => far(b) - far(a)); r[0] = r[1] = 1; r[2] = r[3] = 0; let near = 1e9;
     for (const k of L) {
       if (!(k.damage.t > k.damage.state.steam)) continue; const p = this.plumes[this.count] ??= this.plume(), s = p.steam; if (!s.set(k, i.breeze ?? i.wind, i.camera, i.tanX, i.tanY, i.cockpit && k === c, room * Math.min(1, NEAR / Math.max(far(k), 1)))) continue;
-      if (p.shape !== s.shape) { p.shape = s.shape; q.writeTexture({ texture: p.top }, halves(s.top), { bytesPerRow: TOP.nx * 8 }, [TOP.nx, TOP.ny]); } if (p.sets !== s.sets) { p.sets = s.sets; q.writeBuffer(p.nozzles, 0, s.nozzles); } q.writeBuffer(p.block, 0, s.f); q.writeBuffer(p.draws, 0, this.zero); p.his = k !== c; this.count++; near = Math.min(near, Math.max(far(k) - 2, .8)); r[0] = Math.min(r[0], s.rect[0]); r[1] = Math.min(r[1], s.rect[1]); r[2] = Math.max(r[2], s.rect[2]); r[3] = Math.max(r[3], s.rect[3]);
+      if (p.shape !== s.shape) { p.shape = s.shape; q.writeTexture({ texture: p.top }, halves(s.top), { bytesPerRow: TOP.nx * 8 }, [TOP.nx, TOP.ny]); } if (p.sets !== s.sets) { p.sets = s.sets; q.writeBuffer(p.nozzles, 0, s.nozzles); } q.writeBuffer(p.block, 0, s.f); q.writeBuffer(p.draws, 0, this.zero); p.who = k.id ?? -1; this.count++; near = Math.min(near, Math.max(far(k) - 2, .8)); r[0] = Math.min(r[0], s.rect[0]); r[1] = Math.min(r[1], s.rect[1]); r[2] = Math.max(r[2], s.rect[2]); r[3] = Math.max(r[3], s.rect[3]);
     }
     // the finest picture that is worth it: there the thinnest parcels are one or two pixels wide. They get thinner bit by bit, so nobody sees when the next picture takes over
     const thin = THREAD * this.size[0] * .5 / (i.tanX * near); this.size[3] = Math.max(0, Math.min(LEVELS - USED, Math.floor(Math.log2(thin)))); this.size[2] = Math.max(.75, thin / 2 ** this.size[3]); return this.count;
   }
-  /** The nearest plume belongs to the opponent. */
-  get his() { return this.plumes[this.count - 1]?.his ?? false; }
+  /** Whose the nearest plume is. */
+  get who() { return this.plumes[this.count - 1]?.who ?? -1; }
 
   /** Where all parcels are, how much light reaches them. own = the spray of the own car, L = those that are to be seen. */
   compute(p: GPUComputePassEncoder, off: number[], own: Spray, L: Spray[]) {
     for (let k = 0; k < this.count; k++) {
-      const q = this.plumes[k], s = q.his ? L.find(s => s.his) ?? own : own, n = Math.ceil(q.steam.count / 64); p.setBindGroup(0, s.frame, off); p.setBindGroup(1, s.air); p.setBindGroup(2, q.work); p.setPipeline(this.move); p.dispatchWorkgroups(n);
+      const q = this.plumes[k], s = L.find(s => s.who === q.who) ?? own, n = Math.ceil(q.steam.count / 64); p.setBindGroup(0, q.who < 0 ? own.frame : this.R.cars[q.who].frame, off); p.setBindGroup(1, s.air); p.setBindGroup(2, q.work); p.setPipeline(this.move); p.dispatchWorkgroups(n);
       p.setBindGroup(3, q.made); p.setPipeline(this.dense); p.dispatchWorkgroups(CELLS[0] / 4, CELLS[1] / 4, CELLS[2] / 4); p.setBindGroup(3, q.read); p.setPipeline(this.lit); p.dispatchWorkgroups(n);
     }
   }

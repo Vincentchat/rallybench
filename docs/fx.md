@@ -36,14 +36,14 @@ There is no pipeline and no asset.
 - **Two places in the picture**: `early` runs before the world is drawn (births, movement, light, picture of the mist), `late` draws over it.
 - **Drawn over the finished picture** of the world, after anti-aliasing and motion blur: drops are thinner than a pixel and would be washed out. They bring their own soft edges, their own streaks (way during the exposure), their own focus and fog. In the cockpit this happens between bonnet and glass. Only colour is written, the alpha of the picture belongs to the anti-aliasing.
 
-## Two cars
+## Other cars
 
-In an online race the opponent has a `Spray` of his own. The shaders are the same; bound with `Renderer.rival`, "the car" in them is his, so his lamps, his speed and his place on the stage are right. Births and movement of both run in the one pass `fx move`, and `fx over` draws them one after the other, the farther car first. Both follow the clock of the own car, each with its own chance (`Emitter`, `salt`). Beyond 14 m he makes fewer drops, beyond 170 m none, and none while he fades because the cars would stand in each other.
+In a race the three nearest others have a `Spray` each, on weak graphics cards only the nearest one; when another one comes nearer, it goes over within half a second (`Nearest` in `others.ts`). The shaders are the same; bound with the frame uniforms of that car, "the car" in them is his, so his lamps, his speed and his place on the stage are right. Births and movement of all run in the one pass `fx move`, and `fx over` draws them one after the other, the farthest car first. All follow the clock of the own car, each with its own chance (`Emitter`, `salt`). Beyond 14 m he makes fewer drops, beyond 170 m none, and none while he fades because the cars would stand in each other.
 
-- Each car lights up the spray of the other one (`lamps_in_air`): whoever drives close behind looks into a bright wall of water.
+- Each car lights up the spray of the others (`lamps_in_air`): whoever drives close behind looks into a bright wall of water.
 - That water also hits his windscreen (`Windscreen.wake`, `RainInput.wake`): more drops, faster wiper.
-- Solid bits (`Bits`) have one list for both cars: his throws lie in the second half of the buffer and carry the mark 256 in their kind, which gives his flakes of paint the colours of the second livery. Posts and signs fall whoever hits them (`Props.hit`).
-- The plumes of steam come from `FrameInput.others` and `RivalInput.past`, the tape of his drive.
+- Solid bits (`Bits`) have one list for all cars. Each car has its own part of the buffer, and its throws carry the number of its livery, which gives the flakes of paint their colours. Posts and signs fall whoever hits them (`Props.hit`).
+- The plumes of steam come from `FrameInput.others` and `RivalInput.past`, the tape of his drive; the nearest three are drawn.
 
 ## What there is
 

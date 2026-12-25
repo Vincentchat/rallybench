@@ -1,47 +1,63 @@
 /**
- * An online race for two on the screen: the room, the menu during the race, the result. So far only the address leads here (?race=ABC234, docs/race.md); the page "Online" gets its entry with a later step of PLAN.md.
- * The pages ask the race (RoomDesk) for its state with every picture and write only what has changed.
+ * An online race on the screen: the page where a code is written, the room, the menu during the race, the result (docs/race.md).
+ * The pages ask the room (RoomDesk) for its state with every picture and write only what has changed.
  */
-import type { RaceView } from '../../game/online';
-import type { Contact } from '../../net/contact';
-import type { LinkState } from '../../net/link';
+import { LEVELS, nth, type Level } from '../../game/race';
+import { SKIES, type Sky } from '../../game/stage';
+import type { Done } from '../../net/referee';
+import type { Choice, Seat } from '../../net/room';
+import type { WireState } from '../../net/wire';
 import type { HudState, RunResult } from '../../types';
+import { STAGES, inLight, stageOf } from '../../world/stages';
 import { h } from '../dom';
-import { nameOf } from '../duel';
-import { EntryForm } from '../entry';
-import { clock, delta, distance, speed } from '../format';
+import { CodeForm, EntryForm } from '../entry';
+import { clock, delta, distance } from '../format';
+import { plate } from '../place';
 import { Menu, bar, button, gap, go, pick, word, type Desk, type Page } from './kit';
+import { isOn } from './plan';
+import { times } from './race';
 
-/** The race of this page as the interface needs it (src/app/room.ts). */
+/** The room of this page as the interface needs it (src/app/room.ts). */
 export interface RoomDesk {
-  /** code of the room, and the address for the friend */ readonly code: string; readonly address: string; readonly link: LinkState; /** 0 = has opened the room, number 84 */ readonly side: number;
-  readonly state: 'lobby' | 'go' | 'race' | 'over'; readonly view: RaceView; /** the page of the other one: how far it is with loading, 0 … 1 */ readonly far: number; readonly name: string;
-  /** nobody has looked at this page and somebody else wanted to drive: it has given up its place */ readonly away: boolean; /** take a place again */ back(): void;
-  /** the own page is so far */ loads(part: number): void; called(name: string): void; ready(on: boolean): void; /** may the cars touch each other */ touch(c: Contact): void; /** out of the race, back to the room */ lobby(): void; /** back to the game for one */ leave(): void;
+  /** code of the room, and the address for friends */ readonly code: string; readonly address: string; readonly link: WireState; /** all seats are taken: who sits there, and how many wait in front of this page */ readonly full: { names: string[]; racing: boolean; ahead: number } | null;
+  readonly state: 'lobby' | 'go' | 'race' | 'over'; /** everybody in the room, in the order of the seats, computer drivers as well */ readonly seats: readonly Seat[]; /** this page has said that it is ready */ readonly ready: boolean; /** the others drive, and this page does not */ readonly racing: boolean;
+  /** this page chooses for everybody; what is chosen; this page shows that stage */ readonly host: boolean; readonly choice: Readonly<Choice>; choose(p: Partial<Choice>): void; readonly same: boolean;
+  /** the result as far as it is known, the first one in front; the race is over for everybody; nothing is heard from the referee */ readonly table: readonly (Done & { name: string; me: boolean })[]; readonly ended: boolean; readonly silent: boolean;
+  /** take a place again */ back(): void; /** the own page is so far */ loads(part: number): void; called(name: string): void; ask(ready: boolean): void; /** out of the race, back to the room */ lobby(): void; /** out of the room, back to the main menu */ leave(): void;
 }
-/** Start numbers by side, the same as on the cars (src/render/paint.ts). */
-const NUMBERS = [84, 17];
 const put = (e: Node, t: string) => { if (e.textContent !== t) e.textContent = t; };
-/** From both have said yes to the countdown nobody can be asked any more. */
+/** From the moment when all have said yes nobody can be asked any more. */
 const begun = (R: RoomDesk) => R.state === 'go' || R.state === 'race';
-const who = (R: RoomDesk) => R.view.name || R.name || 'Player 2';
+const nameIn = (q: Seat, d: Desk) => q.bot ? 'Bot' : q.me ? d.driver.name : q.name || `Player ${q.id + 1}`;
+/** The other people, without those whose line is cut. */
+const people = (R: RoomDesk) => R.seats.filter(q => !q.me && !q.bot && q.state !== 'away');
+/** One of them by his name, more of them by their number. */
+const named = (L: readonly Seat[], d: Desk, one: string, more: string) => L.length === 1 ? `${nameIn(L[0], d)} ${one}` : `${L.length} ${more}`, waitFor = (L: readonly Seat[], d: Desk) => `Waiting for ${L.length === 1 ? nameIn(L[0], d) : `${L.length} others`}`;
 
-/** The two in their lines, the own one is yellow; say = what stands at the right end. */
-function drivers(d: Desk, R: RoomDesk) {
-  const rows = NUMBERS.map(n => { const name = h('span', 'who'), is = h('span'); return { name, is, el: h('div', 'line', h('span', 'no', String(n)), name, is) }; });
-  return { rows: rows.map(r => r.el), paint(mine: string, his: string, name: string) { const k = R.side ? 1 : 0, a = rows[k], b = rows[1 - k]; a.el.classList.add('me'); b.el.classList.remove('me'); put(a.name, d.driver.name); put(a.is, mine); put(b.name, name); put(b.is, his); } };
+/** Everybody in a line of his own, the own one is yellow. say = what stands at the right end. */
+function drivers(d: Desk, R: RoomDesk, say: (q: Seat) => string) {
+  const el = h('div', 'lines'); let was = ''; return { el, paint() { const L = R.seats.map(q => [q, nameIn(q, d), say(q)] as const), k = JSON.stringify(L.map(([q, n, t]) => [q.id, n, t, q.me])); if (k === was) return; was = k; el.replaceChildren(...L.map(([q, name, t]) => h('div', 'line' + (q.me ? ' me' : ''), plate(q.id), h('span', 'who', name), h('span', '', t)))); } };
 }
+const STATE = { here: '', ready: 'Ready', races: 'Racing', over: 'Finished', away: 'Away', other: 'Other version' };
+
+/** Six signs, and the room opens. */
+export const joinPage = (d: Desk): Page => new CodeForm(d, code => d.visit(code));
 
 export function roomPage(d: Desk, R: RoomDesk, settings: () => void): Page {
-  const m = new Menu(d, 'room', { title: 'Online', root: true, cls: 'finish' }), two = drivers(d, R), title = h('h2'), yes = go('Ready'), label = yes.querySelector('span')!, copy = button('Copy link', 'copy'), copied = copy.querySelector('span')!; let was = '';
-  const contact = pick(() => [['auto', `Auto, ${R.view.fit ? 'on' : 'off'}`], ['on', 'On'], ['off', 'Off']] as const, () => R.view.choice, c => R.touch(c));
-  m.spot(yes, { ok: () => { const v = R.view; if (R.away) R.back(); else if (v.other) location.reload(); else if (v.me || d.test || d.driver.entered) R.ready(!v.me); else d.open(new EntryForm(d, true, () => { d.close(); R.ready(true); })); } });
+  const m = new Menu(d, 'room', { title: 'Online', root: true, cls: 'finish' }), all = drivers(d, R, q => q.bot ? LEVELS[R.choice.level].name : q.state === 'loads' ? `${Math.floor(q.far * 100)} %` : STATE[q.state] || (q.host ? 'Host' : '')), title = h('h2'), yes = go('Ready'), label = yes.querySelector('span')!, copy = button('Copy link', 'copy'), copied = copy.querySelector('span')!; let was = '';
+  /** Only the host has something to choose. The others see the same lines, without arrows. */
+  const line = <K extends keyof Choice>(name: string, k: K, options: () => (readonly [Choice[K], string])[]) => m.line(name, pick(() => { const a = options(); return R.host && !begun(R) ? a : a.filter(o => o[0] === R.choice[k]); }, () => R.choice[k], v => R.choose({ [k]: v } as Partial<Choice>)));
+  const chosen = h('div', 'lines', line('Stage', 'stage', () => Object.values(STAGES).filter(q => isOn(q) || q.id === R.choice.stage).map(q => [q.id, q.name])), line('Time', 'light', () => times(stageOf(R.choice.stage))), line('Weather', 'sky', () => Object.entries(SKIES).map(([k, v]) => [k as Sky, v.name])), line('Contact', 'contact', () => [['on', 'On'], ['off', 'Off']]), line('Bots', 'bots', () => Array.from({ length: 8 }, (_, n) => [n, n ? String(n) : 'None'] as const)), line('Level', 'level', () => Object.entries(LEVELS).map(([k, v]) => [k as Level, v.name] as const)), m.line('Code', word(() => R.code)));
+  const away = () => R.link === 'away', other = () => R.seats.some(q => q.me && q.state === 'other'), alone = () => R.seats.length < 2, can = () => away() || other() || (R.link === 'seated' && R.same && !begun(R) && !alone());
+  m.spot(yes, { nav: n => { if (n !== 'left') return false; m.focus(copy); return true; }, ok: () => { if (!can()) return; if (away()) R.back(); else if (other()) location.reload(); else if (R.ready || d.test || d.driver.entered) R.ask(!R.ready); else d.open(new EntryForm(d, true, () => { d.close(); R.ask(true); })); } });
   m.spot(copy, { ok: () => { (navigator.clipboard?.writeText(R.address) ?? Promise.reject()).then(() => put(copied, 'Copied'), () => put(copied, 'Not allowed')); setTimeout(() => put(copied, 'Copy link'), 1600); } });
-  m.main.append(gap(), h('div', 'panel results', title, h('div', 'lines', ...two.rows, m.line('Contact', contact), m.line('Room', word(() => R.code)))), bar(m.spot(button('Leave', 'exit'), { ok: () => R.leave() }), m.spot(button('Settings', 'gear'), { ok: settings }), copy, gap(), yes)); m.first = yes; m.tips({ back: '' });
-  const head = (v: RaceView) => R.away ? 'Your place has gone to somebody else' : R.link === 'full' ? 'This room is full' : R.link === 'off' ? 'No connection to the server' : v.other ? `${who(R)} has another version` : begun(R) ? 'Here we go' : v.there === 'nobody' ? 'Send the link to a friend' : v.there === 'loading' ? `${who(R)} is loading` : v.me ? `Waiting for ${who(R)}` : v.ready ? `${who(R)} is ready` : 'Ready?';
+  m.main.append(gap(), h('div', 'pair', h('div', 'panel results', title, all.el), h('div', 'panel results', chosen)), bar(m.spot(button('Leave', 'exit'), { ok: () => R.leave() }), m.spot(button('Settings', 'gear'), { ok: settings }), copy, gap(), yes)); m.first = yes; m.tips({ back: '' });
+  const head = () => {
+    if (away()) return 'Your place has gone to somebody else'; if (R.link === 'full') return R.full?.ahead ? `This room is full, ${R.full.ahead} wait before you` : 'This room is full, you wait in line'; if (R.link === 'busy') return 'The server is full, please wait'; if (R.link === 'off') return 'No connection to the server'; if (R.link === 'opening') return 'Looking for the room'; if (other()) return 'The server has another version'; if (begun(R)) return 'Here we go';
+    const L = people(R), late = L.filter(q => q.state === 'loads'), yet = L.filter(q => q.state !== 'ready'), go = L.filter(q => q.state === 'ready'); return !R.same ? 'The stage is loading' : R.racing ? 'The others are racing' : alone() ? 'Send the link to a friend' : late.length ? named(late, d, 'is loading', 'are loading') : R.ready && yet.length ? waitFor(yet, d) : go.length ? named(go, d, 'is ready', 'are ready') : 'Ready?';
+  };
   m.tick = () => {
-    const v = R.view, k = v.choice + v.fit + R.code; put(title, head(v)); put(label, R.away ? 'Come back' : v.other ? 'Load again' : v.me ? 'Not yet' : 'Ready');
-    two.paint(v.me || begun(R) ? 'Ready' : '', v.there === 'nobody' ? '' : v.there === 'loading' ? `${Math.floor(R.far * 100)} %` : v.ready || begun(R) ? 'Ready' : '', v.there === 'nobody' ? 'Nobody yet' : who(R)); if (k !== was) { was = k; m.paint(); } return false;
+    const k = JSON.stringify([R.choice, R.host, R.code, begun(R)]); put(title, head()); put(label, away() ? 'Come back' : other() ? 'Load again' : R.ready ? 'Not yet' : 'Ready'); if (yes.disabled === can()) yes.disabled = !can(); all.paint(); if (k !== was) { was = k; m.paint(); } return false;
   };
   m.tick(); return m;
 }
@@ -50,18 +66,20 @@ export function roomPage(d: Desk, R: RoomDesk, settings: () => void): Page {
 export function heldPage(d: Desk, R: RoomDesk, s: HudState, on: { resume(): void; settings(): void }): Page {
   const m = new Menu(d, 'pause', { cls: 'held' }), say = h('p'); m.leave = on.resume; m.wrap = true;
   m.main.append(h('h2', '', 'Still racing'), say, h('div', 'stack', m.spot(button('Resume', 'play'), { ok: on.resume }), m.spot(button('Settings', 'gear'), { ok: on.settings }), m.spot(button('Leave race', 'exit'), { ok: () => R.lobby() })));   // no key hints: they would lie over the speed
-  m.tick = () => { const v = R.view; put(say, v.left ? `${nameOf(v)} has left` : `${v.gap === null ? '' : delta(v.gap) + ' s \u00a0•\u00a0 '}${distance(s.toGo, d.settings.units)} to go`); return false; }; m.tick(); return m;
+  m.tick = () => { const r = s.race; put(say, R.silent ? 'No signal from the server' : `${r ? `${nth(r.place)} of ${r.of} \u00a0•\u00a0 ` : ''}${distance(s.toGo, d.settings.units)} to go`); return false; }; m.tick(); return m;
 }
 
-export function duelPage(d: Desk, R: RoomDesk, s: HudState, on: { replay(): void }): Page {
-  const r: RunResult = s.result!, units = d.settings.units, m = new Menu(d, 'finish', { title: d.stage.name }), two = drivers(d, R), title = h('h2'), diff = h('b'), again = go('Again', 'again'), label = again.querySelector('span')!; let seen: RaceView['result'] | undefined;
-  m.el.append(h('div', 'score', clock(r.time, 2, true), h('div', '', r.penalties ? h('b', '', `+${r.penalties.toFixed(0)} s penalties`) : null, diff)));
-  const rows = [...r.splits.map((_, i) => 'Split ' + (i + 1)), 'Top speed'].map(t => { const a = h('span'), b = h('span', 'diff'); return { a, b, el: h('div', 'line', h('span', '', t), a, b) }; }); r.splits.forEach((t, i) => put(rows[i].a, clock(t, 2, true))); put(rows.at(-1)!.a, `${speed(r.topSpeed, units)} ${units}`);
-  m.spot(again, { ok: () => R.ready(!R.view.me) }); m.main.append(gap(), h('div', 'panel results', title, h('div', 'lines', ...two.rows, ...rows.map(q => q.el))), bar(gap(), m.spot(button('Leave', 'exit'), { ok: () => R.leave() }), m.spot(button('Room'), { ok: () => R.lobby() }), m.spot(button('Replay', 'film'), { ok: on.replay }), again)); m.first = again; m.tips({ back: '' });
+/** Everybody of this race. Those who still drive are filled in as they arrive, and the race can go into the next round as soon as all want it. */
+export function overPage(d: Desk, R: RoomDesk, s: HudState, on: { replay(): void }): Page {
+  const r: RunResult = s.result!, m = new Menu(d, 'finish', { title: d.stage.name }), title = h('h2'), time = h('span'), fines = h('b'), list = h('div', 'lines'), again = go('Again', 'again'), label = again.querySelector('span')!; let was = '';
+  m.el.append(h('div', 'score', time, h('div', '', fines))); m.spot(again, { ok: () => { if (R.same) R.ask(!R.ready); else R.lobby(); } }); m.main.append(gap(), h('div', 'panel results', title, list), bar(gap(), m.spot(button('Leave', 'exit'), { ok: () => R.leave() }), m.spot(button('Room'), { ok: () => R.lobby() }), m.spot(button('Replay', 'film'), { ok: on.replay }), again)); m.first = again; m.tips({ back: '' });
+  const paint = () => {
+    const T = R.table, k = JSON.stringify([T, R.ended, d.driver.name]); if (k === was) return; was = k; const me = T.find(q => q.me), first = T.find(q => q.time !== null)?.time ?? null, pen = me?.time != null ? me.pen : r.penalties; put(time, R.ended && me?.time === null ? 'Not there' : clock(me?.time ?? r.time, 2, true)); fines.hidden = !(pen > 0); put(fines, `+${pen.toFixed(0)} s penalties`); put(m.mark, me?.time != null ? nth(T.indexOf(me) + 1) : '');
+    list.replaceChildren(...T.map((q, i) => h('div', 'line' + (q.me ? ' me' : ''), h('span', 'no', q.time === null ? '' : String(i + 1)), plate(q.id), h('span', 'who', q.me ? d.driver.name : q.name), h('span', '', q.time === null ? R.ended ? 'not there' : 'on the way' : q.time === first ? clock(q.time, 2, true) : delta(q.time - first!))))); (list.querySelector('.me') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
+  };
   m.tick = () => {
-    const v = R.view, q = v.result, name = nameOf(v), gone = v.there === 'nobody', next = v.name && v.name !== name ? v.name : name;
-    if (q !== seen) { seen = q; const by = q ? (Math.floor(q.time * 100 + 1e-6) - Math.floor(r.time * 100 + 1e-6)) / 100 : 0; diff.hidden = !q; if (q) { put(m.mark, by > 0 ? '1st' : by ? '2nd' : 'Dead heat'); put(diff, by ? `${Math.abs(by).toFixed(2)} s ${by > 0 ? 'ahead' : 'behind'}` : 'The same time'); r.splits.forEach((t, i) => { const h = q.splits[i]; if (h === undefined) return; put(rows[i].b, delta(t - h)); rows[i].b.classList.toggle('fast', t < h); }); } }
-    two.paint(clock(r.time, 2, true), q ? clock(q.time, 2, true) : v.left ? 'has left' : 'still driving', name); put(label, v.me ? 'Not yet' : 'Again'); put(title, begun(R) ? 'Here we go' : gone ? `${name} has left` : v.me ? `Waiting for ${next}` : v.ready ? `${next} wants to race again` : 'Race again?'); return false;
+    paint(); const L = people(R), yet = L.filter(q => q.state !== 'ready'), wants = L.filter(q => q.state === 'ready'), alone = R.seats.length < 2, can = R.link === 'seated' && !begun(R) && (!R.same || !alone); put(label, !R.same ? 'Next race' : R.ready ? 'Not yet' : 'Again'); if (again.disabled === can) again.disabled = !can;
+    put(title, begun(R) ? 'Here we go' : R.link !== 'seated' ? 'No connection to the server' : !R.same ? `Next: ${inLight(stageOf(R.choice.stage), R.choice.light).name}` : alone ? 'The others have left' : R.ready && yet.length ? waitFor(yet, d) : wants.length ? named(wants, d, 'wants to race again', 'want to race again') : 'Race again?'); return false;
   };
   m.tick(); return m;
 }

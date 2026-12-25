@@ -17,8 +17,8 @@ struct HurtOut { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location
 
 fn as_car(i: HurtOut) -> CarOut { var o: CarOut; o.pos = i.pos; o.p = i.p; o.normal = i.normal; o.tangent = i.tangent; o.uv = i.uv; o.id = i.id; o.rel = i.rel; o.was = i.was; return o; }
 fn part_id(i: HurtOut) -> u32 { return (i.id >> 16u) & 63u; }
-/** Alpha: the parts on the road belong to the world, everything else to the bodywork, or to the car of the opponent. */
-fn hurt_tag(i: HurtOut) -> f32 { if (faded(i.pos.xy)) { discard; } return select(select(f32(H.body + 1u) / 64.0, .875, C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
+/** Alpha: the parts on the road belong to the world, everything else to the bodywork, or to the other car. */
+fn hurt_tag(i: HurtOut) -> f32 { if (faded(i.pos.xy)) { discard; } return select(select(f32(H.body + 1u) / 64.0, his_tag(), C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
 
 /** Scratches at a place of the car as it was before the crash (pipeline/car/scratches.py): R loose bundles, G rubbed patches, B how deep, A hairlines. They run along the car. dx, dy: change of the place per pixel, so that nothing shows where the direction changes. */
 fn scratches(q: vec3f, n: vec3f, dx: vec3f, dy: vec3f) -> vec4f {
@@ -84,4 +84,4 @@ fn hurt_glass_(i: HurtOut) -> vec4f { return pane_light(as_car(i), i.rest.xyz, t
 @fragment fn hurt_mirror(i: HurtOut) -> @location(0) vec4f { return hurt_mirror_(i); }
 @fragment fn hurt_mirror_two(i: HurtOut) -> Two { return Two(hurt_mirror_(i), moved(as_car(i))); }
 @fragment fn hurt_glass(i: HurtOut) -> @location(0) vec4f { let c = hurt_glass_(i); if (faded(i.pos.xy)) { discard; } return c; }
-@fragment fn hurt_print(i: HurtOut) -> @location(0) vec4f { if (!pane_moves(as_car(i), i.rest.xyz, pane_now(i), textureSample(tOrm, linearClamp, i.uv).r) || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, .875, C.rival > 0)); }
+@fragment fn hurt_print(i: HurtOut) -> @location(0) vec4f { if (!pane_moves(as_car(i), i.rest.xyz, pane_now(i), textureSample(tOrm, linearClamp, i.uv).r) || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, his_tag(), C.rival > 0)); }

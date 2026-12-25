@@ -2,11 +2,13 @@
  * The rooms of the online race, for tools/serve.ts and the dev server: two browsers that know the same code find each other here. Whoever comes first gets seat 0. Then the server only hands on what one says to the other:
  * at first how they can reach each other without it (src/net/link.ts); where that does not work, the race itself. It looks into nothing of that, keeps nothing and forgets a room when the last one has left.
  * A third one waits in line and gets the first seat that is free. As long as somebody waits, a page that nobody looks at gives its seat up, and so does one that does not answer any more. Who is cut off in the middle of a race finds the seat free for a while.
+ * Rooms with a referee, for eight (&seats=8), have a door of their own: eight.ts.
  * What the server says itself begins with "!", what comes from the other browser with ">"; numbers are handed on as they are. A text that begins with "!" is meant for the server: who sits there, what the race is doing, whether anybody looks at the page.
  */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
 import { createHash, randomBytes } from 'node:crypto';
 import { accept } from './sockets.ts';
+import { Eight } from './eight.ts';
 import { Match } from './match.ts';
 import { CODE } from '../src/net/code.ts';
 import { cleanName } from '../src/net/name.ts';
@@ -23,8 +25,9 @@ export class Rooms {
   /** While somebody waits, ms: between two looks at the seats; how long nobody may look at a page, and at one with a race; how long a seat may take to answer, and during a race, where the two may talk without the server. Always: how long a seat is kept for somebody whose line was cut during a race. */
   static times = { look: 1000, away: 20e3, gone: 60e3, answer: 3000, racing: 15e3, held: 12e3 };
   /** code -> { code, seats: the two, held: who may have a seat back, line: who waits } */
-  rooms = new Map(); /** rooms with somebody in line */ lines = new Set(); from = new Map(); salt = randomBytes(16); handed = 0; timers; /** people who look for an opponent */ match; /** servers that hand on what cannot go straight (turn.ts) */ turn;
-  constructor(crowd = null, turn = null) { this.match = new Match(this, crowd); this.turn = turn; this.timers = [setInterval(() => this.beat(), BEAT), setInterval(() => { for (const r of [...this.lines]) this.look(r); }, Rooms.times.look)]; for (const t of this.timers) t.unref?.(); }
+  rooms = new Map(); /** rooms with somebody in line */ lines = new Set(); from = new Map(); salt = randomBytes(16); handed = 0; timers; /** people who look for an opponent */ match; /** servers that hand on what cannot go straight (turn.ts) */ turn; /** rooms for eight; null = there are no roads here for a referee */ eight;
+  /** folder = where assets/ lies */
+  constructor(crowd = null, turn = null, folder = '') { this.match = new Match(this, crowd); this.turn = turn; this.eight = folder ? new Eight(this, folder) : null; this.timers = [setInterval(() => this.beat(), BEAT), setInterval(() => { for (const r of [...this.lines]) this.look(r); }, Rooms.times.look)]; for (const t of this.timers) t.unref?.(); }
   /** Rooms with two people in them, and those of them in which somebody drives. */
   get pairs() { let n = 0; for (const r of this.rooms.values()) if (r.seats[0] && r.seats[1]) n++; return n; }
   get races() { let n = 0; for (const r of this.rooms.values()) if (r.seats[0] && r.seats[1] && r.seats.some(drives)) n++; return n; }
@@ -35,7 +38,7 @@ export class Rooms {
 
   /** The event 'upgrade' of the server for our address: /api/race?room=CODE&key=…; the key is a random number of the page: with it somebody whose line was cut gets the old seat back, although the server may not have noticed yet that it is empty. &wait=1: the page can stand in line. &side=1: it would rather have the other seat, that is what the search has told it. /api/race?seek=1&key=… looks for an opponent. */
   enter(req, stream, head, address) {
-    const S = accept(req, stream, head, MOST); if (!S) return; const q = new URL(req.url, 'http://x').searchParams, code = q.get('room') ?? '', key = q.get('key') ?? '', seeks = q.has('seek'); if (!(seeks || CODE.test(code)) || !KEY.test(key)) return S.close(4003, 'code');
+    const S = accept(req, stream, head, MOST); if (!S) return; const q = new URL(req.url, 'http://x').searchParams, code = q.get('room') ?? '', key = q.get('key') ?? '', seeks = q.has('seek'); if (!(seeks || CODE.test(code)) || !KEY.test(key)) return S.close(4003, 'code'); if (q.get('seats') === '8') { const who = this.eight ? this.lease(address) : ''; if (!who) return S.close(4002, 'busy'); return this.eight.enter(S, q, key, who); }
     let room = seeks ? null : this.rooms.get(code); const mine = key && room ? [0, 1].findIndex(i => (room.seats[i] ?? room.held[i])?.key === key) : -1, free = i => !room.seats[i] && !room.held[i], full = room && mine < 0 && !free(0) && !free(1); if (!seeks && !room && this.rooms.size >= ROOMS) return S.close(4002, 'busy');
     if (full && (!q.has('wait') || room.line.length >= LINE)) return S.close(4001, 'full'); const who = this.lease(address); if (!who) return S.close(4002, 'busy'); if (seeks) return this.match.enter(S, q, key, who); if (!room) this.rooms.set(code, room = { code, seats: [null, null], held: [null, null], line: [] });
     const now = Date.now(), p = { S, key, who, room, side: -1, since: now, at: now, bytes: BYTES * BURST, talk: TALK * BURST, name: '', state: 'lobby', /** nobody looks at it since */ hid: 0, asked: 0, told: '' }; S.onclose = () => this.left(p); S.onmessage = data => this.heard(p, data);
@@ -72,11 +75,11 @@ export class Rooms {
   }
   /** A page says goodbye with a letter besides closing its line (POST /api/race?room=CODE&key=…): on some ways the server would hear of the end only much later. */
   bye(url) {
-    const q = new URL(url, 'http://x').searchParams, key = q.get('key') ?? '', r = this.rooms.get(q.get('room') ?? ''); if (key.length !== 16) return; if (q.has('seek')) return this.match.bye(key); for (const p of r ? [...r.line, ...r.seats] : []) if (p?.key === key) { p.bye = true; p.S.close(1000, 'bye'); } r?.held.forEach((p, i) => { if (p?.key === key) { r.held[i] = null; this.free(r, i); } });
+    const q = new URL(url, 'http://x').searchParams, key = q.get('key') ?? '', r = this.rooms.get(q.get('room') ?? ''); if (key.length !== 16) return; if (q.get('seats') === '8') return this.eight?.bye(q.get('room') ?? '', key); if (q.has('seek')) return this.match.bye(key); for (const p of r ? [...r.line, ...r.seats] : []) if (p?.key === key) { p.bye = true; p.S.close(1000, 'bye'); } r?.held.forEach((p, i) => { if (p?.key === key) { r.held[i] = null; this.free(r, i); } });
   }
 
   /** Signs of life: proxies close a line on which nothing happens. Whoever does not answer has gone. */
   beat() { const now = Date.now(); for (const p of this.all()) if (now - p.S.heard > SILENT || now - p.since > LONG) p.S.close(1001, 'over'); else p.S.ping(); }
-  all() { return [...[...this.rooms.values()].flatMap(r => [...r.line, ...r.seats].filter(Boolean)), ...this.match.open]; }
-  close() { this.timers.forEach(clearInterval); this.match.close(); for (const p of this.all()) p.S.close(1001, 'restart'); }
+  all() { return [...[...this.rooms.values()].flatMap(r => [...r.line, ...r.seats].filter(Boolean)), ...this.match.open, ...(this.eight?.all() ?? [])]; }
+  close() { this.timers.forEach(clearInterval); this.match.close(); for (const p of this.all()) p.S.close(1001, 'restart'); this.eight?.close(); }
 }

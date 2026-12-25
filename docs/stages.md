@@ -16,9 +16,18 @@ It needs Node, Chrome (for the photo) and Python with Pillow 11.3 or newer (for 
 3. **Look at it**: `npm run stage NAME plan`. It lists what is wrong and draws `build/NAME/plan.png`: the road, the clearings, the cameras, lines of height every 10 m. Repeat until nothing is wrong.
 4. **Fit the mountain.** `mountain.rise` is the height of the land from west to east. The plan says how far the road lies above or below it. Under 15 m looks natural. When it is more than 12 m, it prints a table that fits.
 5. **Make it**: `npm run stage NAME`. At the end the computer has driven it in every car.
-6. **See it**: `npm run dev`, then `?stage=NAME`, or *Single race* in the menu.
+6. **See it**: `npm run dev`, then `?stage=NAME`, or the page *Stage* of the menu.
 
 `stages/recipe.ts` explains every field. The compiler (`npm run typecheck`) finds a wrong one.
+
+## A circuit, a wide road
+
+Two words in `road`, and `stages/elgring.ts` is the example for both.
+
+* **`width: 13`**: the tarmac is 13 m wide instead of 4.6. Terrain, edges, the fine grid of heights and the mesh follow it. Such a stage has only this one road: Time attack is driven on it as well, and `wide.ts` leaves it alone. *Beside the road* means beside its edge: signs, posts and tape stand outside, and a driver may leave the tarmac by as much as on a narrow road. The cameras of the builder (`shots.mjs`) stand at true metres from the middle, and nothing moves them again.
+* **`loop: true`**: a closed circuit of four laps. The plan has to turn by 360° in all and to come back about to where it began. The builder then makes the straights longer or shorter until place and direction close exactly and the lap is a multiple of 240 m, and spreads what is left of the height over the lap. `slope` has to be 0: hills are made with `crests`. There is no road behind the finish, for that is the first bend.
+
+On a circuit `s`, the way along the road, **goes on growing**: metre 100 of the second lap of Elgring is 1060. Only the tables of the track are looked up modulo the length (`Track.fold`), and `project()` answers with the `s` that lies nearest to its hint. So the finish is `start + 4 x length`, the three split times are the ends of the laps 1 to 3, and race rules, bots and messages need to know nothing about laps. Whoever cuts across the middle is put back where he left the road.
 
 ## What the files are
 
@@ -46,9 +55,9 @@ Nobody has to remember this. The data carry a fingerprint of the recipe they wer
 | | |
 | --- | --- |
 | Room for the road | 760 x 760 m. A long stage has to be folded |
-| Length | 3000 m, at least 120 m of them behind the finish |
+| Length | 3000 m, at least 120 m of them behind the finish; a circuit has none |
 | Length on the web | `road.pack` grows by some 9.5 kB per metre. A host that takes 25 MiB per file (Cloudflare Pages) ends at about 2700 m; a Windows app does not care |
-| Between two legs | 24 m |
+| Between two legs | 24 m from edge to edge of a narrow road; a wider road needs as much more as it is wider |
 | Slope | 15 % |
 | Tightest bend | 9 m of radius |
 | The evening sun | always from the west-north-west (azimuth -76.5°, 6.9° high). It only reaches the road through clearings on that side. The sun of a light set may stand anywhere |

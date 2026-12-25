@@ -63,7 +63,7 @@ export class Controls {
   /** both lists belong to the first stage; on another one its own road is asked */ road: Road | null = null;
   /** the things beside the road, for `solid` of the events */ solids: ArrayLike<{ type: string }> | null = null;
   volumes = [.8, 1, 1];
-  /** the car of the opponent in an online race: heard from outside only, as loud as the distance makes it. What the two cars do to each other is heard from the own one */ other = false;
+  /** another car of the race: heard from outside only, as loud as the distance makes it. What the two cars do to each other is heard from the own one */ other = false;
   /** speed of the pictures, from the clock of the car: 1, less in the slow motion of a replay */ rate = 1; /** a replay is held or winds: nothing to be heard */ still = false; private odd = 0; private slow = 0; private ran = false;
   private x = 0; private y = 0; private z = 0; private mode = ''; private s = 0; private d = 0; private t = 0; private cx = 0; private cy = 0; private hand = 0; private phase = 0; private own = 0; private first = true; private shot = 0; private jump = 0; private bend = 0; private pass = 0; private up = true; private az = 0; private rat = [0, 0]; private lit = -9; private mx = 0; private my = 0;
   private before = new Float32Array(4).fill(1); private last = new Float32Array(4).fill(1); private low = new Float32Array(4).fill(1); private rough = new Float32Array(4); private touch = new Uint8Array(4).fill(1); private onPatch = new Uint8Array(4); private quiet = new Float32Array(4);

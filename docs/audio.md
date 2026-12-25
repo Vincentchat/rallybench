@@ -10,7 +10,7 @@ The sound of the film, made live: a turbocharged five-cylinder engine heard from
 | `src/audio/synth.ts` | the synthesiser: clock, mix, cabin, recorder, master. Runs in Node too |
 | `src/audio/engine.ts` | exhaust, intake, shaking of the block, gears, turbo, crackle in the exhaust |
 | `src/audio/bangs.ts` | backfires: which recorded bang, how loud, how far the engine steps back for it |
-| `src/audio/pair.ts` | two cars in an [online race](race.md): a second synthesiser for the opponent |
+| `src/audio/pair.ts` | the other cars of a [race](race.md): a synthesiser each for the two nearest ones |
 | `src/audio/radio.ts`, `gate.ts`, `gate_worklet.ts` | [voice chat](voice.md) of an online race: microphone, its gate, the voice of the opponent. A sound graph of its own |
 | `src/audio/road.ts` | everything else: tyres, water, stones, suspension, wind, rain, wiper, scraping, forest |
 | `src/audio/crash.ts` | crashes: what is heard and when: blows, glass, parts that fall, what hangs loose afterwards |
@@ -68,7 +68,7 @@ Loudest .4 s of a blow while the car stands with its engine idling (which alone 
 
 *What hangs loose* accompanies the drive for minutes and stays behind the engine. A bonnet that is only held by its catch flutters and bangs in the wind, a bumper or a skirt drags over the road in gusts, never regularly: each adds 1 dB to the drive at most. Without a side window wind and engine come in, 1.5 dB more at 100 km/h. The radiator hisses for some seconds and then whispers. While nothing is broken all this is skipped, and the sound is the same to the last bit as without `crash.ts`.
 
-*Two cars.* In an online race a second synthesiser plays the car of the opponent, always from outside and from where he drives, with his own blows and gear changes. From the own seat he comes through glass and sheet metal: 2 dB quieter, and everything above 850 Hz fades. While one drives, the own car leads: besides what the distance does he is turned down by 3.5 dB at 5 m and by 3 dB more with every doubling, and from 150 m on he is not computed at all. For a camera that stands beside the road both count the same. Both lean on one limiter; the peak stays below .75.
+*Other cars.* In a race the two nearest others have a synthesiser each. It plays them from outside and from where they drive, with their own blows and gear changes; when another car comes clearly nearer, the one that is given up fades out first. From the own seat such a car comes through glass and sheet metal: 2 dB quieter, and everything above 850 Hz fades. While one drives, the own car leads: besides what the distance does it is turned down by 3.5 dB at 5 m and by 3 dB more with every doubling, and from 150 m on it is not computed at all. For a camera that stands beside the road all count the same. All lean on one limiter; the peak stays below .75.
 
 *Clock.* Pictures come in irregular steps, sound must not. Rows are played back about one picture late on a smooth clock of their own; between two rows all values move on straight lines. At 30 pictures per second with gaps of 20 ms the pitch stays within the engine's own trembling (about 1 %).
 

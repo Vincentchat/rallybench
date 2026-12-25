@@ -9,7 +9,7 @@
 | `app.ts` | life of the page: menu, load, warm up, measure, drive, pause, finish, replay, faults |
 | `stager.ts` | which stage is wanted, which one is coming, which one is shown; one change at a time, the last wish counts |
 | `choice.ts` | the stage that was chosen and its light, in the address and in the browser |
-| `room.ts` | the page of an [online race](race.md): connection and race, and what the interface needs of them |
+| `room.ts` | the room of an [online race](race.md): line to the server, what is agreed upon, the race, and what the interface needs of them |
 | `scene.ts` | canvas, renderer and the parts that hook into it (`PARTS`); size of the picture |
 | `frame.ts` | state of the game → `FrameInput`: lens, sun, haze, wind, shutter, look, plane of the road |
 | `pace.ts` | how often a picture is drawn and how fine |
@@ -76,9 +76,8 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 
 | Parameter | Meaning |
 |---|---|
-| `race=CODE` | the page of an [online race](race.md): wide stage, two cars, room with this code. `race=` makes up a code. `race=test&test=1` gives the wide stage without a connection, for tests |
-| `race=CODE&contact=off` | whoever opens a new room says whether the cars can hit each other: `on` or `off`, nothing = the connection decides |
-| `race=CODE&way=served` | tests of the connection: `served` only over the server, `straight` over the network even between two pages of one browser |
+| `race=CODE` | into the room of an [online race](race.md) with this code, as the menu does it: wide stage, up to eight cars. `race=` makes a new room. `race=test&test=1` gives the wide stage without a connection, for tests |
+| `race=CODE&contact=off` | whoever opens a new room says whether the cars can hit each other: `on` (as without this word) or `off` |
 | `film=1…560` | frame of the main shot: camera and car of the film, time stands still, 40 pictures, then `window.__ready` |
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |
@@ -127,9 +126,9 @@ One browser with WebGPU runs at a time on a computer, whoever comes later waits 
 | | `npm run dev`, `npm run build` | `npm run release`, or `"release": true` |
 |---|---|---|
 | F10 menu (`src/dev`): other cars, numbers of the car, steering help | yes | not even in the files |
-| parameters in the address | all | `?stage=` and `&light=`, which the menu itself writes, and `?pc=1` |
+| parameters in the address | all | `?race=` with a valid code, `?stage=` and `&light=`, which the menu itself writes, and `?pc=1` |
 | `__app`, `__stats` … for tests and tools | yes | no |
-| online race (`?race=`) | yes | not yet: it comes with its entry in the menu |
+| online race | yes | yes, with a server that knows rooms |
 
 `npm run release` always makes a release and leaves the file alone. `"release": true` does it for the dev server and `npm run build` too; start the server again after a change. The robots of `tools/` need the tools in the page, so they run with the switch at `false`, all but one:
 

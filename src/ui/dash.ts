@@ -67,7 +67,7 @@ export class DashDisplay {
     this.splits = n;
     if (hud.phase === 'countdown') return [{ label: 'REV', unit: 'rpm', value: String(Math.round(car.rpm / 50) * 50) }, { label: 'BOOST', unit: 'bar', value: (1.4 * car.boost).toFixed(1) }];
     if (hud.phase === 'finish') { const t = hud.result?.time ?? hud.time; return [{ label: 'STAGE', unit: 'min', value: clock(t, 1) }, hud.result?.previousBest ? { label: 'DIFF', unit: 's', value: diff(t - hud.result.previousBest) } : { label: 'OIL', unit: '°C', value: this.oil.toFixed(0) }]; }
-    if (hud.phase === 'drive' && hud.time < this.splitUntil) { const q = hud.splits[n - 1]; return [{ label: 'SPLIT ' + n, unit: 's', value: clock(q.time, 1) }, q.delta === null ? { label: 'OIL', unit: '°C', value: this.oil.toFixed(0) } : { label: 'DIFF', unit: 's', value: diff(q.delta) }]; }
+    if (hud.phase === 'drive' && hud.time < this.splitUntil) { const q = hud.splits[n - 1]; return [{ label: (hud.lap ? 'LAP ' : 'SPLIT ') + n, unit: 's', value: clock(hud.lap ? q.time - (hud.splits[n - 2]?.time ?? 0) : q.time, 1) }, q.delta === null ? { label: 'OIL', unit: '°C', value: this.oil.toFixed(0) } : { label: 'DIFF', unit: 's', value: diff(q.delta) }]; }
     return [{ label: 'H2O', unit: '°C', value: this.water.toFixed(0) }, { label: 'OIL', unit: '°C', value: this.oil.toFixed(0) }];
   }
 

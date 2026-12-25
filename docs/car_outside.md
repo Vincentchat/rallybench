@@ -43,10 +43,10 @@ All scripts are in `pipeline/car/`, intermediate files go to `BUILD_DIR/car_out/
 - **Underside**: the floor, exhaust and guards of the film are rough. The game takes them out while loading and puts the set `floor` in their place, see [car_under.md](car_under.md).
 - **Known in the film too**: the rain gutter ends a little before the rear corner of the roof, which leaves a small dark gap.
 
-## The second livery
+## The other liveries
 
-The opponent in an [online race](race.md) drives the same car in green with cream stripes, a yellow tail and the number 17. `src/render/paint.ts` makes it out of `exterior_base` on the graphics card while the page loads, so nothing more has to be downloaded.
-- What is paint is told by the material: clear coat, and not as smooth as glass. Lamps, tyres, plastic and mud stay as they are, and dirt and shade of the first livery stay in the second one.
+In a [race](race.md) every seat has colours and a number of its own: 84 as baked, 17 in green with cream stripes and a yellow tail, and 5, 23, 38, 46, 61, 90 (`src/game/liveries.ts`). `src/render/paint.ts` makes them out of `exterior_base` on the graphics card when a race needs them, one after the other, so nothing more has to be downloaded. 17 has the full size, the others half of it.
+- What is paint is told by the material: clear coat, and not as smooth as glass. Lamps, tyres, plastic and mud stay as they are, and dirt and shade of the first livery stay in the others.
 - The numbers are painted over and written anew in the typeface of the game, on the roof, both doors and the small plates at the front and at the back. `Livery` holds number and colours; the fields in which a number stands are in the same file.
 - The bare metal behind the bodywork (`under`) gets the same colours, without numbers, so a torn-off bumper shows green sheet metal. Flakes of paint after a blow are green, cream and yellow (`stuff` in `src/render/wgsl/bits.wgsl`).
 

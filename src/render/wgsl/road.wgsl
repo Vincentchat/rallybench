@@ -3,10 +3,10 @@
 
 /** One row of road.pack (36 bytes), see docs/ASSETS.md. */
 struct RoadVertex {
-  @location(0) pos: vec4f,       // snorm16x4, relative to the origin of the chunk, times 32767 / 4096 m
+  @location(0) pos: vec4f,       // snorm16x4, relative to the origin of the chunk, times 32767 / 4096 m (or RoadChunk.pad.x)
   @location(1) nrm: vec2f,       // snorm16x2, octahedral
   @location(2) ds: vec2f,        // float32x2: metres to the right of the centre line, metres along the stage
-  @location(3) a: vec4f,         // snorm16x4: level of the water over the ground (x .08 m), distance beyond the edge of the tarmac, distance to the outline of a repair (< 0 inside), driven line (x 4 m)
+  @location(3) a: vec4f,         // snorm16x4: level of the water over the ground (x .08 m), distance beyond the edge of the tarmac, distance to the outline of a repair (< 0 inside), driven line (x 4 m, or RoadChunk.pad.y)
   @location(4) b: vec4f,         // unorm8x4: dirt, cracks, needles, moss
   @location(5) c: u32,           // fat bitumen (8 bits), free (8 bits), heading / PI (snorm16)
 }
@@ -22,10 +22,11 @@ struct RoadIn {
   @location(7) @interpolate(flat) hand: f32,          // -1 in the images behind the ends of the stage
 }
 
+/** A road that was built wide needs a larger scale; the number stands in its chunks, 0 = this one. */
 const ROAD_SCALE = 32767.0 / 4096.0;
 fn road_vertex(v: RoadVertex, id: u32) -> RoadIn {
-  let end = id >> END_SHIFT; let k = roadChunks[id & ((1u << END_SHIFT) - 1u)]; var o: RoadIn; o.rel = world_image((k.origin - V.cam) + v.pos.xyz * ROAD_SCALE, end); o.pix = V.viewProj * vec4f(o.rel, 1); o.normal = world_image_dir(oct_decode(v.nrm), end); o.hand = hand(end); o.p = vec2f(v.ds.x, v.ds.y - k.s0);
-  o.a = v.a * vec4f(.08, 4, 4, 4); o.b = v.b; let u = unpack4x8unorm(v.c); let h = unpack2x16snorm(v.c).y * PI; o.c = vec3f(u.x, world_image_dir(vec3f(cos(h), -sin(h), 0), end).xy); o.s0 = k.s0; return o;
+  let end = id >> END_SHIFT; let k = roadChunks[id & ((1u << END_SHIFT) - 1u)]; var o: RoadIn; o.rel = world_image((k.origin - V.cam) + v.pos.xyz * select(ROAD_SCALE, k.pad.x, k.pad.x > 0), end); o.pix = V.viewProj * vec4f(o.rel, 1); o.normal = world_image_dir(oct_decode(v.nrm), end); o.hand = hand(end); o.p = vec2f(v.ds.x, v.ds.y - k.s0);
+  o.a = v.a * vec4f(.08, 4, 4, select(4.0, k.pad.y, k.pad.y > 0)); o.b = v.b; let u = unpack4x8unorm(v.c); let h = unpack2x16snorm(v.c).y * PI; o.c = vec3f(u.x, world_image_dir(vec3f(cos(h), -sin(h), 0), end).xy); o.s0 = k.s0; return o;
 }
 
 /** Colour, rank test and slopes of loose things that lie on the ground: share of the pixel that they cover, their colour, slope and height (0 .. 1). */

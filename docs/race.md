@@ -1,139 +1,123 @@
-# Online race for two
+# Online races
 
-Two drive at the same time. The opponent has the same car in green, cream and yellow and the number 17. Both start at the same moment on a wider road, the shorter time wins, penalties included, and the two agree before the start whether the cars can hit each other. Every stage, light and car of the game goes with it: each one drives the car that he has chosen, Arcade as a rule, and the other computer knows which one it is.
+Up to eight drive at the same time, on every stage and in every light: people, and computer drivers in as many of the empty seats as the host wants. Everybody can hit everybody. One program decides about the whole race, **the referee**. The players send only what they do with wheel and pedals.
 
-**What works today:** `npm run dev`, then `http://localhost:5199/?race=`. The page makes up a code, writes it into the address and shows the room; *Copy link* gives the address for the other one, stage and light included. The menu has no entry for it yet, and a [release](app.md#release) has no online race at all: both come with step 7 of the [plan](../PLAN.md), then for four.
-**What lies ready without a page:** the search for an opponent and the [voice chat](voice.md). Their parts below the surface came from the original and pass their tests.
+**The way there:** *Online* in the menu, then *Create room*. *Copy link* gives the address for the others; they can also write the six letters of the code under *Join with a code*. A [release](app.md#release) has all of it. It needs a server that knows the rooms (`npm run dev` and `tools/serve.ts` bring them along, see [hosting.md](hosting.md)); without one the page *Online* says so, and everything else works.
 
-The race is a page of its own: `?race=CODE`, six letters and figures. What is different there is decided once, while the page loads (`WIDE` in `src/world/wide.ts`). A solo page has the old stage, the old shaders and the old physics, and a race never goes to the world board or to the best times of this computer.
+**What lies ready without a page:** the first online race of this game, for two and without a referee ([below](#the-race-for-two-without-a-referee)), the search for an opponent and the [voice chat](voice.md). All of them pass their tests.
 
 | File | Content |
 | --- | --- |
-| `src/game/online.ts` | `Online`: who is there, common start, what the two computers tell each other, whether the cars can touch, who has won |
-| `src/game/rival.ts` | `Rival`: the car of the opponent, driven on from his last word |
-| `src/game/clock.ts` | how far away the other computer is, and what time it is there |
-| `src/physics/meet.ts`, `carry.ts` | two cars that touch; the inner state of a car as a row of numbers |
-| `src/damage/copy.ts` | dents, cracks and lost parts for the other computer |
-| `src/net/link.ts`, `code.ts` | the connection; codes of rooms |
-| `src/net/seek.ts`, `contact.ts` | the search for an opponent; the three words for contact |
-| `tools/rooms.ts`, `match.ts`, `sockets.ts` | the server's part, without any package: rooms, bringing strangers together, WebSockets |
-| `tools/turn.ts` | servers that hand on what cannot go straight, only with a key, see [hosting.md](hosting.md) |
-| `src/world/wide.ts`, `src/render/wide.ts` | the wide stage, see [stage.md](stage.md) |
-| `src/render/two.ts`, `rival.ts`, `paint.ts` | shaders for two cars, the second car, its colours and number |
-| `src/audio/pair.ts` | the second car in the sound |
-| `src/app/room.ts` | `Room`: the line and the race of this page, and what the interface asks of both |
-| `src/ui/menus/room.ts`, `src/ui/duel.ts` | room, menu during the race, result; the line below the clock |
-
-## The way of a race
-
-1. The first one in the room has number 84 and the clock: all times of the race are his. While the game loads, each page tells the other how far it is.
-2. Both say *Ready*. The page that has the clock names a moment, about a third of a second ahead, and both begin the countdown then. The two green lights are less than 25 ms apart.
-3. From there on `Game` makes as many steps of the physics as the common clock asks for. A page that has stood still for a moment catches up. So a race cannot be paused: `Esc` opens a page over it, and the car rolls on.
-4. Behind the finish the computer lets the car roll out. The result compares the two times, also at the three splits.
-5. Then both are asked whether they want to race again, and each sees what the other one has said. Two times yes starts the next race, with the sides of the road changed. It makes no difference whether somebody still looks at the result or stands in the room, or whether it is somebody else by now.
-
-Whoever goes away during a race is out, and the other one drives on alone. After a cut line both have twelve seconds to find each other again; until then the opponent fades. If they meet later in the same race, everything about the damage is told once more.
+| `src/net/referee.ts` | `Referee`: the race itself (a `Field`, as against bots), a clock, up to eight seats with a line each. It knows no browser and no Node |
+| `src/net/player.ts` | `Player`: the other end, on the page of a player. The own car in advance, the others from the referee's words |
+| `src/net/words.ts` | what goes over the line as bytes: controls, states of cars, several of them in one message |
+| `src/net/room.ts`, `code.ts` | what the host has chosen, cleaned of everything that makes no sense, and a seat as the pages show it; codes of rooms |
+| `src/net/wire.ts` | the line of a page to the server: two WebSockets, opened again by themselves |
+| `tools/eight.ts` | the door of a room: who sits where, who waits, who may come back |
+| `tools/referees.ts` | the threads of the server that drive the races |
+| `src/app/room.ts` | `Room`: what is agreed upon, a new race for every stage, and what the interface asks of all that |
+| `src/ui/menus/room.ts`, `src/ui/place.ts` | room, menu during the race, result; the place below the clock |
+| `src/game/rival.ts`, `clock.ts` | somebody else's car, driven on from the last word about it; what time it is on the other computer |
 
 ## The room
 
-The same link works again and again. A page that closes sends a goodbye that still arrives (`sendBeacon`), so its place is free at once, and the next one who opens the link gets it: after a race, in the middle of one, or when both have gone.
+A room has a code of six letters and figures and lives longer than a race. **Who has opened it is the host and chooses** stage, time of day, weather, contact, the number of bots and their level. The others see it at once, their pages load the stage, and *Ready* works as soon as a page has it. When all who are there have said *Ready* the race begins. When the host leaves, whoever sits on the next seat is the host.
 
-* **Two are there already.** The third one waits in line and sees who they are and whether they race. As soon as a place is free he has it, without loading the page again (18 to 35 ms after the other one has closed his).
-* **A forgotten tab.** When somebody waits, a page that nobody has looked at for 20 s and that is not in a race gives its place away; whoever comes back to it can come in again. The same browser that opens the room a second time makes the first page step aside, if that one lies in the background: nobody meets himself. Two windows side by side may race each other.
-* **A cut line.** The place is kept for 12 s during a race. `key` is a random number of the page; with it the page gets its own place back.
+The seat is the car: its number and its colours stand in `src/game/liveries.ts`. Bots stand in front on the grid, the best of them first, the people behind them, in every race another one ahead. The address gets `?race=CODE` while one is in a room, so that the page can be loaded again. A race never goes to the world board or to the best times of this computer.
 
-What the pages tell the server for that is the name, what the race is doing (`lobby`, `go`, `race`, `over`), and whether anybody looks at the page.
+* **Eight are there already.** The next ones wait in line and get a seat as soon as one is free, without loading the page again.
+* **Somebody loses his line, or closes his page in the middle of a race.** After two seconds without controls the computer takes the wheel. The seat is kept for 45 s. Whoever comes back has his car where it is now, also with a page that he has loaded again (his key lies in the browser for that long). After 45 s the bot drives on to the finish, and the seat is free.
+* **Somebody leaves the race** (*Esc*, *Leave race*): the computer drives his car to the finish, he waits in the room.
+* **Somebody is far behind.** 30 s after the first one, bot or not, the race is over for all (`LAST` in `src/game/field.ts`). Until then the seconds that are left stand below the clock of everybody who still drives. The page works them out from the time of the first one; the own clock counts the same steps as the referee's, so who is there before the 0 is in time. Whoever is still on the way gets no time, *not there* stands in the result, and his car stops where it is.
+* **A forgotten tab.** When somebody waits in line, a page that nobody has looked at for 20 s gives its seat away, for 60 s during a race. One page for each who waits.
+* **The server is started again:** all pages come back by themselves into a new room with the same code and the same choice.
 
-## An opponent by chance
+## The referee
 
-*The part of the server and `src/net/seek.ts`; no page leads here yet.*
+It is the race of `src/game/field.ts`, the same code as against bots, with lines instead of a picture. It drives all cars, 480 steps a second, and waits for nobody. So nobody has to agree with anybody about a hit, nobody can lie about a place or a time, and it does not matter who leaves.
 
-`tools/match.ts` brings two people together who are both looking. Whoever has waited longest gets the next one who comes. Both have to say yes within 15 s; on the page of the search the page does that by itself. In the middle of a drive the game stops and asks. Whoever does not answer is out, and the other one is first in line again. Two who have just raced each other get somebody else, if somebody comes within 15 s.
+**Up** go changes of the controls, each with the step at which it counts, already rounded. Every message repeats the last ten changes, so a lost one does no harm. 3 to 7 kB a second.
 
-Then both go to a new room, and everything is as with a friend, except that nobody has to agree on anything: ten seconds after both are there, and both look at the page, the race starts by itself. Who does not come within 40 s, or leaves before the start, is given up, and the search goes on. *Next opponent* leaves the room and looks on from there. The page stays as it is, and only the room changes.
+**Down** go the words about the cars: 580 bytes with the whole state of a car, down to the bend of the tyres, and what its driver does with wheel and pedals. The nearest four within 40 m come 30 times a second, others up to 150 m 10 times, farther away 5 times. What has to arrive goes as text: start, dents, fallen posts, places, results. About 100 kB a second with eight cars.
 
-While somebody looks, he sees everybody who drives right now as a light on the map. For that a page says where on the stage it is, in thousandths, every half minute and together with the sign of life that counts how many are online. Names of strangers go through the same rules as those on the board (`rude.ts`).
+**The own car answers at once.** The page works out the same steps in advance, a little ahead of the referee: by the time that the controls need to him, and some hundredths of a second to spare, which follow the line as it is. So he has them before he needs them, and comes to the same numbers, because the physics is the same to the last bit on every computer. Only when he says something else about a step that is over (somebody has pushed the car, controls came too late) the car is put where he says, all steps since then are made again with the own controls, and the picture passes over to it within a tenth of a second. While nobody touches anybody nothing has to be corrected.
 
-## Who decides what
+**The others** are driven on from his last word with the same physics and the same feet on the pedals, up to the moment at which the own car is. So they are seen, heard and touched where they are now. How far they are from the truth, a whole stage with two cars (`node test/referee.test.ts drive`):
 
-**Each computer decides about the car of its own player only.** That car answers at once, as in the solo game, and the network never moves it.
+| Round trip | mean | 95 of 100 pictures | 99 of 100 | worst |
+| --- | --- | --- | --- | --- |
+| at home | 2 cm | below 6 cm | 12 cm | 28 cm |
+| 50 ms | 2 cm | 9 cm | 18 cm | 71 cm |
+| 120 ms | 3 cm | 20 cm | 36 cm | 68 cm |
+| 250 ms, one ordered line | 8 cm | 54 cm | 84 cm | 1.8 m |
 
-Up to 60 times a second (over the server 20 times), and at every change of keys or pedals, a computer sends a *word*: the whole state of its car, down to the bend of the tyres, and what the player does with wheel and pedals. That is 580 bytes, small enough for one packet, 25 to 65 kB a second in each direction.
+**A hit** is what the page cannot know in advance: the other one has turned the wheel meanwhile. How far a hit moves the own car in the picture, when the referee says how it really was (four fights of two cars and one of four for each line, 2 % of the messages lost, `node test/referee.test.ts table`):
 
-A word is some hundredths of a second old when it arrives. `Rival` puts the car into that state and drives the missing steps with the same physics and the same feet on the pedals, up to the moment at which the own car is. So the opponent is seen, heard and touched where he is now, not where he was. Because the physics is the same to the last bit on every computer, the guess is wrong only when he does something new meanwhile. When the next word says something else, the picture goes over to it within a tenth of a second.
-
-How far the car in the picture is from the real one, whole stage, 1 to 3 % of the words lost (`node test/duel.test.ts drive`):
-
-| Ping | mean | 99 of 100 pictures | worst |
-| --- | --- | --- | --- |
-| none | 0 | below 1 cm | 1 cm |
-| 50 ms | 0 | below 3 cm | 5 cm |
-| 120 ms | 1 mm | below 12 cm | 15 cm |
-| 250 ms, over the server | 11 mm | below 32 cm | 60 cm |
-
-Dents, cracks, bursts of splinters and parts that come off are worked out only where the car belongs, and go to the other side as `news` that always arrives. The other computer does not work out the damage a second time, so both see the same wreck.
+| Round trip | Line | hits | half of them below | 95 of 100 below | worst |
+| --- | --- | --- | --- | --- | --- |
+| 60 ms | messages get lost | 245 | 0.2 cm | 5.1 cm | 15.8 cm |
+| 60 ms | two ordered lines | 249 | 0.2 cm | 3.1 cm | 10.8 cm |
+| 60 ms | one ordered line | 244 | 0.3 cm | 6.1 cm | 31.9 cm |
+| 120 ms | messages get lost | 256 | 1.4 cm | 16.6 cm | 73.2 cm |
+| 120 ms | two ordered lines | 225 | 0.7 cm | 12.3 cm | 32.0 cm |
+| 120 ms | one ordered line | 280 | 1.8 cm | 33.5 cm | 87.5 cm |
+| 200 ms | messages get lost | 282 | 4.0 cm | 45.1 cm | 109.8 cm |
+| 200 ms | two ordered lines | 234 | 6.0 cm | 79.7 cm | 249.4 cm |
+| 200 ms | one ordered line | 292 | 10.8 cm | 145.7 cm | 301.8 cm |
 
 ## Contact
 
-Seen from above a car is a rectangle with round corners, the one that also meets the trees. Two of them touch at up to twelve points, and `meet.ts` finds the pushes at all of them together, with the masses of both cars. Each computer does that for its own car against the copy of the other one, remembers where its own car was during the last second, and lets the opponent hit it there when his steps are made again. Both see the same, so both find the same push: in a drive with a ping of 160 ms the pushes of the two cars added up to 24.0 and 22.9 m/s.
+A switch of the room, on or off. It no longer depends on the connection: the referee sees every hit once, for all. Seen from above a car is a rectangle with round corners, the one that also meets the trees; `src/physics/meet.ts` finds the pushes at up to twelve points together, with the masses of both cars.
 
-**Whether the cars can touch at all is agreed before the start and stays until the finish**, whatever the line does meanwhile. There are three choices:
+**A late line must not hit anybody.** When words are missing, a car is driven on where nobody has driven. If a new word puts it into the own car, the two are only moved out of each other, without push, noise and dent (`gentle` in `meet.ts`), until the referee says what happened. After .9 s without a word about a car it cannot be touched and begins to fade.
 
-| | |
-| --- | --- |
-| *Auto* | on, unless the connection is really bad (`FIT` in `online.ts`): off when three out of four round trips take longer than 480 ms, on again below 400 ms. Over the server 60 ms are added. It takes three seconds until it changes its mind |
-| *On* | always, also over a bad line. The room says that hits will feel late |
-| *Off* | they drive through each other, and the opponent fades when he is close |
+## The line
 
-Whoever opens the room chooses, both can change it there, the last word wins, and it holds for the next race of the room too. The page with the number 84 keeps what counts. When it comes to something else than before, nobody is ready any more: nobody starts with something that he has not agreed to. With the start that page sends what holds for this race. Strangers can choose as well, but that never keeps two apart: one wants none, then there is none.
+Without another package Node offers only WebSockets, and they keep the order: one lost packet holds up all that come after it, for a fifth of a second or longer. Three kinds were tried in the test: messages that may get lost (what one would like to have), one ordered line, and **two ordered lines that are used in turns**. The last one comes close to the first, as the table shows, so every page opens two WebSockets. The own car is then ahead of the referee by so much that 92 of 100 messages are in time; to be ahead of the late ones as well would make all others far more uncertain.
 
-How the limit was found (`node test/race.limit.ts`): two drivers who look for contact in twelve races for each ping, with 40 to 80 ms of jitter and 2.5 % of the words lost.
+`referee.ts` does not know what kind of line it has. It could run in a worker on the page of the host, for friends without a server, or behind another network.
 
-| Ping | the opponent is less than so far from where he really is, 95 of 100 moments | blows | felt by one of the two only | the strongest of these |
-| --- | --- | --- | --- | --- |
-| 100 ms | 9 cm | 229 | 0 | |
-| 200 ms | 22 cm | 236 | 0 | |
-| 300 ms | 36 cm | 241 | 4 | 8.9 m/s |
-| 400 ms | 48 cm | 238 | 3 | 2.0 m/s |
-| 500 ms | 58 cm | 286 | 13 | 8.3 m/s |
-| 600 ms | 73 cm | 292 | 9 | 2.3 m/s |
+* Limits: 16 rooms for each thread that drives races, eight people in line for each, 24 lines from one address (that of a seat that is kept counts as well), 160 messages and 64 kB a second from one page. When all rooms are taken the page says *The server is full* and tries again.
+* **The server is held up**, because its computer has something else to do. Up to about a second nobody notices: the referee first reads what the players have sent meanwhile, then he makes up for the steps that are missing. Longer than that the race is put off by that time, and all pages begin again at the step where the referee is. What was driven in that time is lost. States of cars are left out when more than 24 kB wait on a line, and the line is given up at 512 kB.
+* The players do not learn each other's internet address: everything goes over the server.
+* Nothing that a page says is believed that makes no sense, and nothing about places or times. A page that sends nonsense, far too much, or controls for steps long gone does no harm to the others.
 
-A blow that only one of them feels has two causes, and both need a long way: the guess lets his car meet a tree that the real one just misses, or the first touch lies in steps that are over already when his word comes. In a whole race between two real pages, over a real line with a ping of 250 ms, the opponent was less than 28 cm off in 95 of 100 moments, and both pages had the same times and the same dents.
+## What it costs
 
-**A late line must not hit anybody.** The car of the opponent drives on while his words are missing. When they come and put him into the own car, nobody has driven there, so that is no blow: the two are moved out of each other at 2 m/s, and what speed they still have into each other goes away no faster than with a brake. No push, no noise, no dent (`gentle` in `meet.ts`). The same holds for a car of which the last word is older than .4 s, and for one that has fallen over the other one. With gaps of .6 s again and again in a drive side by side the strongest jolt was .6 m/s. After .8 s without a word the room says "No signal", and he cannot be touched until he is heard again.
+Races with eight cars and contact at the same time on one thread, measured on a Ryzen 7 2700X on Elgring:
 
-After a reset a car cannot be touched for two seconds, and longer while it still stands inside the other one.
+| Races | 1 | 4 | 8 |
+| --- | --- | --- | --- |
+| of one core | 8.0 % | 34 % | 58 % |
 
-## The connection
+So one core carries about 13 races, a hundred people. To each page go about 110 kB a second, 0.9 MB for a full room; from each come 3 to 7. The threads (four at most, two cores stay free) begin with the first room that needs one. A thread loads the roads of all stages once and shares them among its rooms.
 
-`tools/rooms.ts` brings the two together: each opens a WebSocket at `/api/race?room=CODE&key=…`, the server says when the other one is there and hands on what they tell each other. Meanwhile they look for a straight way with WebRTC. When it is open, everything goes from browser to browser. Where a network forbids it, or when it breaks, the race goes on over the server.
+## The other cars in the picture
 
-Straight is not always short: some networks send everything through a far away place, perhaps on another continent. So both ways are measured all the time, and the words take the server while it is clearly quicker (20 ms and a fifth). The game knows which way it is (`RaceView.direct`).
+They are as solid as the own one: mirrors in the road, shadow, lamps, wet tracks, a driver who steers, dents of their own. Meshes and textures are there once; `paint.ts` makes the other liveries out of the first one on the graphics card when a race needs them.
 
-**Two pages of the same browser** need no network at all: they talk through a `BroadcastChannel`, there and back in 2 to 4 ms. Without it both would look for each other from outside, and depending on the network that is a quarter of a second between two windows on one desk.
+The shaders of the car read "the car" from the frame uniforms. For each of the others a second set is bound in which he is "the car" and the own one stands in the list of the others (`F.others`, `src/render/others.ts`), so every shader serves all of them. What the cars do to the light on the ground is drawn once per picture into two small maps from above (`crowd.ts`): that costs the same for one car as for seven.
 
-* The straight way has two channels: one for the words, which may get lost, and one for everything that must arrive. Sure messages carry a number and are kept until the other side has confirmed them, so nothing is lost or doubled when the way changes in the middle.
-* The server does not look into what the two tell each other, and it keeps nothing. Limits: two in a room and eight in line, 3,000 rooms, 500 who look for an opponent, 24 lines from one address, 120 messages and 96 kB a second, 64 kB for one message.
-* There is one server in the code that is not ours: `stun.cloudflare.com` tells each browser under which address it is seen from outside. The straight way needs that, and it means that **the two players learn each other's internet address**, as in every connection between two computers. More such servers were tried and open no other way. With a key for a server that hands on (`tools/turn.ts`) two strangers talk only through that one and do not learn it. The page for the room exists only where the server has rooms (`/api/online` answers `race: true`): in `npm run dev`, `npm run preview` and `tools/serve.ts`, not at Cloudflare Pages.
-* Nothing stops a player from sending words that are not true. No race counts anywhere.
+A few things are too dear to have seven times. They go to the nearest cars and change over within half a second (`Nearest`): a sharp shadow for one car, for two at the highest levels; water, mist and dust for three, on weak graphics cards for one; the sound of an engine for two. See "Other cars" in [fx.md](fx.md), [outside.md](outside.md) and [audio.md](audio.md).
 
-## The second car in the picture
+## The race for two without a referee
 
-It is as solid as the own one: mirrors in the road, shadow, lamps, wet tracks, a driver who steers. Meshes and textures are there once. `paint.ts` makes the second livery out of the first one on the graphics card while the page loads.
+The first online race of this game, taken over from the original. It is in the code and passes its tests, but no page leads to it any more: `src/game/online.ts`, `src/net/link.ts`, `seek.ts`, `contact.ts`, `tools/match.ts`, `turn.ts`, the part of `tools/rooms.ts` for two, `src/ui/duel.ts`. The search for a stranger and the voice chat are built on it. When both have found their place beside the referee, the rest can go.
 
-The shaders of the car read "the car" from the frame uniforms. For the opponent a second set is bound in which he is "the car" and the own one is "the other" (`Renderer.rival`), so every shader serves both. The shaders of the world ask a handful of functions what a car does around it; on the page of a race `two.ts` writes each of them twice, and under the old name stand the two together.
+**Each computer decides about the car of its own player only.** Up to 60 times a second it sends a word, the whole state of its car, and the other computer drives that on (`rival.ts`, which the referee's pages use as well). Dents are worked out only where the car belongs. A contact is found twice, by both computers, from the same states and with the same physics; both remember the last second and make their steps again when a word comes late. That works well for two and gets out of hand with eight: every pair would have to agree.
 
-He throws water, mist and steam like the own car, his paint comes off in green, cream and yellow, and he knocks over posts: see "Two cars" in [fx.md](fx.md). Close behind him his spray hits the own windscreen.
-
-With two cars in view a picture takes 8 to 10 ms at 1280 x 720, preset high, on an M4 Pro. The second car in the sound costs 3 to 4 % of a core, as much as the first one, and nothing when he is out of earshot.
+* **Contact** has a third choice there, *Auto*: off when three out of four round trips take longer than 480 ms (`FIT`), on again below 400 ms. How the limit was found: `node test/race.limit.ts`.
+* **The connection** goes straight from browser to browser with WebRTC where the networks allow it, else over the server; both ways are measured all the time and the quicker one is taken (`link.ts`). Two pages of one browser talk through a `BroadcastChannel`. `stun.cloudflare.com` tells each browser under which address it is seen from outside, and **the two players learn each other's internet address**. With a key for a server that hands everything on (`tools/turn.ts`, [hosting.md](hosting.md)) they do not.
+* **An opponent by chance** (`tools/match.ts`, `src/net/seek.ts`): two people who are both looking are brought together, whoever has waited longest first. Both have to say yes within 15 s. Ten seconds after both are in their room the race starts by itself. While somebody looks he sees everybody who drives right now as a light on the map. Names of strangers go through the same rules as those on the board (`rude.ts`).
 
 ## Tests
 
-* `node test/duel.test.ts [part …]`: two games in one program with a bad line between them. Same physics in the copy, with each car of the game, wide stage, contacts, common start, whole races at four pings, hits, the agreement about contact, gaps in the line, news, broken messages, lost lines, another race, strangers. Parts can run side by side.
-* `node test/race.limit.ts [pings]`: contact over slow lines, the table above.
-* `node test/rooms.test.ts`: rooms, the line in front of them, strangers who are brought together, and WebSockets over the real server.
-* `node test/link.ts`: the connection between real pages without the game: straight, over the server, the quicker of both, broken lines, two pages of one browser, three pages and one room, the search. Needs the dev server.
+* `node test/referee.test.ts [part …]`: one referee and two to eight pages in one program, with bad lines between them: nobody is corrected who touches nobody, the same results everywhere, hits, gaps in the line, somebody leaves, comes back, comes too late, sends nonsense, the server is held up. `table` prints the table of the hits above. `test/referee.lib.ts` is the network.
+* `node test/eight.test.ts [part …]`: the door of a room with eight seats over real WebSockets: seats, the line in front of it, limits, what a stranger can do to the memory, a race, a thread that gets no time for up to .9 s.
+* `node test/room.test.ts`: what is agreed upon in a room, and what the address may say in a release.
+* `node test/field.test.ts`: the race itself, with bots, see [ui.md](ui.md) and `src/game/field.ts`.
+* `node tools/duel.mjs [people=2] [bots=1] [stage=Elgring] [time=Day] [out=shots/duel]`: the whole way between two to eight real pages of the game, by keyboard from the menu on: create a room, *Copy link*, the others open it, another stage, bots, names, *Ready*, countdown, race, the menu during the race, one closes his page and comes back, finish, results, once more, leave. Pictures of all pages. Needs the dev server. `release=1 base=http://localhost:8484/` does the same with a finished release.
 * `node tools/crash.mjs out=shots/crash what=cut,side net=100 look=own,chase,drone`: accidents of two cars picture by picture, needs the dev server. The cases are in `test/crash.page.ts`.
-* `node test/audio_race.ts`: how loud he is against the own car, and what it costs.
-* `node tools/duel.mjs [out=shots/duel] ["more=&stage=granlia"]`: a whole race between two real pages of the game: room, names, *Ready*, countdown, the menu during the race, finish, result, once more. Pictures of both. Needs the dev server, takes three to four minutes because two games load on one graphics card.
-* Two windows on one computer: `npm run dev`, open `/?race=`, *Copy link*, open the link in a second window. A window that is covered completely gets no pictures from the browser: put them side by side. `?way=straight` or `?way=served` behind the address makes them take the network after all.
+* `node test/audio_race.ts`: how loud another car is against the own one, and what it costs.
+* Two windows on one computer: `npm run dev`, open `/?race=`, *Copy link*, open the link in a second window. A window that is covered completely gets no pictures from the browser: put them side by side.
+* The race for two without a referee: `node test/duel.test.ts [part …]`, `node test/race.limit.ts [pings]`, `node test/rooms.test.ts`, and `node test/link.ts` with the dev server.

@@ -1,4 +1,4 @@
-/** One car in the picture: where its moving parts are, its driver at work, and the numbers that the shaders of the car want (CarU in wgsl/car_common.wgsl). The own car and that of the opponent each have one. */
+/** One car in the picture: where its moving parts are, its driver at work, and the numbers that the shaders of the car want (CarU in wgsl/car_common.wgsl). The own car and each of the others have one. */
 import type { Gpu } from '../core/gpu';
 import { mat4, transformPoint } from '../core/math';
 import { Below, bellyLevel } from './below';
@@ -19,7 +19,7 @@ export class CarPose {
   /** The skeleton of the driver comes with his mesh. */
   load() { const skeleton = this.car.sets.get('driver')?.meta.body; if (skeleton) this.body = new DriverBody(skeleton); }
 
-  /** Pose of all moving parts to the graphics card; the numbers wait for send(). fill: light in the cabin that the baked maps do not have; seen: 0 = the own car, else how clearly that of the opponent can be seen. */
+  /** Pose of all moving parts to the graphics card; the numbers wait for send(). fill: light in the cabin that the baked maps do not have; seen: 0 = the own car, else how clearly the other one can be seen. */
   prepare(i: FrameInput, gain: number, fill: number, seen = 0) {
     const c = this.car, s = i.state, rad = Math.PI / 180, b = this.body;
     if (s) {

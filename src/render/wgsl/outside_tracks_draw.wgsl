@@ -1,6 +1,6 @@
 // Writes the tracks of the tyres: old ones fade, the stretch in front of the car is emptied, every wheel adds the piece it has rolled since the last frame. See src/render/outside_tracks.ts.
 struct Step { from_: vec2f, to: vec2f, half: f32, press: f32, foam: f32, scrape: f32 }          // places in the strip: metres to the right, metres along (not wrapped)
-@group(0) @binding(0) var<uniform> S: array<Step, 4>;
+@group(0) @binding(0) var<uniform> S: array<Step, 32>;                     // four wheels of the own car, then those of the others that roll here
 const WIDE = 12.0; const LONG = 102.4;
 struct Out { @builtin(position) pos: vec4f, @location(0) p: vec2f, @location(1) @interpolate(flat) k: u32 }
 @vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2 - 1, 1 - f32(i & 2u) * 2, 0, 1); }

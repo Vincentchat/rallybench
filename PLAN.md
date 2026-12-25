@@ -25,9 +25,9 @@ Working title. RallyBench is the base; we bring in only what we need, in small p
 | 2 | **Settings and menu** | the layout below, five graphics levels | done |
 | 3 | **Light sets** | a race can pick clear day, overcast, dusk or night | clear day works on one stage |
 | 4 | **Open Rally identity** | new name, Matthew in the credits, arcade by default | done, the final name is still open |
-| 5 | **Modes and bots** | time attack, single race, cup; bots in levels | races against the clock done; next: one bot on the road, with contact, then up to eight cars ([night plan](docs/night-plan.md)) |
+| 5 | **Modes and bots** | time attack, single race, cup; bots in levels | done: up to seven bots on the road, with contact, in Single race and in the cup, and a rallycross circuit ([night log](docs/night-log.md)); open: how they feel to a person |
 | 6 | **Cars as mods** | a second car, made with a documented path | |
-| 7 | **Online** | live races for two, then up to eight, from our menus | a race for two with contact works, so far by address only |
+| 7 | **Online** | live races for two, then up to eight, from our menus | done on this PC: rooms for eight with a referee and bots, from the menu and in the release; open: a rented server, and a race between two homes |
 | 8 | **Steam** | Windows app, achievements, Workshop for mods | |
 | 9 | **Phone** | a light version, if step 8 goes well | |
 
@@ -58,7 +58,7 @@ Known limits, to lift later:
 
 **The look, chosen:** The Big Word ([all menus](docs/mockups/menus/README.md)). Photo tiles, a yellow strip for whatever is selected, one gigantic word behind the car. The pictures are made with the image tool; text, buttons and tables on top are real, in only four sizes that are the same in every menu. Pause is a simple centred menu over the frozen race. Results show the running game, not a picture.
 
-**Built:** all menus work in the game with keyboard, gamepad and mouse ([docs/ui.md](docs/ui.md)). Cup, single race and time attack are playable: rivals are times on the clock, as in a real rally, in four levels. Still open, because later steps bring them: rival cars that can be seen (5), day and night on every stage (3), more cars and paints (6), rooms (7), mods from a folder (6, 8), music and co-driver.
+**Built:** all menus work in the game with keyboard, gamepad and mouse ([docs/ui.md](docs/ui.md)). Cup, single race and time attack are playable: rivals are on the road, in four levels. Still open, because later steps bring them: day and night on every stage (3), more cars and paints (6), mods from a folder (6, 8), music and co-driver.
 
 **What we take:** the few, clear tabs of It's Poo Time, and the way Racer-Game sorts graphics. Changes show at once, as today, and each tab has a Reset.
 
@@ -103,13 +103,9 @@ Name, title sign, icons, texts. The code is MIT and the assets are CC BY 4.0: th
 - Bots use the driver we already have, with levels. One car costs about 0.07 ms per frame.
 - The road is under 5 m wide, too little for two. The race for two brought the answer: a wide version of every stage (at least 6.6 m of tarmac), worked out while loading, without a new bake, and cars that really hit each other.
 
-**The order:**
+**Built (December 2026):** up to eight cars in Single race and Rally cup, with places, laps, dents and a replay of all; the rallycross circuit *Elgring*, 960 m round and 13 m wide; bots in four levels who look ahead, overtake and leave room. The race itself needs no picture (`src/game/field.ts`): the same code drives it in the game, in the tests and on the server. How it was planned and what came of it: [night plan](docs/night-plan.md), [night log](docs/night-log.md).
 
-1. One bot that can be seen and touched, on the wide road, in Single race.
-2. A rallycross circuit with laps, 13 m wide, as a test track for many cars.
-3. Up to eight cars, in Single race and in the cup. The contact and the drawing are made for two today, so this is the largest piece.
-
-How, with checks and fallbacks: [docs/night-plan.md](docs/night-plan.md).
+**Open:** with seven rivals a picture takes 14 to 19 ms at High in full size, so the game makes the inside of the picture smaller; signs and posts of Trollkleiva and Granlia cannot be seen (see the log, step 2).
 
 ### 6. Cars as mods
 
@@ -117,12 +113,12 @@ The physics of a car is already a list of numbers. The body is the hard part: th
 
 ### 7. Online
 
-**Built, taken over from the new version of the original (December 2026):** a race for two over the network, with contact, on every stage and with every car ([docs/race.md](docs/race.md)). Each computer drives its own car and works out the other one with the same physics, so hits are felt at once. It goes straight from browser to browser, and over our small server where that is not possible. Room, menu during the race and result are in our style.
+**Built (December 2026):** races for up to eight over the network, on every stage, with contact and with bots in the empty seats ([docs/race.md](docs/race.md)). The host creates a room, chooses the stage, and sends a link or a code. A referee on the server drives all cars; players send only their controls, and the own car still answers at once. Whoever loses his line or closes the page gets his car back within 45 s. It works in the release, too. The race for two from the original, without a referee, is still in the code but has no page any more: it can go as soon as the search for strangers and the voice chat have found their place beside the referee.
 
 **Still open, in this order:**
 
-1. An entry in the menu page *Online*, the choice of the stage for a room, and online in the release. Today only the address `/?race=` leads there.
-2. Up to eight instead of two, after step 5, with bots in the empty seats and a way back after a lost connection. **Decided: with a referee.** Players send only their controls; one program drives all cars and tells everybody. It is the same race code as against bots, without a picture. It replaces the race for two as soon as it passes the same tests ([night plan](docs/night-plan.md)).
+1. A race between two homes, and then a rented server: one core carries about 13 full races.
+2. A line that does not wait for lost packets (WebRTC or WebTransport on the server). Today two WebSockets are used in turns, which is nearly as good up to 120 ms.
 3. The search for a stranger, and voice chat. Both came along below the surface and are tested; their pages did not, because they have the look of the original.
 4. Ghosts of other players: the runs are already small and can be checked.
 

@@ -1,6 +1,6 @@
 # Interface
 
-`src/ui/`: menus, loading page, settings, instruments, pause, results, error pages, the pages of the [race for two](#the-race-for-two), the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). The pictures of the menus are 1.3 MB in `public/assets/ui/menu`.
+`src/ui/`: menus, loading page, settings, instruments, pause, results, error pages, the pages of an [online race](#online-races), the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). The pictures of the menus are 1.3 MB in `public/assets/ui/menu`.
 
 ## Use
 
@@ -30,18 +30,28 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 * Penalties are explained when `hud.penalties` grows: "Back on the road" when the car stands, "Corner cut" below the clock when it drives on.
 * `result.time` contains the penalties, `hud.time` and `splits[].time` do not.
 
-## The race for two
+## A race on the road
 
-A page with `?race=CODE` in its address is a room for two ([race.md](race.md)). So far only the address leads there; the page *Online* of the menu gets its entry with step 7 of the [plan](../PLAN.md). `new UI(…, { room })` makes the interface of such a page. `RoomDesk` (`menus/room.ts`) is all that it knows of the race: who is there, his name, how far he has loaded, times, and what can be asked for (`ready`, `touch`, `lobby`, `back`, `leave`). `src/app/room.ts` answers it.
+*Single race* is driven together with its rivals, on the wide variant of the stage ([stage.md](stage.md)). `start(sky, against)` says who drives against us (`Versus`: names, level, seed), null for somebody alone; the rules stand in `src/game/field.ts`, what the computer drivers have in mind in `bot.ts`.
+
+* Below the clock: the place and the gap to the next car (`place.ts`). On the map every rival is a light dot.
+* The result comes as soon as the own car is there. Rivals who still drive are filled in when they arrive; the list says *on the way* until then.
+* No best time, no ghost, nothing for the world table: these belong to the time attack alone, on the narrow road.
+* *Again* starts another race with the same rivals. The replay shows all cars.
+
+## Online races
+
+*Online* in the menu has three tiles: *Create room*, *Join with a code* and *World times*. Where no server knows rooms the first two are dark and a line says why. An address with `?race=CODE` leads into the room directly ([race.md](race.md)): then `new UI(…, { room })` gets it from the beginning, else `ui.join(room)` puts its page where the main menu was, and `ui.join(null)` leads back. `RoomDesk` (`menus/room.ts`) is all that it knows of the race: the eight seats with names and how far each one is, the table of the race, and what can be asked for (`ready`, `choose`, `lobby`, `back`, `leave`). `src/app/room.ts` answers it.
 
 | Page | |
 | --- | --- |
-| room | instead of the main menu, over the live stage: what has to be done now, both drivers with their numbers, contact, code of the room. *Copy link*, *Settings*, *Leave*, *Ready*. The first *Ready* asks for a name |
-| drive | below the clock the gap, green when ahead, who the other one is, his penalties, and a line when something is wrong with the connection (`duel.ts`). On the map he is the light dot |
-| `Esc` | *Still racing*: the small menu in the middle, but the race does not wait, so the instruments stay |
-| result | 1st, 2nd or dead heat behind the name of the stage, both times, the splits with the difference. *Again* asks the other one; when both have said yes it starts |
+| code | six boxes, the same field as for the name (`letters.ts`, `Kind`): only signs that a code can have, also with the wheel of a gamepad. A whole link can be pasted |
+| room | instead of the main menu, over the live stage. Left what has to be done now and a list of up to eight drivers with number, name and state, bots among them; right stage, time, weather, contact, bots, their level and the code. Only the host has arrows there. *Leave*, *Settings*, *Copy link*, *Ready*. The first *Ready* asks for a name |
+| drive | as against bots: place, gap to the one in front and to the one behind, lap, everybody on the map (`place.ts`). As soon as the first one is at the finish, a line below that counts the seconds that are left (`hud.race.left`); a split then stands one line lower, in a window that is higher than wide beside it. When the referee cannot be heard "No signal" stands there |
+| `Esc` | *Still racing*, with the place and how far it is to the finish: the small menu in the middle, but the race does not wait, so the instruments stay |
+| result | the place behind the name of the stage, everybody with his time; those who still drive are "on the way" and get theirs while one looks. *Again* tells the others; when all who are there have said yes it starts |
 
-Own things are yellow. A race for two never gets into the best times and is not sent to the world table. Contact is *Auto* (on when the connection is good enough), *On* or *Off*: both can change it in the room, the last word wins, and it stays until the finish.
+Own things are yellow. An online race never gets into the best times and is not sent to the world table. Contact is *On* or *Off*, bots are *None* to 7 (as many as there are empty seats): the host chooses both in the room.
 
 The original has more pages for this in its own look: the search for an opponent with the lights of all drivers on a big map, and voice chat. What they need below the surface is here and tested (`src/net/seek.ts`, `src/net/voice.ts`, `src/audio/radio.ts`), but nothing on the screen leads to it yet.
 
@@ -66,7 +76,7 @@ The main menu and the page Online say how many have the game open right now. `sr
 | `menus/settings.ts`, `settings.ts` | the settings page; its rows as data, what is stored, valid ranges |
 | `gamepad.ts`, `wheel.ts` | setting up a gamepad and a steering wheel |
 | `menus/end.ts` | pause and results |
-| `menus/room.ts`, `duel.ts` | race for two: the room, the menu during the race, the result; the line below the clock |
+| `menus/room.ts` | online races: the room, the menu during the race, the result |
 | `menus/plan.ts` | what was chosen on the race pages, stages that are switched off |
 | `menus/menu.css`, `menus/face.css`, `fonts/` | all styles of the menus; Poppins, cut down by `tools/font.mjs` |
 | `entry.ts`, `letters.ts`, `driver.ts` | the name of the driver |
@@ -143,5 +153,5 @@ python src/ui/build/still.py FRAME.png public/assets/ui/still.avif 50           
 * `test/ui.html?screen=menu` shows every page with invented data, without the game; the parameters are listed in the file. `&bg=` puts any picture behind it. It keeps its data in the session storage, away from the best times of the game.
 * `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks 141 steps: a whole cup, settings, keys, the name, world times. `BASE=http://localhost:5212` in front: another dev server. Both need the dev server.
 * `node test/race.test.ts`: rivals, places, cups and the keys that can be changed, without a browser.
-* `node tools/duel.mjs`: a whole race for two between two real pages, with pictures, see [race.md](race.md#tests).
+* `node tools/duel.mjs`: a whole online race between two to eight real pages, with pictures, see [race.md](race.md#tests).
 * `node test/scores.test.ts`: the leaderboard, without a browser.

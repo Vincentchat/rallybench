@@ -1,13 +1,15 @@
 // props.pack: signs, posts, poles, tape, timber of the first stage, put up again along the road, and rows of granite stones where the road falls away.
 //   node --experimental-strip-types pipeline/builder/props.mjs stage=NAME      after terrain.mjs and scatter.mjs; leaves solids_props.json for track.mjs
 import fs from 'node:fs'; import path from 'node:path'; import { BUILD, OUT, RECIPE, clamp, load, log, noise, oct, pack, random, saveJson, snorm, writePack } from './lib.mjs';
-import { ROAD, headAt, kAt, widen, xy } from './road.mjs'; import { BLOCKS, OLD, drop, edgeAt, ground } from './terrain.mjs'; import { shotsOf, stopOf } from './shots.mjs';
+import { LOOP, ROAD, between, headAt, kAt, lap, widen, xy } from './road.mjs'; import { BLOCKS, OLD, drop, edgeAt, ground } from './terrain.mjs'; import { shotsOf, stopOf } from './shots.mjs';
 const r = random(8401), THINGS = RECIPE.things ?? {}, START = ROAD.start, FINISH = ROAD.finish, TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- the things of the first stage, one by one, seen from their foot: x to the right, y along the road, z up
 const old = pack('stage/props.pack'), M = old.meta, vb = await old.bytes('vb'), wh = await old.bytes('wh'), ib = await old.get('ib'), pc = await old.get('pieces'), V = new DataView(vb.buffer, vb.byteOffset, vb.byteLength), W = new DataView(wh.buffer, wh.byteOffset, wh.byteLength), T0 = pack('stage/track.pack'), S0 = await T0.get('solids'), TYPES = T0.meta.solidTypes, sd = { s: 0, d: 0 };
 const unoct = (x, y) => { let z = 1 - Math.abs(x) - Math.abs(y); if (z < 0) { const a = x; x = (1 - Math.abs(y)) * (a >= 0 ? 1 : -1); y = (1 - Math.abs(a)) * (y >= 0 ? 1 : -1); } const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
-const headOf = s => OLD.sample(s).head, at = i => i * 20;
+/** Direction of the road of the first stage. Trollkleiva and Granlia were built while a wrong word stood here (.head): all their signs, posts and tape have no direction, and so no place in the picture. Their files stay as they are until somebody decides otherwise;
+ *  without the two names in this line, `npm run stage climb` and `npm run stage granlia` put everything up. Piles and culverts then also stand in the way of the cars, so best times of these stages would have to begin anew. */
+const AS_BEFORE = ['climb', 'granlia'].includes(RECIPE.id), headOf = s => AS_BEFORE ? NaN : OLD.sample(s).heading, at = i => i * 20;
 /** Triangles that `take(vertex)` accepts, as one model with its foot at X Y Z and the direction h of the road. */
 function model(take, [X, Y, Z], h) {
   const c = Math.cos(h), s = Math.sin(h), turn = (x, y) => [x * c - y * s, x * s + y * c], parts = [];
@@ -43,7 +45,7 @@ const NODE = 50, nodes = new Map(), pieces = [], solids = [], trees = load('tree
 const bin = (s, kind, lod) => { const n = clamp(Math.floor(s / NODE), 0, Math.ceil(ROAD.length / NODE) - 1); let N = nodes.get(n); if (!N) nodes.set(n, N = new Map()); const k = kind + lod; let b = N.get(k); if (!b) N.set(k, b = { kind, lod, v: [], t: [] }); return b; };
 /** Puts a model up at s, d. yaw = direction that counts as "along the road" for it; mirror = left and right swapped; lean = [to the right, forward]. */
 function put(m, s, d, { yaw = headAt(s), mirror = false, scale = 1, lean = [0, 0], name = m.type } = {}) {
-  const [X, Y] = xy(s, d), Z = ground(X, Y) + m.foot * scale, c = Math.cos(yaw), n = Math.sin(yaw), e = mirror ? -1 : 1, tilt = ([x, y, z]) => [x + lean[0] * z, y + lean[1] * z, z - lean[0] * x - lean[1] * y], world = a => { const [x, y, z] = tilt([a[0] * e, a[1], a[2]]); return [x * c + y * n, -x * n + y * c, z]; }, id = m.solids ? 0 : pieces.length + 1;
+  if (LOOP) s = lap(s); const [X, Y] = xy(s, d), Z = ground(X, Y) + m.foot * scale, c = Math.cos(yaw), n = Math.sin(yaw), e = mirror ? -1 : 1, tilt = ([x, y, z]) => [x + lean[0] * z, y + lean[1] * z, z - lean[0] * x - lean[1] * y], world = a => { const [x, y, z] = tilt([a[0] * e, a[1], a[2]]); return [x * c + y * n, -x * n + y * c, z]; }, id = m.solids ? 0 : pieces.length + 1;
   for (const p of m.body) { const b = bin(s, p.kind, p.lod), base = b.v.length; for (const v of p.v) { const q = world(v.p.map(x => x * scale)); b.v.push({ ...v, p: [X + q[0], Y + q[1], Z + q[2]], n: world(v.n), t: world(v.t), hand: v.hand * e, id, q: id ? 0 : v.q, s, d }); } for (let i = 0; i < p.t.length; i += 3) mirror ? b.t.push(base + p.t[i], base + p.t[i + 2], base + p.t[i + 1]) : b.t.push(base + p.t[i], base + p.t[i + 1], base + p.t[i + 2]); }
   if (m.solids) for (const q of m.solids) { const w = world([q[0], q[1], 0]); solids.push([X + w[0], Y + w[1], q[2] * scale, Z + q[3] * scale, m.type]); }
   else { const top = world(m.top.map(x => x * scale)), side = world(m.side); solids.push([X, Y, m.r * scale, Z + m.over * scale, m.type]); pieces.push({ X, Y, Z, solid: solids.length - 1, type: m.typeId, half: m.half * scale, top, side, s, m }); } count[name] = (count[name] ?? 0) + 1; return pieces.length - 1;
@@ -55,33 +57,33 @@ function ribbon(a, m) {
     for (const v of p.v) { const t = v.q / 63; b.v.push({ ...v, p: [A.X + (B.X - A.X) * t, A.Y + (B.Y - A.Y) * t, A.Z + (B.Z - A.Z) * t + v.p[2] - slope * t], n: spin(v.n), t: spin(v.t), id: a + 1, s: A.s, d: 0 }); } for (const i of p.t) b.t.push(base + i);
   }
 }
-const any = l => l[r.int(l.length)], edge = (s, side) => edgeAt(s, side), PINS = ROAD.pins.map(p => ({ ...p, turn: Math.sign(p.r), out: -Math.sign(p.r) })), inPin = (s, m = 0) => PINS.find(p => s > p.s0 - m && s < p.s1 + m), taken = [], free = (s, side, w) => !taken.some(q => q[1] === side && Math.abs(q[0] - s) < q[2] + w), hold = (s, side, w) => taken.push([s, side, w]);
+const any = l => l[r.int(l.length)], edge = (s, side) => edgeAt(s, side), PINS = ROAD.pins.map(p => ({ ...p, turn: Math.sign(p.r), out: -Math.sign(p.r) })), inPin = (s, m = 0) => PINS.find(p => s > p.s0 - m && s < p.s1 + m), taken = [], free = (s, side, w) => !taken.some(q => q[1] === side && Math.abs(between(q[0], s)) < q[2] + w), hold = (s, side, w) => taken.push([s, side, w]);
 
 // nothing stands in front of a tripod that the builder has placed; whoever places them by hand has looked
 if (!RECIPE.shots) for (const q of [...shotsOf(RECIPE, ROAD), stopOf(RECIPE, ROAD)]) if (q.kind === 'stand') hold(q.s, Math.sign(q.d), 9);
-// start, finish, stop: signs on both sides of the road like on the first stage
-for (const [n, s] of [['start', START + 7], ['soon', FINISH - 98], ['finish', FINISH]]) for (const side of [-1, 1]) { put(SIGN[n], s, side * (edge(s, side) + .9), { name: n }); hold(s, side, 1); }
-put(SIGN.stop, FINISH + 97, edge(FINISH + 97, 1) + .9, { name: 'stop' }); hold(FINISH + 97, 1, 1);
+// start, finish, stop: signs on both sides of the road like on the first stage. On a circuit the finish is the line of every lap, and nobody has to stop
+for (const [n, s] of LOOP ? [['start', START + 7], ['finish', START]] : [['start', START + 7], ['soon', FINISH - 98], ['finish', FINISH]]) for (const side of [-1, 1]) { put(SIGN[n], s, side * (edge(s, side) + .9), { name: n }); hold(s, side, 1); }
+if (!LOOP) { put(SIGN.stop, FINISH + 97, edge(FINISH + 97, 1) + .9, { name: 'stop' }); hold(FINISH + 97, 1, 1); }
 for (const [n, s, side] of THINGS.signs ?? []) { put(SIGN[n], s, side * (edge(s, side) + 1.25), { name: n }); hold(s, side, 1); }
 // before every hairpin the arrow of the rally, in it the yellow boards that show the way round
 for (const p of PINS) {
   const s = p.s0 - 36; put(SIGN[p.turn > 0 ? 'right' : 'left'], s, edge(s, 1) + 1.05, { name: 'arrow' }); hold(s, 1, 1); const l = p.s1 - p.s0; for (const f of [.10, .36, .62]) { const q = p.s0 + f * l; put(SIGN.chevron, q, p.out * (edge(q, p.out) + 1.75), { yaw: headAt(q - 8), mirror: p.turn > 0, scale: 1.18, name: 'chevron' }); hold(q, p.out, .3); }
 }
 // where the road falls away stand the stones, close together in the hairpins
-for (const side of [-1, 1]) for (let s = 30; s < ROAD.length - 24;) {
+for (const side of [-1, 1]) for (let s = LOOP ? 0 : 30; s < ROAD.length - (LOOP ? 2 : 24);) {
   const p = inPin(s, 13), f = drop(s, side), here = p && p.out === side ? f > .10 : f > .5; if (here && free(s, side, .35) && r() > (p ? .02 : .07)) { const k = r.int(STONES.length), wide = edge(s, side) + (p ? .92 : .86) + r.range(-.05, .06); put(STONES[k], s, side * wide, { yaw: headAt(s) + Math.PI / 2 * r.int(2) + r.range(-.16, .16), scale: r.range(.92, 1.12), lean: [r.normal(0, .035) + side * .02, r.normal(0, .03)], name: 'stone' }); } if (here) hold(s, side, .1);
   s += p ? r.range(2.5, 3.0) : r.range(3.6, 4.6);
 }
 // tape where people would stand: outside of the bends and high above the hairpins
-for (const [s0, n, side, out] of [...(THINGS.tape ?? []).map(([name, from, posts, out]) => { const p = PINS.find(q => q.name === name); if (!p) throw new Error('tape at ' + name + ': no such hairpin'); return [p.s0 + from, posts, p.out, out]; }), [START - 16, 6, 1, 2.3], [START - 16, 6, -1, 2.3], [FINISH - 14, 6, -1, 2.2], [FINISH - 14, 6, 1, 2.2]]) { let last = null; for (let k = 0; k < n; k++) { const m = K.tape[k % K.tape.length], s = s0 + k * 5.1, q = put(m, s, side * (edge(s, side) + out + .15 * noise(s, side, 5))); if (last) ribbon(last[0], last[1]); last = [q, m]; } }
+for (const [s0, n, side, out] of [...(THINGS.tape ?? []).map(([name, from, posts, out]) => { const p = PINS.find(q => q.name === name); if (!p) throw new Error('tape at ' + name + ': no such hairpin'); return [p.s0 + from, posts, p.out, out]; }), [START - 16, 6, 1, 2.3], [START - 16, 6, -1, 2.3], ...(LOOP ? [] : [[FINISH - 14, 6, -1, 2.2], [FINISH - 14, 6, 1, 2.2]])]) { let last = null; for (let k = 0; k < n; k++) { const m = K.tape[k % K.tape.length], s = s0 + k * 5.1, q = put(m, s, side * (edge(s, side) + out + .15 * noise(s, side, 5))); if (last) ribbon(last[0], last[1]); last = [q, m]; } }
 // snow poles on both sides, marker posts on the outside of the bends
-for (let s = 22; s < ROAD.length - 16; s += 24) for (const side of [-1, 1]) { const q = s + (side > 0 ? 0 : 3) + r.range(-.6, .6); if (inPin(q, 3) || !free(q, side, .5)) continue; put(any(K.pole), q, side * (edge(q, side) + .98 + r.range(-.05, .08)), { lean: [r.normal(0, .02), r.normal(0, .02)] }); hold(q, side, .4); }
-for (let s = 34; s < ROAD.length - 20; s += 12) { const k = kAt(s); if (Math.abs(k) < 1 / 260 || inPin(s, 8)) continue; const side = k > 0 ? -1 : 1; if (!free(s, side, .8)) continue; put(any(K.post), s, side * (edge(s, side) + .82)); hold(s, side, .4); }
+for (let s = LOOP ? 0 : 22; s < ROAD.length - (LOOP ? 12 : 16); s += 24) for (const side of [-1, 1]) { const q = s + (side > 0 ? 0 : 3) + r.range(-.6, .6); if (inPin(q, 3) || !free(q, side, .5)) continue; put(any(K.pole), q, side * (edge(q, side) + .98 + r.range(-.05, .08)), { lean: [r.normal(0, .02), r.normal(0, .02)] }); hold(q, side, .4); }
+for (let s = LOOP ? 6 : 34; s < ROAD.length - (LOOP ? 0 : 20); s += 12) { const k = kAt(s); if (Math.abs(k) < 1 / 260 || inPin(s, 8)) continue; const side = k > 0 ? -1 : 1; if (!free(s, side, .8)) continue; put(any(K.post), s, side * (edge(s, side) + .82)); hold(s, side, .4); }
 // pipes under the road, where the lent stretch has one
 for (const p of PIPE) BLOCKS.forEach(([s0, o, m]) => { const s = s0 + p.s - o, d = p.d * m; if (p.s < o + 9 || p.s > o + 39 || inPin(s, 18) || drop(s, Math.sign(d)) > .12) return; put(p.m, s, d, { mirror: m < 0 }); });
-// timber: one pile at each end closes the road, others wait for the lorry
+// timber: one pile at each end closes the road (a circuit has no ends), others wait for the lorry
 const blocked = (x, y, R) => { for (let i = 0; i < trees.length; i += 6) if (Math.hypot(trees[i] - x, trees[i + 1] - y) < R) return true; return false; };
-for (const [s, k] of [[7, 0], [ROAD.length - 7, 1]]) for (const side of [-1, 1]) put(STACK[(k + (side > 0 ? 1 : 0)) % 2], s + side * .25, side * 2.38, { yaw: headAt(s) + Math.PI / 2 + side * .03, name: 'pile across' });
+for (const [s, k] of LOOP ? [] : [[7, 0], [ROAD.length - 7, 1]]) for (const side of [-1, 1]) put(STACK[(k + (side > 0 ? 1 : 0)) % 2], s + side * .25, side * 2.38, { yaw: headAt(s) + Math.PI / 2 + side * .03, name: 'pile across' });
 for (const [near, side] of THINGS.piles ?? []) { let done = false; for (let q = 0; q < 60 && !done; q++) { const s = near + (q % 2 ? 1 : -1) * q * .8; if (inPin(s, 25)) continue; for (const out of [3.9, 4.6, 5.4]) { const d = side * (edge(s, side) + out + 1.6), [x, y] = xy(s, d), z = [[-2.2, -1.5], [2.2, -1.5], [-2.2, 1.5], [2.2, 1.5]].map(([a, b]) => { const [u, v] = xy(s + a, d + b); return ground(u, v); }); if (Math.max(...z) - Math.min(...z) > 1.1 || blocked(x, y, 3.6)) continue; put(STACK[r.int(2)], s, d, { name: 'pile' }); done = true; break; } } if (!done) log('no room for a pile near', near); }
 
 // ---------------------------------------------------------------- writing

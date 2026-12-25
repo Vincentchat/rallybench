@@ -114,8 +114,8 @@ fn car_shade(i: CarOut, m: Mat) -> vec3f {
   if (!inside) { c += m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); }
   return c;
 }
-/** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. All of the car of the opponent is .875. */
-fn tag(i: CarOut) -> f32 { if (faded(i.pos.xy)) { discard; } let k = i.id & 255u; return select(select(select(f32(k + 1u) / 64.0, .5, k >= 64u), .875, C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
+/** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. All of another car has the number of that one. */
+fn tag(i: CarOut) -> f32 { if (faded(i.pos.xy)) { discard; } let k = i.id & 255u; return select(select(select(f32(k + 1u) / 64.0, .5, k >= 64u), his_tag(), C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
 
 fn shade_opaque(i: CarOut) -> vec4f { let m = material(i); var c = car_shade(i, m); if (U.emit > 0) { c += textureSample(tEmit, linearClamp, i.uv).rgb * U.emit; } return vec4f(c, tag(i)); }
 fn shade_cutout(i: CarOut) -> vec4f { let m = material(i); let a = textureSample(tBase, linearClamp, i.uv).a; let c = car_shade(i, m); if (a < .5) { discard; } return vec4f(c, tag(i)); }
@@ -161,4 +161,4 @@ fn shade_glass(i: CarOut) -> vec4f {
 @fragment fn car_visor_two(i: CarOut) -> Two { return Two(shade_visor(i), moved(i)); }
 @fragment fn car_glass(i: CarOut) -> @location(0) vec4f { let c = shade_glass(i); if (faded(i.pos.xy)) { discard; } return c; }
 /** Only the alpha of the picture: lettering and thick dirt on the panes move with the car, what one sees through the glass does not. */
-@fragment fn car_print(i: CarOut) -> @location(0) vec4f { if (textureSample(tOrm, linearClamp, i.uv).r < .5 || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, .875, C.rival > 0)); }
+@fragment fn car_print(i: CarOut) -> @location(0) vec4f { if (textureSample(tOrm, linearClamp, i.uv).r < .5 || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, his_tag(), C.rival > 0)); }

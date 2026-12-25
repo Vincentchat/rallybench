@@ -25,7 +25,7 @@ struct AmbientParams {
   lateUp: vec4f,     // irradiance / pi of an open horizontal plate under the evening sky; w = 1 / reach of the picture of the clouds
   end: vec4f,        // ends.wgsl: a point of the mirror behind the finish, and the direction away from the stage there
   place: vec4f,      // ends.wgsl: west side and middle (north) of the map of the stage in the world; last place at which the picture of the light on the ground is read; length of the stage
-  how: vec4f,        // ends.wgsl, each 0 or 1: the world goes on as its mirror image; light is found on the map; banks are steep; free
+  how: vec4f,        // ends.wgsl, each 0 or 1: the world goes on as its mirror image; light is found on the map; banks are steep; the road is the wide one of the races (src/world/wide.ts)
   // ---- the bright light of the stage, lightRows() in src/world/lights.ts
   tone: vec4f,       // stops on the colours of plants and land; share of the sun's mirror image that the wet road loses; gain of small plants in the sun; 1 = a light set, 0 = the evening of the film
   air: vec4f,        // colour of its haze; density against the film

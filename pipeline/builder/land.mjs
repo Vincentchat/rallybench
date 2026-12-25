@@ -1,7 +1,7 @@
 // land.pack: the land as a mesh. One net of right-angled triangles over the whole place, fine at the road and coarse far away, without gaps; then simplified and cut into pieces with three levels of detail, like pipeline/road/land.mjs does it.
 //   node --experimental-strip-types pipeline/builder/land.mjs stage=NAME      after terrain.mjs
 import path from 'node:path'; import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier'; import { MeshoptEncoder as E } from 'meshoptimizer/encoder';
-import { OUT, clamp, fbm, log, mix, noise, oct, pack, snorm, sst, table, unorm, writePack } from './lib.mjs'; import { nearest, widen } from './road.mjs'; import { EDGE, GRID, OLD, drop, edgeAt, ground, lent, mountain } from './terrain.mjs'; import { clearing } from './clearings.mjs'; import { NET } from './mountain.mjs';
+import { OUT, clamp, fbm, log, mix, noise, oct, pack, snorm, sst, table, unorm, writePack } from './lib.mjs'; import { MORE, nearest, widen } from './road.mjs'; import { EDGE, GRID, OLD, drop, edgeAt, ground, lent, mountain } from './terrain.mjs'; import { clearing } from './clearings.mjs'; import { NET } from './mountain.mjs';
 await S.ready; await E.ready;
 
 // ---------------------------------------------------------------- what covers the verges of the first stage: its masks as a picture over s and d
@@ -14,11 +14,12 @@ const MS = 4, MD = 8, MW = 18 * MD + 1, MH = 1604 * MS + 1, masks = new Float32A
   // under the road and in holes: the value of the neighbour farther out
   for (let s = 0; s < MH; s++) for (const side of [-1, 1]) for (let d = 9 * MD + side * 9 * MD, last = null; d !== 9 * MD; d -= side) { const t = (s * MW + d) * 6; if (masks[t] >= 0) last = t; else if (last !== null) for (let m = 0; m < 6; m++) masks[t + m] = masks[last + m]; else if (s) for (let m = 0; m < 6; m++) masks[t + m] = Math.max(0, masks[t - MW * 6 + m]); } }
 const TMP = new Float64Array(6), verge = (s, d) => { TMP.fill(0); lent(s, d, (w, o, e) => { const i = clamp(Math.round(o * MS), 0, MH - 1), j = clamp(Math.round((e + 9) * MD), 0, MW - 1), t = (i * MW + j) * 6; for (let m = 0; m < 6; m++) TMP[m] += w * Math.max(0, masks[t + m]); }); return TMP; }; void OLD;
+// Every distance from the road is measured from a line MORE metres inside of its edge, as if it was as narrow as the first stage: 0 there, less than nothing in the middle of a wide road.
 /** turf, moss, bare, mud, wet, shoulder at a place; g = steepness of the ground there */
 function cover(x, y, at, g, out) {
-  const n1 = noise(x / 5.3, y / 5.3, 401), n2 = fbm(x / 17, y / 17, 402, 2), C = clearing(x, y), dist = at ? at[2] : 99; let turf = clamp(.2 + .35 * n2 + .55 * C + .12 * n1, 0, 1), moss = clamp(.72 - .4 * n2 - .35 * C + .2 * n1, 0, 1), bare = 0, mud = 0, wet = 0, edge = 0;
+  const n1 = noise(x / 5.3, y / 5.3, 401), n2 = fbm(x / 17, y / 17, 402, 2), C = clearing(x, y), dist = at ? at[2] - MORE : 99; let turf = clamp(.2 + .35 * n2 + .55 * C + .12 * n1, 0, 1), moss = clamp(.72 - .4 * n2 - .35 * C + .2 * n1, 0, 1), bare = 0, mud = 0, wet = 0, edge = 0;
   const steep = sst(.62, .98, g + .18 * noise(x / 2.1, y / 2.1, 403)); bare = Math.max(bare, .85 * steep); moss *= 1 - .8 * steep; turf *= 1 - .8 * steep;
-  if (at && dist < 9.5) { const side = at[1] < 0 ? -1 : 1, sh = EDGE * (widen(at[0], side) - 1), o = dist - sh, k = sst(9, 6.2, o), v = verge(at[0], at[1]), f = drop(at[0], side) * sst(edgeAt(at[0], side) + 1.5, edgeAt(at[0], side) + 2.6, dist); turf = mix(turf, v[0], k); moss = mix(moss, v[1], k); bare = Math.max(mix(bare, v[2], k), .75 * f * sst(9, 4, o) * (.6 + .5 * n1)); mud = v[3] * k * (1 - f); wet = v[4] * k * (1 - f); edge = v[5] * sst(1.75, .8, dist - edgeAt(at[0], side)); }
+  if (at && dist < 9.5) { const side = at[1] < 0 ? -1 : 1, sh = EDGE * (widen(at[0], side) - 1) - MORE, o = dist - sh, k = sst(9, 6.2, o), v = verge(at[0], at[1]), rim = edgeAt(at[0], side) - MORE, f = drop(at[0], side) * sst(rim + 1.5, rim + 2.6, dist); turf = mix(turf, v[0], k); moss = mix(moss, v[1], k); bare = Math.max(mix(bare, v[2], k), .75 * f * sst(9, 4, o) * (.6 + .5 * n1)); mud = v[3] * k * (1 - f); wet = v[4] * k * (1 - f); edge = v[5] * sst(1.75, .8, dist - rim); }
   out[0] = turf; out[1] = moss; out[2] = bare; out[3] = mud; out[4] = wet; out[5] = edge; return out;
 }
 
@@ -29,7 +30,7 @@ const far = (x, y) => { const u = clamp((x - X0) / CO, 0, CW - 1.001), v = clamp
 const inGrid = (x, y) => x > GRID.x0 + 1 && x < GRID.x0 + (GRID.w - 1) * GRID.step - 1 && y > GRID.y0 + 1 && y < GRID.y0 + (GRID.h - 1) * GRID.step - 1;
 /** The land goes under the road: 0 beside it, deeper and deeper towards its middle. */
 const dip = at => { const o = at[2] - edgeAt(at[0], at[1] < 0 ? -1 : 1); return o > .98 ? 0 : .035 * sst(.98, .62, o) + .5 * sst(.7, -.6, o); };
-const Hh = new Float32Array(NN * NN), DI = new Float32Array(NN * NN); for (let j = 0; j < NN; j++) for (let i = 0; i < NN; i++) { const x = X0 + i * ST, y = Y0 + j * ST, f = far(x, y), k = j * NN + i; let d = f, z; if (f < 12) { const at = nearest(x, y, 14); d = at ? at[2] : f; z = ground(x, y, at ?? [0, 99, 99]); if (at && d < 6) z -= dip(at); } else z = inGrid(x, y) ? ground(x, y, [0, 99, 99]) : mountain(x, y); Hh[k] = z; DI[k] = d; } log('heights');
+const Hh = new Float32Array(NN * NN), DI = new Float32Array(NN * NN); for (let j = 0; j < NN; j++) for (let i = 0; i < NN; i++) { const x = X0 + i * ST, y = Y0 + j * ST, f = far(x, y) - MORE, k = j * NN + i; let d = f, z; if (f < 12) { const at = nearest(x, y, 14 + MORE); d = at ? at[2] - MORE : f; z = ground(x, y, at ?? [0, 99, 99]); if (at && d < 6) z -= dip(at); } else z = inGrid(x, y) ? ground(x, y, [0, 99, 99]) : mountain(x, y); Hh[k] = z; DI[k] = d; } log('heights');
 const TOL = [[0, .5], [2.6, .02], [3, .0055], [6.5, .007], [9, .014], [14, .035], [30, .07], [60, .16], [110, .38], [190, .7]], tol = d => table(TOL, d);
 const err = new Float32Array(NN * NN); { const tile = NN - 1, nT = tile * tile * 2 - 2, parents = nT - tile * tile;
   for (let i = nT - 1; i >= 0; i--) {
@@ -43,7 +44,7 @@ const n = px.length; log(n, 'points', tri.length / 3, 'triangles');
 // ---------------------------------------------------------------- normals and masks, simplification
 const P = new Float32Array(n * 3), Q = 9, at = new Float32Array(n * Q), dist = new Float32Array(n), CX = X0 + 512, CY = Y0 + 512, cov = new Float64Array(6);
 for (let i = 0; i < n; i++) {
-  const k = px[i], x = X0 + (k % NN) * ST, y = Y0 + Math.floor(k / NN) * ST, d = dist[i] = DI[k], near = d < 11 ? nearest(x, y, 13) : null, e = d < 6 ? .25 : d < 14 ? .5 : d < 60 ? 1 : 2, H = (a, b) => { const q = d < 11 ? nearest(a, b, 14) : null; return inGrid(a, b) ? ground(a, b, q ?? [0, 99, 99]) : mountain(a, b); }, a = (H(x + e, y) - H(x - e, y)) / (2 * e), b = (H(x, y + e) - H(x, y - e)) / (2 * e), l = 1 / Math.hypot(a, b, 1);
+  const k = px[i], x = X0 + (k % NN) * ST, y = Y0 + Math.floor(k / NN) * ST, d = dist[i] = DI[k], near = d < 11 ? nearest(x, y, 13 + MORE) : null, e = d < 6 ? .25 : d < 14 ? .5 : d < 60 ? 1 : 2, H = (a, b) => { const q = d < 11 ? nearest(a, b, 14 + MORE) : null; return inGrid(a, b) ? ground(a, b, q ?? [0, 99, 99]) : mountain(a, b); }, a = (H(x + e, y) - H(x - e, y)) / (2 * e), b = (H(x, y + e) - H(x, y - e)) / (2 * e), l = 1 / Math.hypot(a, b, 1);
   const q = d > 45 ? 128 : d > 11 ? 512 : 2048; P[3 * i] = x - CX; P[3 * i + 1] = y - CY; P[3 * i + 2] = Math.round(Hh[k] * q) / q; at[Q * i] = -a * l; at[Q * i + 1] = -b * l; at[Q * i + 2] = l; at.set(cover(x, y, near, Math.hypot(a, b), cov), Q * i + 3);
 } log('normals and masks');
 const PLAN = { verge: { err: [.0065, .03, .09], normal: .006, mask: .02, tile: 24, q: 2048 }, mid: { err: [.03, .09, .25], normal: .02, mask: .05, tile: 48, q: 512 }, far: { err: [.12, .35, .9], normal: .05, mask: .1, tile: 128, q: 128 } }, BANDS = Object.keys(PLAN), bandOf = t => t < 12.5 ? 0 : t < 48 ? 1 : 2;

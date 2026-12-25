@@ -30,6 +30,6 @@ export const reflectHeading = (end: End, h: number, headingAtEnd: number) => (en
 /** Numbers in AmbientParams (ambient.wgsl): eleven rows for the light, three for the ends of the stage, and what its bright light is like (lightRows() in lights.ts). */
 export const ENDS = 44, BRIGHT = 56, AMBIENT = BRIGHT + 4 * LIGHT_ROWS;
 /** The last three rows: what lies behind the ends of the stage and how the light of a place is found (ends.wgsl). */
-export function endRows(q: Pick<Stage, 'map' | 'length' | 'mirror' | 'steep'>): number[] {
-  const p = PLANES[2], m = q.map; return [p.x, p.y, p.tx, p.ty, m ? m.x0 : 0, m ? (m.y0 + m.y1) / 2 : 0, (m ? m.x1 - m.x0 : q.length) - .01, q.length, +q.mirror, m ? 1 : 0, +q.steep, 0];
+export function endRows(q: Pick<Stage, 'map' | 'length' | 'mirror' | 'steep' | 'wide' | 'laps' | 'width'>): number[] {
+  const p = PLANES[2], m = q.map; return [p.x, p.y, p.tx, p.ty, m ? m.x0 : 0, m ? (m.y0 + m.y1) / 2 : 0, (m ? m.x1 - m.x0 : q.length) - .01, q.length, q.mirror ? 1 : q.laps ? 2 : 0, m ? 1 : 0, +q.steep, q.wide ? 1 : q.width ? 2 : 0];
 }

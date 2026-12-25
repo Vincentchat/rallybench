@@ -43,16 +43,16 @@ export interface FrameInput {
   others?: readonly Broken[] | null;
   /** the car of the best run: car space to world, its state, how clearly it may be seen 0 … 1 */
   ghost?: { car: Mat4; state: CarState; show: number } | null;
-  /** online race: the car of the opponent, his blows and dents, how clearly it may be seen 0 … 1 */
-  rival?: RivalInput | null;
+  /** a race: the other cars, seven at most */
+  rivals?: readonly RivalInput[] | null;
   /** the camera has jumped: forget the pictures of the past */
   cut?: boolean;
   /** lens, film stock and print (default: HERO in the cockpit, OUTSIDE elsewhere); strength of the grain, 1 = film; how much the exposure follows the light, 1 = film */
   look?: Readonly<FilmLook>; grain?: number; autoExposure?: number;
 }
 
-/** The car of the opponent in one picture. `sd` is the place on the stage as it was baked, `jumped`: it has been put somewhere else. */
-export interface RivalInput { car: Mat4; state: CarState; events: readonly CarEvent[]; damage: DamageNow | null; sd: [number, number]; show: number; jumped: boolean; past?: Past | null }
+/** Another car of the race in one picture. `id` 0 … 6 is its number as long as it drives (others.ts), `livery` the one it wears (src/game/liveries.ts), `sd` the place on the stage as it was baked, `show` how clearly it may be seen 0 … 1, `jumped`: it has been put somewhere else. */
+export interface RivalInput { id: number; livery: number; car: Mat4; state: CarState; events: readonly CarEvent[]; damage: DamageNow | null; sd: [number, number]; show: number; jumped: boolean; past?: Past | null }
 
 export type ViewTarget = 'main' | 'mirror' | 'cube' | 'shadow';
 export interface WorldView {

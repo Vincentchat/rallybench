@@ -45,6 +45,6 @@ fn shade_floor(i: FloorOut) -> vec4f {
   if (C.sun > 0) {
     let l = C.sunDir; let NoL = dot(n, l); if (NoL > 0 && dot(m.g, l) > -.05) { let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); c += C.sunColor * (C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy)) * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); } }
   }
-  c += m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); if (faded(i.pos.xy)) { discard; } return vec4f(c, select(.5, .875, C.rival > 0));
+  c += m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); if (faded(i.pos.xy)) { discard; } return vec4f(c, select(.5, his_tag(), C.rival > 0));
 }
 @fragment fn car_floor(i: FloorOut) -> @location(0) vec4f { return shade_floor(i); }

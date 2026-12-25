@@ -1,6 +1,6 @@
 # Voice chat
 
-> **Not in the menus yet.** What lies below the surface came from the original and passes `node test/voice.test.ts`: `src/net/voice.ts`, `src/audio/radio.ts`, the gate, the place for two voices in the connection. Its pages did not come along, because they have another look; switch, signs, keys and settings get their place in our menus with step 7 of the [plan](../PLAN.md). Until then nothing here opens a microphone. The text describes it as it will work.
+> **Not in the menus yet.** What lies below the surface came from the original and passes `node test/voice.test.ts`: `src/net/voice.ts`, `src/audio/radio.ts`, the gate, the place for two voices in the connection. Its pages did not come along, because they have another look; switch, signs, keys and settings get their place in our menus with step 7 of the [plan](../PLAN.md), and so does the line: today it is the one of the [race for two without a referee](race.md#the-race-for-two-without-a-referee), which no page opens any more. Until then nothing here opens a microphone. The text describes it as it will work.
 
 The two of an [online race](race.md) can talk to each other. It is a choice: switched on once before the race, on the page *Race online* or in the room, and from then on nothing has to be clicked any more, also not in the next races with the same opponent.
 

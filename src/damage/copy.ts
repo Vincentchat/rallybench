@@ -37,6 +37,9 @@ function read<T>(r: unknown[], at: number, keys: readonly string[], never: reado
 const index = (x: unknown, end: number): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < end;
 const whole = (): Fate => ({ loose: Infinity, gone: Infinity, side: 0, force: 0, x: 0, y: 0, z: 0, seed: 0, off: null });
 
+/** Do two states look the same? Compared as they are told. */
+export function alike(a: DamageState, b: DamageState): boolean { const S = [a, b].map(q => { const T = new Telling(), all: Changes[] = []; for (let c: Changes | null; (c = T.changes(q));) all.push({ ...c, b: undefined }); return JSON.stringify(all.filter(c => c.d || c.s || c.f || c.w || c.x)); }); return S[0] === S[1]; }
+
 export class Copied implements DamageState {
   version = 1; readonly dents: Dent[] = []; readonly stars: Star[] = []; readonly bursts: Burst[] = []; readonly fate: Fate[] = PARTS.map(whole); steam = Infinity; leak = 0; readonly bent = [0, 1, 2, 3].map(() => ({ t: Infinity, camber: 0, toe: 0, back: 0 }));
   clear() { this.dents.length = this.stars.length = this.bursts.length = 0; for (const f of this.fate) Object.assign(f, whole()); this.steam = Infinity; this.leak = 0; for (const b of this.bent) { b.t = Infinity; b.camber = b.toe = b.back = 0; } this.version++; }

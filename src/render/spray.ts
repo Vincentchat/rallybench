@@ -1,4 +1,4 @@
-/** What one car throws into the air: the jobs of its wheels (src/fx/emit.ts), what the graphics card holds of the drops and of the mist, the dust after its blows, the flame at its exhaust and the small picture of its mist. The shaders and the passes are in fx.ts. In an online race the opponent has a spray of his own: the same shaders, but "the car" is his (Renderer.rival). */
+/** What one car throws into the air: the jobs of its wheels (src/fx/emit.ts), what the graphics card holds of the drops and of the mist, the dust after its blows, the flame at its exhaust and the small picture of its mist. The shaders and the passes are in fx.ts. In a race the nearest others have one too: the same shaders, but "the car" is theirs (others.ts). */
 import { target } from '../core/gpu';
 import { DROP_JOBS, Emitter, JOB, MOMENTS, SLOT, SLOTS, STRIPS } from '../fx/emit';
 import { CLOUD, CLOUDS, Clouds } from '../fx/clouds';
@@ -6,6 +6,7 @@ import { centrePoint } from '../world/track';
 import { FLAME, FLAMES, SMOKES, type Flames } from './flames';
 import { HDR } from './layouts';
 import type { FrameInput } from './parts';
+import type { OtherCar } from './others';
 import type { Renderer } from './renderer';
 
 export const DROPS = 65536, PUFFS = 16384, STREAKS = 163840, DROP_LIFE = 1.6, PUFF_LIFE = 2.7, WHERE: GPUTextureFormat = 'rg16float', LOW = 6;
@@ -32,24 +33,28 @@ export class Spray {
   /** the mist, small: light, distance; bindings for making it and for everything that goes over the picture */
   light: GPUTexture | null = null; where: GPUTexture | null = null; small!: GPUBindGroup; over!: GPUBindGroup;
 
-  constructor(private R: Renderer, private kit: Kit, /** it belongs to the car of the opponent */ readonly his = false) {
-    const d = R.gpu.device, U = GPUBufferUsage, name = his ? 'fx 2' : 'fx', buf = (label: string, size: number, usage: number) => d.createBuffer({ label: name + label, size, usage }), e = this.emit = new Emitter(his ? 64 : 0);
+  /** the other car it belongs to; null = the own one */ car: OtherCar | null = null;
+
+  constructor(private R: Renderer, private kit: Kit, /** 0 = that of the own car, else one of those for the others */ readonly place = 0) {
+    const d = R.gpu.device, U = GPUBufferUsage, name = place ? `fx ${place + 1}` : 'fx', buf = (label: string, size: number, usage: number) => d.createBuffer({ label: name + label, size, usage }), e = this.emit = new Emitter(place * 64);
     this.uniform = buf('', this.f.byteLength, U.UNIFORM | U.COPY_DST); this.jobs = buf(' jobs', e.f.byteLength, U.STORAGE | U.COPY_DST); this.args = buf(' draws', 32, U.STORAGE | U.INDIRECT | U.COPY_DST);
     const drops = buf(' drops', DROPS * 64, U.STORAGE), puffs = buf(' mist', PUFFS * 64, U.STORAGE); this.streaks = buf(' streaks', STREAKS * 48, U.STORAGE); this.blobs = buf(' blobs', PUFFS * 48, U.STORAGE); this.slots = buf(' wheels', SLOTS * SLOT * 4, U.STORAGE | U.COPY_DST); this.strips = buf(' sheets', STRIPS * 4, U.STORAGE | U.COPY_DST); this.cloudList = buf(' clouds', CLOUDS * CLOUD * 4, U.STORAGE | U.COPY_DST);
     const b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } }); this.birth = d.createBindGroup({ label: name + ' birth', layout: kit.birth, entries: [b(0, this.uniform), b(1, this.jobs), b(2, drops), b(3, puffs)] }); this.air = d.createBindGroup({ label: name + ' air', layout: kit.air, entries: [b(0, this.uniform)] }); this.compute = d.createBindGroup({ label: name + ' move', layout: kit.move, entries: [b(0, this.uniform), b(1, this.cloudList), b(2, drops), b(3, puffs), b(4, this.streaks), b(5, this.blobs), b(6, this.args)] });
   }
 
   /** what burns at the exhaust of its car */
-  get flames(): Flames { return this.his ? this.R.flames2 : this.R.flames; }
+  get flames(): Flames { return this.car?.flames ?? this.R.flames; }
+  /** Number of that car, −1 = the own one. */
+  get who(): number { return this.car?.id ?? -1; }
   /** "The car" of the shaders. */
-  get frame(): GPUBindGroup { return this.his ? this.R.rival! : this.R.group; }
+  get frame(): GPUBindGroup { return this.car?.frame ?? this.R.group; }
 
   /** A new run: nothing is in the air. */
   reset() { this.emit.reset(); this.ringD.clear(); this.ringP.clear(); }
 
   /** What has left the wheels since the last picture. t = clock of the own car, room = how much detail there may be, 0 … 1. False: nothing of it is to be seen. */
   step(i: FrameInput, t: number, room: number, dust: boolean): boolean {
-    const e = this.emit, was = e.now; this.i = i; e.room = room; e.step(i, t); if (e.fresh && !(this.his && t >= was && t - was < .4)) { this.ringD.clear(); this.ringP.clear(); }      // the water in the air stays when the opponent is put somewhere else
+    const e = this.emit, was = e.now; this.i = i; e.room = room; e.step(i, t); if (e.fresh && !(this.car && t >= was && t - was < .4)) { this.ringD.clear(); this.ringP.clear(); }      // the water in the air stays when another car is put somewhere else
     this.drops = this.ringD.add(e.now, e.drops); this.puffs = this.ringP.add(e.now, e.puffs); this.dust = dust ? this.smoke(i) : 0; return this.drops[2] > 0 || this.puffs[2] > 0 || e.stripCount > 0 || this.dust > 0;
   }
   /** Dust of a damaged car: how many parcels of it there are now. */

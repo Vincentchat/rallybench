@@ -5,8 +5,9 @@ import { h } from '../dom';
 import { distance } from '../format';
 import { pictureOf } from '../stages';
 import { count } from '../times';
-import { Menu, art, bar, empty, go, icon, note, tile, tiles, toggle, word, type Desk, type Page } from './kit';
+import { Menu, art, bar, go, icon, note, tile, tiles, toggle, word, type Desk, type Page } from './kit';
 import { isOn, switchStage } from './plan';
+import { joinPage } from './room';
 
 // ------------------------------------------------------------------ garage
 /** The bars: mean speed of the computer driver on the first stage, grip of the tyres on tarmac (src/physics/params.ts), both as shares of the wildest car; how willingly it slides is a judgement. */
@@ -25,9 +26,10 @@ function onePage(d: Desk, what: string, name: string, text: string): Page {
 
 // ------------------------------------------------------------------ online
 export function onlinePage(d: Desk): Page {
-  const m = new Menu(d, 'online', { title: 'Online', art: 'calm', cls: 'shaded' }); m.icons(); const times = m.spot(go('World times'), { ok: () => d.go('attack') }), who = h('b', '');
-  m.main.append(tiles('body', tile(d.driver.entered ? d.driver.name : 'You', art('tile-you'), h('span', 'ready', icon('yes'), 'Here')), empty('Player 2'), empty('Player 3'), empty('Player 4')), bar(h('div', 'box wide', h('span', '', 'Rooms are not open yet. Until then you race each other in the world times.'), who), times));
-  m.onPaint(() => { who.textContent = d.online ? count(d.online) + ' online' : ''; }); m.first = times; m.tips(); return m;
+  const m = new Menu(d, 'online', { title: 'Online', art: 'calm', cls: 'shaded' }); m.icons(); const say = h('span'), who = h('b'), room = (name: string, picture: string, ok: () => void) => m.spot(tile(name, art(picture)), { ok: () => { if (d.rooms !== false) ok(); } });
+  const create = room('Create room', 'tile-online', () => d.visit('')), join = room('Join with a code', 'tile-you', () => d.open(joinPage(d))), times = m.spot(tile('World times', art('tile-attack')), { ok: () => d.go('attack') });
+  d.expect(); m.main.append(tiles('body', create, join, times), bar(h('div', 'box wide', say, who)));
+  m.onPaint(() => { create.disabled = join.disabled = d.rooms === false; say.textContent = d.rooms === false ? 'No connection to a server with rooms. Everything else works.' : 'Open a room, send the link to a friend, and race each other.'; who.textContent = d.online ? count(d.online) + ' online' : ''; }); m.first = create; m.tips(); return m;
 }
 
 // ------------------------------------------------------------------ mods

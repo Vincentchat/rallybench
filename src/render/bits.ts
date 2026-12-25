@@ -10,8 +10,9 @@ import type { Loader } from '../core/loader';
 import type { DamageNow } from '../damage/types';
 import { KIND, LAND_U, LAND_V, MOST_SITES, MOST_THROWS, SURVEY, THROW, Throws } from '../fx/throws';
 import type { Track } from '../world/track';
-import { WIDE } from '../world/wide';
 import { DEPTH, HDR, VIEW_BYTES, depthState, entry, layoutOf } from './layouts';
+import { LIVERIES } from '../game/liveries';
+import { OTHERS } from './others';
 import type { FrameInput, Piece, WorldPart, WorldView } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED_GROUND } from './shared';
@@ -20,13 +21,17 @@ import code from './wgsl/bits.wgsl?raw';
 /** Most bits and throws of a picture (the newest win), surveys of the ground on the graphics card and new ones per picture. Farther away than FAR metres nothing is drawn, after GLOW seconds no spark glows, after AIR seconds everything lies. */
 const MOST = 6144, THROWS = 1024, SURVEYS = 32, NEW = 2, FAR = 70, GLOW = 1, AIR = 10;
 /** Bytes of a bit and of the uniform, corners of a bit and of a spark. */
-const BIT = 128, FRAME = 160, CORNERS = 18, NOWHERE = 0xffffffff;
+const BIT = 128, FRAME = 160, CORNERS = 18, NOWHERE = 0xffffffff, CARS = 1 + OTHERS;
 
-/** What one car throws, and how much of it the graphics card has: from = its first place in the list there. */
-interface Side { throws: Throws | null; life: number; sent: number; from: number }
+/** What one car throws, and how much of it the graphics card has: from = its first place in the list there; now = the moment that is to be seen, at = the newest throw that is not in the list of this picture yet. */
+interface Side { throws: Throws | null; life: number; sent: number; from: number; now: number; at: number }
+
+/** The three colours of each livery for the flakes that a blow throws off. In the light of the road paint is darker than on a screen. */
+const linear = (c: string) => [1, 3, 5].map(k => { const v = parseInt(c.slice(k, k + 2), 16) / 255; return (.68 * (v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).toFixed(4); }).join(', ');
+const COATS = `const COATS = array<vec3f, ${3 * LIVERIES.length}>(vec3f(.50, .495, .475), vec3f(.014, .018, .060), vec3f(.27, .011, .013)${LIVERIES.slice(1).map(q => [q.body, q.rear, q.stripes].map(c => `, vec3f(${linear(c)})`).join('')).join('')});`;
 
 export class Bits implements WorldPart, Piece {
-  readonly name = 'bits'; /** bits in this picture */ total = 0; /** the own car, and in an online race that of the opponent */ private sides: Side[] = [0, 1].map(k => ({ throws: null, life: -1, sent: 0, from: k * MOST_THROWS })); private last = 0; private back = 0; private flying = false; private glowing = false; private moved = false; /** which of the two sets of lists is made now; does the other one hold those of the last picture, with sparks? */ private set = 0; private old = false; private glowed = false; private eye = new Float64Array(3);
+  readonly name = 'bits'; /** bits in this picture */ total = 0; /** the own car, then the others of a race by their numbers */ private sides: Side[] = Array.from({ length: CARS }, (_, k) => ({ throws: null, life: -1, sent: 0, from: k * MOST_THROWS, now: 0, at: -1 })); private live: Side[] = []; private last = 0; private back = 0; private flying = false; private glowing = false; private moved = false; /** which of the two sets of lists is made now; does the other one hold those of the last picture, with sparks? */ private set = 0; private old = false; private glowed = false; private eye = new Float64Array(3);
   private f = new Float32Array(FRAME / 4); private u = new Uint32Array(this.f.buffer); private listF = new Float32Array(THROWS * 4); private listU = new Uint32Array(this.listF.buffer); private one = new Float32Array(SURVEY); private slots = new Int16Array(SURVEYS).fill(-1); private used = new Uint32Array(SURVEYS); private turn = 0;
   private uniform!: GPUBuffer; private thrown!: GPUBuffer; private shown!: GPUBuffer; private land!: GPUBuffer; private made!: GPUBuffer[]; private lists!: GPUBuffer[]; private args!: GPUBuffer[]; private moveGroup!: GPUBindGroup[]; private layout!: GPUBindGroupLayout; private none!: GPUTexture; /** no mist */ private air!: GPUTexture; private lie!: GPUBindGroup[]; private shaded!: GPUBindGroup[]; private mirrored!: GPUBindGroup[]; private flown!: GPUBindGroup[]; private glow!: GPUBindGroup[]; private bound: (GPUTexture | null)[] = [];
   private clearPipe!: GPUComputePipeline; private movePipe!: GPUComputePipeline; private shadePipe!: GPURenderPipeline; private liePipe!: GPURenderPipeline; private flyPipe!: GPURenderPipeline; private glowPipe!: GPURenderPipeline; private mirrorPipe!: GPURenderPipeline;
@@ -37,11 +42,11 @@ export class Bits implements WorldPart, Piece {
 
   async load(_: Loader) {
     const R = this.R, d = R.gpu.device, U = GPUBufferUsage, { tex, uni, sto, rw } = entry, buf = (label: string, size: number, usage: number) => d.createBuffer({ label, size, usage }), b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } });
-    this.uniform = buf('bits', FRAME, U.UNIFORM | U.COPY_DST); this.thrown = buf('bits, throws', (WIDE ? 2 : 1) * MOST_THROWS * THROW * 4, U.STORAGE | U.COPY_DST); this.shown = buf('bits, throws of the picture', THROWS * 16, U.STORAGE | U.COPY_DST); this.land = buf('bits, ground', SURVEYS * SURVEY * 4, U.STORAGE | U.COPY_DST);
+    this.uniform = buf('bits', FRAME, U.UNIFORM | U.COPY_DST); this.thrown = buf('bits, throws', CARS * MOST_THROWS * THROW * 4, U.STORAGE | U.COPY_DST); this.shown = buf('bits, throws of the picture', THROWS * 16, U.STORAGE | U.COPY_DST); this.land = buf('bits, ground', SURVEYS * SURVEY * 4, U.STORAGE | U.COPY_DST);
     const two = <T>(f: (k: number) => T) => [0, 1].map(f); this.made = two(() => buf('bits, places', MOST * BIT, U.STORAGE)); this.lists = two(() => buf('bits, lists', MOST * 16, U.STORAGE)); this.args = two(() => bufferOf(d, new Uint32Array([CORNERS, 0, 0, 0, CORNERS, 0, 0, 0, 6, 0, 0, 0, 6, 0, 0, 0]), U.STORAGE | U.INDIRECT, 'bits, draws')); this.none = target(d, { w: 1, h: 1, format: DEPTH, label: 'bits, no depth' }); this.air = target(d, { w: 1, h: 1, format: HDR, label: 'bits, no mist' });
     const move = layoutOf(R.gpu, 'bits move', [uni(0, false, 4), sto(1, 4), sto(2, 4), sto(3, 4), rw(4), rw(5), rw(6)]); this.moveGroup = two(s => d.createBindGroup({ label: 'bits move', layout: move, entries: [this.uniform, this.thrown, this.shown, this.land, this.made[s], this.lists[s], this.args[s]].map((q, k) => b(k, q)) }));
     this.layout = layoutOf(R.gpu, 'bits draw', [uni(0, false, 3), sto(1, 3), sto(2, 1), tex(3, 'depth', '2d', 2), tex(4, 'depth', '2d', 2), tex(5, 'float', '2d', 1), tex(6, 'float', '2d', 1)]); this.lie = this.groups(0, this.none, this.none); this.shaded = this.groups(3, this.none, this.none); this.mirrored = this.groups(2, this.none, this.none);
-    const module = shader(d, `${SHARED_GROUND}\nconst LAND_U = ${LAND_U}u; const LAND_V = ${LAND_V}u;\n${code}`, 'bits'), layout = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, R.aroundLayout, this.layout] });
+    const module = shader(d, `${SHARED_GROUND}\n${COATS}\nconst LAND_U = ${LAND_U}u; const LAND_V = ${LAND_V}u;\n${code}`, 'bits'), layout = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, R.aroundLayout, this.layout] });
     const draw = (name: string, blend: GPUBlendState | undefined, writeMask: number, depthStencil?: GPUDepthStencilState) => d.createRenderPipelineAsync({ label: `bits ${name}`, layout, vertex: { module, entryPoint: `${name}_vs` }, fragment: { module, entryPoint: `${name}_fs`, targets: [{ format: HDR, writeMask, ...(blend ? { blend } : {}) }] }, ...(depthStencil ? { depthStencil } : {}) });
     const sum: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' }, dim: GPUBlendComponent = { srcFactor: 'zero', dstFactor: 'src-alpha' }, over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
     const compute = (entryPoint: string) => d.createComputePipelineAsync({ label: entryPoint, layout: d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, move] }), compute: { module, entryPoint } });
@@ -53,19 +58,21 @@ export class Bits implements WorldPart, Piece {
 
   /** Which throws belong into this picture. */
   prepare(i: FrameInput) {
-    this.old = this.moved; this.glowed = this.old && this.glowing; this.moved = false; this.set = 1 - this.set; this.total = 0; const D = i.damage, step = D ? D.t - this.last : 0; if (!D) return; this.last = D.t; this.back = step; const E = this.R.his?.damage, A = this.follow(0, D, i.track), B = E ? this.follow(1, E, i.track) : null; if (!A && !B) return;
-    const q = this.R.gpu.queue, F = this.listF, u = this.listU, x = i.camera[12], y = i.camera[13], slots = this.slots; let n = 0, total = 0, room = NEW, a = (A?.length ?? 0) - 1, b = (B?.length ?? 0) - 1; const turn = ++this.turn; this.flying = this.glowing = false;
-    while ((a >= 0 || b >= 0) && n < THROWS && total < MOST) {
-      const his = a < 0 || (b >= 0 && B!.time[b] > A!.time[a]), T = his ? B! : A!, k = his ? b-- : a--, f = T.f, age = (his ? E! : D).t - T.time[k], spark = T.kind[k] === KIND.spark, site = T.site[k], place = site + (his ? MOST_SITES : 0); if (age < 0 || (spark && age > GLOW) || Math.abs(f[k * THROW] - x) > FAR || Math.abs(f[k * THROW + 1] - y) > FAR) continue; let slot = 0;
+    this.old = this.moved; this.glowed = this.old && this.glowing; this.moved = false; this.set = 1 - this.set; this.total = 0; const D = i.damage, step = D ? D.t - this.last : 0; if (!D) return; this.last = D.t; this.back = step; const L = this.live; L.length = 0; this.follow(0, D, i.track); for (const o of this.R.others) if (o.input.damage) this.follow(o.id + 1, o.input.damage, i.track); if (!L.length) return;
+    const q = this.R.gpu.queue, F = this.listF, u = this.listU, x = i.camera[12], y = i.camera[13], slots = this.slots; let n = 0, total = 0, room = NEW; const turn = ++this.turn; this.flying = this.glowing = false;
+    while (n < THROWS && total < MOST) {
+      // the newest throw of all cars
+      let S: Side | null = null; for (const s of L) if (s.at >= 0 && (!S || s.throws!.time[s.at] > S.throws!.time[S.at])) S = s; if (!S) break;
+      const T: Throws = S.throws!, k = S.at--, f = T.f, age = S.now - T.time[k], spark = T.kind[k] === KIND.spark, site = T.site[k], place = site + S.from / MOST_THROWS * MOST_SITES; if (age < 0 || (spark && age > GLOW) || Math.abs(f[k * THROW] - x) > FAR || Math.abs(f[k * THROW + 1] - y) > FAR) continue; let slot = 0;
       if (site >= 0) { slot = slots.indexOf(place); if (slot < 0) { if (!room) continue; slot = 0; for (let j = 1; j < SURVEYS; j++) if (this.used[j] < this.used[slot]) slot = j; if (this.used[slot] === turn) continue; room--; T.survey(site, this.one, 0); q.writeBuffer(this.land, slot * SURVEY * 4, this.one); slots[slot] = place; } this.used[slot] = turn; }
-      const o = n++ * 4; u[o] = k + (his ? MOST_THROWS : 0); u[o + 1] = total; u[o + 2] = site < 0 ? NOWHERE : slot * SURVEY / 4; F[o + 3] = age; total += Math.min(T.bits[k], MOST - total); if (spark) this.glowing = true; else if (age < AIR) this.flying = true;
+      const o = n++ * 4; u[o] = k + S.from; u[o + 1] = total; u[o + 2] = site < 0 ? NOWHERE : slot * SURVEY / 4; F[o + 3] = age; total += Math.min(T.bits[k], MOST - total); if (spark) this.glowing = true; else if (age < AIR) this.flying = true;
     }
     if (!total) return; this.total = total; q.writeBuffer(this.shown, 0, F, 0, n * 4); this.u[33] = n;
   }
-  /** All that this car has thrown so far, on the graphics card too; null = nothing yet. */
-  private follow(k: number, D: DamageNow, track: Track | null | undefined): Throws | null {
-    if (!D.state.bursts.length || !track) return null; const s = this.sides[k]; if (s.throws?.track !== track) { s.throws = new Throws(track, k); s.life = -1; } const T = s.throws; T.follow(D.state); if (T.life !== s.life) { s.life = T.life; s.sent = 0; this.slots.forEach((q, j) => { if (q >= 0 && (q >= MOST_SITES) === !!k) this.slots[j] = -1; }); this.old = false; }
-    if (T.length > s.sent) { this.R.gpu.queue.writeBuffer(this.thrown, (s.from + s.sent) * THROW * 4, T.f, s.sent * THROW, (T.length - s.sent) * THROW); s.sent = T.length; } return T;
+  /** All that this car has thrown so far goes to the graphics card, and the car into the list of those that have thrown something. */
+  private follow(k: number, D: DamageNow, track: Track | null | undefined) {
+    if (!D.state.bursts.length || !track) return; const s = this.sides[k]; if (s.throws?.track !== track) { s.throws = new Throws(track, k); s.life = -1; } const T = s.throws; T.livery = k ? this.R.cars[k - 1].input.livery : this.R.car.car.worn; T.follow(D.state); if (T.life !== s.life) { s.life = T.life; s.sent = 0; this.slots.forEach((q, j) => { if (q >= 0 && Math.floor(q / MOST_SITES) === k) this.slots[j] = -1; }); this.old = false; }
+    if (T.length > s.sent) { this.R.gpu.queue.writeBuffer(this.thrown, (s.from + s.sent) * THROW * 4, T.f, s.sent * THROW, (T.length - s.sent) * THROW); s.sent = T.length; } s.now = D.t; s.at = T.length - 1; this.live.push(s);
   }
   /** Where everything is now. The water effects call this inside their own pass: one more pass between the others would cost ten times as much as the work that is done in it. */
   move(p: GPUComputePassEncoder) {

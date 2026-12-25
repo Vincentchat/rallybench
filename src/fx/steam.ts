@@ -10,7 +10,7 @@ import { TOP, leaksOf, topOf, type Leak } from './leaks.ts';
 /** Where a car was at an earlier moment, seconds on its tape (game/tape.ts). `jumps`: pictures at which it was put somewhere else. */
 export interface Past { readonly seconds: number; readonly jumps: readonly number[]; at(t: number, o: CarState): void; timeOf(k: number): number }
 /** What the steam has to know about its car: car space to world, its state now, what is broken and the moment that is to be seen. past: none = as if it had always moved as it does now. lean: metres to the right and ahead by which the car of the picture stands off the one on the tape (damage/model.ts). */
-export interface Broken { car: ArrayLike<number>; state: CarState; damage: { state: DamageState & { lean?(t: number): readonly number[] }; t: number }; past?: Past | null }
+export interface Broken { /** number of the car in a race (RivalInput.id); none = the own one */ id?: number; car: ArrayLike<number>; state: CarState; damage: { state: DamageState & { lean?(t: number): readonly number[] }; t: number }; past?: Past | null }
 
 /** The same numbers stand in steam.wgsl. Nozzles along the openings, rows of the net that they send out, seconds that a parcel lives at most, rows per second; places of the past and the time between two of them; cells of the grid; numbers of a nozzle, sets of them; size of a Parcel and of a Blob in bytes. */
 export const STRANDS = 128, ROWS = 96, PARCELS = STRANDS * ROWS, LIFE = 3, RATE = (ROWS - 1) / LIFE, PAST = 68, EVERY = .05, CELLS = [32, 48, 32] as const, NOZZLE = 12, SETS = 3, PARCEL = 48, BLOB = 64;

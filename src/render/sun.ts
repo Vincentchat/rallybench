@@ -9,7 +9,6 @@ import type { Loader } from '../core/loader';
 import { shader, target } from '../core/gpu';
 import { mat4, type Mat4 } from '../core/math';
 import { DEPTH, SUN_BYTES, VIEW_BYTES, entry, layoutOf } from './layouts';
-import { WIDE } from '../world/wide';
 import { SHARED } from './shared';
 import type { Stage } from '../world/stages';
 import type { Renderer } from './renderer';
@@ -59,9 +58,9 @@ export class Sun implements Piece {
 
   // ---------------------------------------------------------------- once
   private pipe(label: string, code: string, format: GPUTextureFormat) { const d = this.R.gpu.device, module = shader(d, code, label), depth = format === DEPTH; return d.createRenderPipelineAsync({ label, layout: 'auto', vertex: { module, entryPoint: 'v' }, fragment: { module, entryPoint: 'f', targets: depth ? [] : [{ format }] }, ...(depth ? { depthStencil: { format, depthWriteEnabled: true, depthCompare: 'always' as const } } : {}) }); }
-  /** The depth map of the car (in a race of both cars, one layer each) goes into a texture of its own: the renderer binds that one in every pass, also in the pass that draws the original. */
+  /** The depth map of the car (in a race also those of the two nearest others, one layer each) goes into a texture of its own: the renderer binds that one in every pass, also in the pass that draws the original. */
   private async car() {
-    const R = this.R, d = R.gpu.device; this.carMap = target(d, { w: CAR_MAP, h: CAR_MAP, layers: WIDE ? 2 : 1, format: DEPTH, label: 'car, seen from the sun' }); this.shrink = await this.pipe('car shadow, half size', SHRINK, DEPTH); [R.car.shadow, R.car.rival?.shadow].forEach((t, k) => { if (!t) return; this.shrinkGroups.push(d.createBindGroup({ layout: this.shrink.getBindGroupLayout(0), entries: [{ binding: 0, resource: t.createView() }] })); this.layers.push(this.carMap.createView({ dimension: '2d', baseArrayLayer: k, arrayLayerCount: 1 })); });
+    const R = this.R, d = R.gpu.device; this.carMap = target(d, { w: CAR_MAP, h: CAR_MAP, layers: 3, format: DEPTH, label: 'car, seen from the sun' }); this.shrink = await this.pipe('car shadow, half size', SHRINK, DEPTH); [R.car.shadow, ...R.car.rivals.shadows].forEach((t, k) => { this.shrinkGroups.push(d.createBindGroup({ layout: this.shrink.getBindGroupLayout(0), entries: [{ binding: 0, resource: t.createView() }] })); this.layers.push(this.carMap.createView({ dimension: '2d', baseArrayLayer: k, arrayLayerCount: 1 })); });
   }
   private async shafts() {
     const R = this.R, d = R.gpu.device, { tex, uni } = entry; this.layout = layoutOf(R.gpu, 'shaft', [tex(0, 'float', '2d', 2), tex(1, 'depth', '2d', 2), tex(2, 'float', '2d', 2), uni(3, false, 2), tex(4, 'float', '2d', 2)]); this.bufs = [0, 1].map(() => d.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
@@ -94,14 +93,14 @@ export class Sun implements Piece {
       const s = m.suns[best], [W, H] = m.volume.size, [hw, hh] = m.height, [gw, gh] = m.ground.size, part = (r: Four, w: number, h: number) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h], box = (b: Box) => [b.box[0], b.box[1], 1 / (b.box[2] - b.box[0]), 1 / (b.box[3] - b.box[1]), ...part(b.vol, W, H), ...part(b.height, hw, hh)], B = s.fine.box, soft = 8;
       f.set([s.right[0], s.right[1], 1, 1 / m.step, s.ahead[0], s.ahead[1], 1 / m.layers, m.look, ...box(s.fine), ...box(s.wide), ...part(s.mean.vol, W, H), ...part(s.fine.ground!, gw, gh), (B[2] - B[0]) / soft, (B[3] - B[1]) / soft, .5 / s.wide.vol[2], .5 / s.wide.vol[3]]);
     }
-    const his = this.R.his, there = i.sun > 0 && this.R.car.car.sets.size > 0, size = (show: number) => [CAR.half * 2, CAR.far - CAR.near, there ? show : 0, (m?.disc ?? .8) * RAD]; f.set(this.carMatrix(i), 44); f.set(size(1), 60); if (his) f.set(this.carMatrix(his), 64); f.set(size(his ? i.rival!.show : 0), 80); this.R.gpu.queue.writeBuffer(this.uniform, 0, f);
+    const there = i.sun > 0 && this.R.car.car.sets.size > 0, size = (show: number) => [CAR.half * 2, CAR.far - CAR.near, there ? show : 0, (m?.disc ?? .8) * RAD]; f.set(this.carMatrix(i), 44); f.set(size(1), 92); this.R.nearest.who.forEach((o, k) => { if (o) f.set(this.carMatrix(o.his), 60 + k * 16); f.set(size(o ? o.input.show * o.sharp : 0), 96 + k * 4); }); this.R.gpu.queue.writeBuffer(this.uniform, 0, f);
   }
   /** World to the depth map of the car, the same camera as in CarLayer.prepare. */
   private carMatrix(i: FrameInput): Mat4 {
     const D = i.sunDir, c = i.car, l = [0, 1, 2].map(k => D[0] * c[k * 4] + D[1] * c[k * 4 + 1] + D[2] * c[k * 4 + 2]), cam = mat4.lookAlong(mat4.create(), [CAR.at[0] + l[0] * CAR.from, CAR.at[1] + l[1] * CAR.from, CAR.at[2] + l[2] * CAR.from], [-l[0], -l[1], -l[2]], [0, 0, 1]), h = CAR.half;
     const m = mat4.mul(mat4.create(), mat4.ortho(mat4.create(), -h, h, -h, h, CAR.near, CAR.far), mat4.invRigid(mat4.create(), cam)); return mat4.mul(mat4.create(), m, mat4.invRigid(mat4.create(), c));
   }
-  private encodeCar(enc: GPUCommandEncoder, i: FrameInput) { if (i.sun <= 0 || !this.R.car.car.sets.size) return; this.layers.forEach((view, k) => { if (k && !this.R.his) return; const p = enc.beginRenderPass({ label: 'car shadow, half size', colorAttachments: [], depthStencilAttachment: { view, depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'store' } }); p.setPipeline(this.shrink); p.setBindGroup(0, this.shrinkGroups[k]); p.draw(3); p.end(); }); }
+  private encodeCar(enc: GPUCommandEncoder, i: FrameInput) { if (i.sun <= 0 || !this.R.car.car.sets.size) return; this.layers.forEach((view, k) => { if (k && !this.R.nearest.who[k - 1]) return; const p = enc.beginRenderPass({ label: 'car shadow, half size', colorAttachments: [], depthStencilAttachment: { view, depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'store' } }); p.setPipeline(this.shrink); p.setBindGroup(0, this.shrinkGroups[k]); p.draw(3); p.end(); }); }
 
   /** Beams, between the world and its fog. */
   encode(enc: GPUCommandEncoder, i: FrameInput) {

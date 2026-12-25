@@ -1,6 +1,6 @@
 /** The car: cabin, driver, steering wheel, outside. Baked materials, light from 24 directions measured in the live surroundings, sun with shadows. */
-import { WIDE } from '../world/wide';
-import { SECOND, repaint } from './paint';
+import { LIVERIES } from '../game/liveries';
+import { repaint } from './paint';
 import type { Gpu } from '../core/gpu';
 import { Pipes } from '../core/pipes';
 import { bufferOf, shader, target } from '../core/gpu';
@@ -38,10 +38,10 @@ export const BELLY: CarView = { sets: ['floor'], lod: 1, hero: false, kinds: ['f
 
 /** Which switch of F.lamps a lamp belongs to (0 = always off). */
 const LAMP: Record<string, number> = { head: 1, aux: 2, brake: 3, rear: 4, indicator: 5, reverse: 6 };
-/** Which pipeline: only depth; triangles turned around; the car fades (that of the opponent, see tag() in car.wgsl). */
+/** Which pipeline: only depth; triangles turned around; the car fades (one of the others, see tag() in car.wgsl). */
 export interface PipeOptions { depthOnly?: boolean; frontFace?: GPUFrontFace; fades?: boolean }
 export class Car {
-  readonly sets: Map<string, CarSet>; /** other colours than those of the set */ readonly paint = new Map<string, Paint>(); /** the bodywork and the metal behind it in the second livery, on the page of a race */ readonly second = new Map<string, Paint>(); /** the damaged car, once it is loaded */ hurt: Hurt | null = null; /** triangles of other sets that the underbody replaces, until it is shown */ private rough: Record<string, Uint32Array> | null = null; private whole = false; /** sheets of the old engine bay that the underbody has too: triangles of the set `under`, first and count per level */ private doubles: { ib: GPUBuffer; parts: [number, number][] } | null = null; readonly setLayout: GPUBindGroupLayout; readonly code: string; readonly layout: GPUBindGroupLayout; private pipes: Pipes; private module: GPUShaderModule; readonly nodeBuf: GPUBuffer; private nodeData = new Float32Array(NODE_FLOATS * (MAX_NODES + BONES)); /** bones of the driver, 3 rows each: what they have done since the straight wheel (DriverBody.bones) */ readonly bones = new Float32Array(BONES * 12); private bonesWas: Float32Array | null = null; private list: Node[] = []; private tmp = mat4.create(); private tmp2 = mat4.create();
+  readonly sets: Map<string, CarSet>; /** other colours than those of the set */ readonly paint = new Map<string, Paint>(); /** the livery it wears or will wear as soon as that is made */ worn = 0; /** what the liveries are made of: the pictures of the bodywork and of the metal behind it as files */ private bare = new Map<string, { file: Uint8Array; orm: GPUTexture; paint: (t: GPUTexture) => Paint }>(); private coats = new Map<number, Promise<Map<string, Paint>>>(); private last: Promise<unknown> = Promise.resolve(); private textures: Textures | null = null; /** the damaged car, once it is loaded */ hurt: Hurt | null = null; /** triangles of other sets that the underbody replaces, until it is shown */ private rough: Record<string, Uint32Array> | null = null; private whole = false; /** sheets of the old engine bay that the underbody has too: triangles of the set `under`, first and count per level */ private doubles: { ib: GPUBuffer; parts: [number, number][] } | null = null; readonly setLayout: GPUBindGroupLayout; readonly code: string; readonly layout: GPUBindGroupLayout; private pipes: Pipes; private module: GPUShaderModule; readonly nodeBuf: GPUBuffer; private nodeData = new Float32Array(NODE_FLOATS * (MAX_NODES + BONES)); /** bones of the driver, 3 rows each: what they have done since the straight wheel (DriverBody.bones) */ readonly bones = new Float32Array(BONES * 12); private bonesWas: Float32Array | null = null; private list: Node[] = []; private tmp = mat4.create(); private tmp2 = mat4.create();
   readonly prev = new Map<number, Mat4>(); /** folder of the sets inside the assets */ folder = 'car';
   /** like: a second car of the same kind. It shares meshes, materials and pipelines with this one; poses, dents and colours are its own. */
   constructor(private gpu: Gpu, private frameLayout: GPUBindGroupLayout, private shared: string, private like: Car | null = null) {
@@ -71,8 +71,18 @@ export class Car {
     const plain = (from = views) => { const v = u.slice(); v[51] = 1; v[58] = 0; return bind(bufferOf(d, v, U.UNIFORM), from); }, paint = (t: GPUTexture): Paint => { const from = [t.createView(), views[1], views[2]]; return { group: bind(uniform, from), plain: () => plain(from) }; };
     this.sets.set(name, { name, meta: m, vb: bufferOf(d, vb, U.VERTEX | U.STORAGE, name + ' vertices'), ib: bufferOf(d, ib, U.INDEX, name + ' indices'), group: bind(uniform), nodes, morph: !!m.morph, uniform, plain: () => plain(), paint, ...(name === 'exterior' ? { raw: vb } : name === 'cabin' ? { raw: vb, rawIndex: ib } : {}) });
     if (p.has('cut_exterior')) { const a = await p.all('cut_exterior', 'cut_hurt', 'cut_under', 'over'); this.rough = { exterior: a.cut_exterior as Uint32Array, hurt: a.cut_hurt as Uint32Array, under: a.cut_under as Uint32Array }; this.doubles = { ib: bufferOf(d, a.over, U.INDEX, 'engine bay above the underbody'), parts: m.over! }; }
-    if (WIDE && (name === 'exterior' || name === 'under')) try { const b = await createImageBitmap(new Blob([await loader.bytes(f('base')) as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); this.second.set(name, paint(await repaint(d, textures, b, orm, SECOND, name === 'under'))); b.close(); } catch (e) { console.warn('both cars look the same:', String(e)); }
+    if (name === 'exterior' || name === 'under') { this.textures = textures; const file = await loader.bytes(f('base')).catch(() => null); if (file) this.bare.set(name, { file, orm, paint }); }
   }
+
+  /** The materials of the whole car in one of the LIVERIES; empty = as it was baked. Made one after the other when somebody asks for the first time, a third of a second each; number 17 in full size, the others half as large. */
+  livery(k: number): Promise<Map<string, Paint>> { if (this.like) return this.like.livery(k); let p = this.coats.get(k); if (!p) { p = this.last.then(() => this.dye(k)); this.coats.set(k, p); this.last = p; } return p; }
+  private async dye(k: number): Promise<Map<string, Paint>> {
+    const out = new Map<string, Paint>(), look = LIVERIES[k]; if (!k || !look) return out;
+    for (const [name, s] of this.bare) try { const size = s.orm.width / (k === 1 ? 1 : 2), b = await createImageBitmap(new Blob([s.file as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(k === 1 ? {} : { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }) }); out.set(name, s.paint(await repaint(this.gpu.device, this.textures!, b, s.orm, look, name === 'under'))); b.close(); } catch (e) { console.warn(`number ${look.number} looks like the first car:`, String(e)); }
+    return out;
+  }
+  /** This car wears another livery from the moment it is made. */
+  async wear(k: number) { this.worn = k; const P = await this.livery(k); if (this.worn !== k) return; this.paint.clear(); for (const [n, q] of P) this.paint.set(n, q); this.hurt?.paint(); }
 
   /** Is there an underbody to be drawn? */
   get belly(): boolean { return this.like?.belly ?? this.whole; }

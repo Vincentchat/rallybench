@@ -19,9 +19,10 @@ export class Clock {
     if (now - this.at < (this.list.length < 12 ? 70 : 250)) return null; this.at = now; for (const [id, t] of this.open) if (now - t > waits) { this.open.delete(id); this.note(waits, NaN); }
     const id = this.n = (this.n + 1) % 60000; this.open.set(id, now); return Float32Array.of(PING, id, ...split(now));
   }
-  answer(m: Float32Array, now: number): Float32Array { return Float32Array.of(PONG, m[1], m[2], m[3], ...split(now)); }
+  /** came: when the question arrived here. The time that it lay about because this computer was busy is said in the answer: it says nothing about the line. */
+  answer(m: Float32Array, now: number, came = now): Float32Array { return Float32Array.of(PONG, m[1], now - came, 0, ...split(came)); }
   hear(m: Float32Array, now: number) {
-    if (m.length !== 6 || !this.open.has(m[1])) return; const sent = this.open.get(m[1])!, there = m[4] * 1000 + m[5]; this.open.delete(m[1]); if (!Number.isFinite(there)) return; this.note(now - sent, there - (sent + now) / 2);
+    if (m.length !== 6 || !this.open.has(m[1])) return; const sent = this.open.get(m[1])!, there = m[4] * 1000 + m[5], lay = m[2]; this.open.delete(m[1]); if (!Number.isFinite(there) || !(lay >= 0)) return; this.note(Math.max(0, now - sent - lay), there + lay / 2 - (sent + now) / 2);
   }
   private note(rtt: number, off: number) {
     const L = this.list; L.push({ rtt, off }); if (L.length > many) L.shift(); const a = L.slice(-12).map(q => q.rtt).sort((x, y) => x - y); this.rtt = a[a.length >> 1]; const b = L.map(q => q.rtt).sort((x, y) => x - y); this.slow = b[Math.floor(b.length * .75)];

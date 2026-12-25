@@ -14,7 +14,7 @@ export async function regions(R: Renderer, track: Track, w = 480): Promise<{ w: 
   const i = R.input!, c = i.camera, near = i.near ?? .08, at = { s: 0, d: 0 }, o = new Uint8Array(n), edge = track.sample(0);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const k = y * w + x, z = f[k * 3]; if (inside && f[k * 3 + 1] > .25) { o[k] = 8; continue; } if (inside && f[k * 3 + 2] > .25 && f[k * 3 + 2] < .75) { o[k] = 7; continue; } if (!inside && f[k * 3 + 1] > .25 && f[k * 3 + 1] < .75) { o[k] = 8; continue; } if (z <= 0) continue;
-    const l = near / z, a = ((x + .5) / w * 2 - 1) * i.tanX * l, b = (1 - (y + .5) / h * 2) * i.tanY * l, X = c[12] + c[0] * a + c[4] * b - c[8] * l, Y = c[13] + c[1] * a + c[5] * b - c[9] * l, Z = c[14] + c[2] * a + c[6] * b - c[10] * l, guess = Math.min(Math.max(i.sd[0] + l, 0), track.length);
+    const l = near / z, a = ((x + .5) / w * 2 - 1) * i.tanX * l, b = (1 - (y + .5) / h * 2) * i.tanY * l, X = c[12] + c[0] * a + c[4] * b - c[8] * l, Y = c[13] + c[1] * a + c[5] * b - c[9] * l, Z = c[14] + c[2] * a + c[6] * b - c[10] * l, guess = track.bound(i.sd[0] + l, 0);
     track.project(X, Y, guess, at); track.sample(at.s, edge); const on = at.d > -edge.edgeL && at.d < edge.edgeR && Math.abs(Z - track.height(at.s, at.d)) < .25; o[k] = on ? (l < 14 ? 1 : 2) : at.d < 0 ? (l < 25 ? 3 : 4) : l < 25 ? 5 : 6;
   }
   let s = ''; for (let k = 0; k < n; k += 0x6000) s += btoa(String.fromCharCode.apply(null, o.subarray(k, k + 0x6000) as unknown as number[])); return { w, h, names: REGIONS, data: s };

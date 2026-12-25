@@ -27,6 +27,10 @@ export interface Stage {
   readonly start: number; readonly finish: number;
   /** split times are taken at these fractions of the whole length */
   readonly splits: readonly [number, number, number];
+  /** A circuit: so many rounds of `length` metres from start to finish; `splits` are the ends of rounds then. Metres along the road go on growing from round to round, only the tables of the road are looked up in the one round that they have (track.ts). Missing = a road from one place to another. */
+  readonly laps?: number;
+  /** Metres of tarmac, for a road that was built for several cars side by side; it has no other version for races. Missing = the narrow road of a rally. */
+  readonly width?: number;
   /** Behind both ends the world goes on as its own mirror image; the planes of these mirrors (ends.ts) are those of the first stage. false = the road simply ends, there is world enough around it: right for every new stage. */
   readonly mirror: boolean;
   /** Light, plants and things beside the road know their place as s and d (false) or as metres on a map of the world: a road that turns back passes the same trees twice. */
@@ -52,6 +56,8 @@ export interface Stage {
   readonly lights?: readonly LightId[];
   /** The set it is shown in, only on a stage that inLight() has made. Missing = the evening. */
   readonly light?: LightId;
+  /** The road is wide enough for several cars (wide.ts): only on a stage that forRace() has made. */
+  readonly wide?: boolean;
   /** ends of the names under which the browser keeps best times */
   readonly key: string;
   /** Cameras of the replay from start to finish, and the one in front of which the car stops; missing = those of the film (src/game/cameras.ts). */
@@ -74,16 +80,22 @@ export const STAGES: Readonly<Record<StageId, Stage>> = { valley: VALLEY, ...MAD
 export const FIRST: Stage = VALLEY;
 export const stageOf = (id: unknown): Stage => typeof id === 'string' && Object.hasOwn(STAGES, id) ? STAGES[id] : FIRST;
 /** Start line, the three splits, finish, in metres. */
-export const linesOf = (q: Stage) => [q.start, ...q.splits.map(k => k * q.length), q.finish];
+export const linesOf = (q: Stage) => [q.start, ...q.splits.map(k => q.laps ? q.start + k * q.length : k * q.length), q.finish];
+/** The same place in the first round of a circuit; on every other road it stays what it is. */
+export const inRound = (q: Stage, s: number) => q.laps ? s - Math.floor(s / q.length) * q.length : s;
+/** Is there room for several cars side by side? */
+export const isWide = (q: Stage) => !!(q.wide || q.width);
 /** Whose file is it? null = it is shared by all stages. */
 export const ownerOf = (path: string): Stage | null => Object.values(STAGES).find(q => q.own.some(k => path.startsWith(k))) ?? null;
 
-const dressed = new Map<string, Stage>();
+const dressed = new Map<string, Stage>(), widened = new Map<Stage, Stage>();
 /** The same stage in another light, always the same object for the same light. For everybody who loads or draws it is a stage of its own; road, times and tables are found by `id` and `key`, which stay. No light, or one that it does not have: the evening. */
 export function inLight(q: Stage, light?: LightId | null): Stage {
   const own = STAGES[q.id] ?? q; if (!light || !own.lights?.includes(light)) return own;
   const name = own.id + ' ' + light; let d = dressed.get(name); if (!d) dressed.set(name, d = { ...own, light, sun: own.dir + light + '/' }); return d;
 }
+/** The same stage, in the same light, with the wide road of the races: like another light a stage of its own for everybody who loads or draws it, and always the same object. inLight() leads back to the narrow one, which alone has best times and tables. A stage that was built wide stays as it is. */
+export function forRace(q: Stage): Stage { if (isWide(q)) return q; let w = widened.get(q); if (!w) widened.set(q, w = { ...q, wide: true }); return w; }
 /** Does this stage, in the light it is in, need the file? Of its own files all but those of the other lights. */
 export function needs(q: Stage, path: string): boolean {
   const own = ownerOf(path); return own?.id === q.id && ![own.sun, ...(own.lights ?? []).map(l => own.dir + l + '/')].some(d => d !== q.sun && path.startsWith(d));

@@ -125,6 +125,11 @@
 .stage .rival { position: absolute; left: .03rem; top: .78rem; display: flex; align-items: baseline; gap: .14rem; white-space: nowrap; font-size: .24rem; line-height: .4rem; }
 .rival .d { font-size: .42rem; color: var(--sign); } .rival.fast .d { color: var(--green); } .rival :is(.d, .say):empty { display: none; } .rival .say { font-weight: 500; color: var(--dim); }
 
+/* against bots: the place, the gap to the one in front, the gap to the one behind */
+:is(.places, .limit) .p { font-size: .42rem; } :is(.places, .limit) .of { margin-left: -.06rem; font-weight: 500; color: var(--dim); } .rival .d.less { color: var(--green); }
+/* the first one is at the finish: so many seconds for all others; a split takes the place below it */
+.stage .limit { top: 1.18rem; } .limit:not(.on) { display: none; } .stage .limit.on ~ .split { top: 1.58rem; }
+
 .cluster { right: .62rem; bottom: .46rem; width: 3.86rem; display: flex; flex-wrap: wrap; justify-content: space-between; }
 .rev { width: 100%; display: flex; gap: .04rem; margin-bottom: .1rem; }
 .rev i { flex: 1; height: .14rem; background: rgba(239, 234, 221, .22); }
@@ -172,7 +177,7 @@
 .map .out { stroke: var(--faint); stroke-width: 3; }
 .map .done { stroke: var(--sign); stroke-width: 3.6; }
 .map .car { position: absolute; left: .1rem; top: .1rem; width: .15rem; height: .15rem; margin: -.075rem; border-radius: 50%; background: var(--sign); box-shadow: 0 0 0 .025rem var(--ink); }
-.map .car.his { background: var(--bone); }
+.map .car.his { width: .12rem; height: .12rem; margin: -.06rem; background: var(--bone); box-shadow: 0 0 0 .02rem var(--ink), 0 0 0 .035rem var(--bone); }
 .togo { display: block; margin: .02rem .1rem 0; text-align: right; font-size: .23rem; }
 
 .tape { height: .17rem; background: var(--tape); }
@@ -229,6 +234,7 @@
 .narrow .bigmap .split { stroke-width: 7; }
 .narrow .bigmap .post > * { transform: scale(1.7); }
 .narrow .note, .narrow .clock { top: 2.1rem; }
+.narrow .stage .limit.on ~ .split { left: 1.3rem; top: 1.18rem; }
 .narrow .note { padding: .06rem .16rem .1rem; background: rgba(11, 14, 13, .5); }
 .narrow .fatal .still { width: 100%; opacity: .5; }
 .narrow .fatal .words { width: auto; padding: 0 .5rem; }

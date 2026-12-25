@@ -26,11 +26,13 @@ export interface Page {
 /** What the pages may ask the interface for. */
 export interface Desk {
   readonly settings: Settings; change(s: Settings, /** the graphics are left to the measurement again */ measured?: boolean): void;
-  /** what is loaded, or on its way */ readonly stage: Stage; readonly driver: Driver; readonly scores: Scores; /** nobody plays: no time is kept or shown */ readonly test: boolean; /** people who have the game open, 0 = nobody knows */ readonly online: number; /** name of a slow graphics card at work */ readonly gpu: string | null;
+  /** what is loaded, or on its way */ readonly stage: Stage; readonly driver: Driver; readonly scores: Scores; /** nobody plays: no time is kept or shown */ readonly test: boolean; /** people who have the game open, 0 = nobody knows */ readonly online: number; /** is there a server with rooms for online races? null = not known yet */ readonly rooms: boolean | null; /** name of a slow graphics card at work */ readonly gpu: string | null;
   open(p: Page): void; close(): void; /** one of the pages behind the icons, straight behind the main menu */ go(to: Shortcut): void;
   /** best time of this computer with the present car, seconds */ best(q: Stage): number | null;
   /** The table of the world is that of this stage and the present car from now on. */ table(q: Stage): Promise<void>;
   /** The stage comes if it is not there, then the drive begins. */ drive(r: Race, sky: Sky): void;
+  /** A race against others is about to be chosen: their cars get ready. */ expect(): void;
+  /** Into the room with this code, '' = a new one. */ visit(code: string): void;
   fullscreen(): void; saveName(name: string): void;
 }
 export type Shortcut = 'attack' | 'mods' | 'settings';

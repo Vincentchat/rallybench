@@ -12,15 +12,19 @@ struct Frame {
   wind: vec3f, frame: u32,              // wind at the plants, m/s; frame counter
   carSD: vec2f, speed: f32, dt: f32,
   lamps: vec4f,                         // head lamps, lamp pod, brake lamps, tail lamps: 0..1, as if none were broken
-  // online race (src/render/two.ts): the other car, 0 everywhere else
-  otherPos: vec3f, other: f32,          // its place; how clearly it can be seen, 0..1
-  otherX: vec3f, his: f32,              // 1 = these are the numbers for drawing the car of the opponent: "the car" is his, "the other" the own one
-  otherY: vec3f, burns: u32,            // the lamps of the car that still burn, one bit each (burning() in src/damage/parts.ts)
-  otherZ: vec3f, otherBurns: u32,       // those of the other car
-  otherLamps: vec4f,
+  his: f32,                             // 0 = "the car" of all these numbers is the own one; k + 1: they are for drawing the other car k, and the own one stands in his place in the list (src/render/others.ts)
+  count: u32,                           // others[] is empty from here on
+  me: u32,                              // layer of "the car" in the map of the sun, 9 = it has none
+  burns: u32,                           // the lamps of the car that still burn, one bit each (burning() in src/damage/parts.ts)
   flame: vec2f,                         // flames at the exhaust (src/render/flames.ts): their light per steradian, how far behind the mouth it comes from
-  otherFlame: vec2f,                    // the same for the other car
+  sharp: f32, spare: f32,               // 0..1: how much of its own shadow on itself the car has
+  others: array<OtherCar, 7>,           // a race: the other cars, each of them always in the same place
+  crowd: vec4f,                         // where the maps of their light and shade lie, see crowd_read.wgsl; w = 0: nobody else is here
 }
+/** Another car: its place and axes; show = how clearly it can be seen, 0..1, 0 = nobody is here. */
+struct OtherCar { pos: vec3f, show: f32, x: vec3f, burns: u32, y: vec3f, flame: f32, z: vec3f, place: f32, lamps: vec4f }
+/** Colours in the picture carry in their alpha what they belong to, for the anti-aliasing. This is the number of the other cars: .75 + 1/64 .. .75 + 7/64; .875 is the car of the best run. */
+fn his_tag() -> f32 { return .75 + F.his / 64; }
 
 struct View {
   viewProj: mat4x4f,                    // relative position (world - cam) to clip space, with jitter

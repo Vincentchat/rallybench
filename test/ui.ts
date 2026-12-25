@@ -6,7 +6,7 @@ import { DashDisplay, UI, loadSettings } from '../src/ui';
 import { DEFAULT_SETTINGS, type CarState, type HudState, type Phase, type Settings } from '../src/types';
 import { loadPack } from '../src/core/pack';
 import { STAGES, stageOf } from '../src/world/stages';
-import { field, finish as writeDown, newRace, type RaceMode } from '../src/game/race';
+import { finish as writeDown, newRace, type RaceMode } from '../src/game/race';
 
 Object.defineProperty(window, 'localStorage', { value: sessionStorage });                              // best times and settings of the real game stay as they are
 const q = new URLSearchParams(location.search), screen_ = q.get('screen') ?? 'menu', live = q.has('live'), win = window as any;
@@ -31,9 +31,11 @@ const table: Table = (() => {
   const hist = new Map<number, number>(); for (const l of top) hist.set(Math.floor(l.time / 100), (hist.get(Math.floor(l.time / 100)) ?? 0) + 1); for (let b = 565; b < 1200; b++) { const x = (b - 565) / 110; hist.set(b, (hist.get(b) ?? 0) + Math.round(74 * x * Math.exp(1 - x) * .55)); }
   const full = { board: 84, n: [...hist.values()].reduce((a, b) => a + b, 0), top, hist: [...hist].sort((a, b) => a[0] - b[0]) as [number, number][] }, w = q.get('world'), get = async () => w === 'off' ? null : w === 'empty' ? { board: 84, n: 0, top: [], hist: [] } : full; return { get, post: get, remove: async () => w !== 'off' };
 })();
-const ui = new UI(document.body, settings, stage, { start: () => { log.push('start'); go('countdown'); }, restart: () => { log.push('restart'); go('countdown'); }, resume: () => { log.push('resume'); go('drive'); }, menu: () => { log.push('menu'); go('menu'); }, replay: () => { log.push('replay'); go('replay'); }, settings: s => { log.push('settings ' + JSON.stringify(s)); }, fullscreen: () => { log.push('fullscreen'); }, stage: q => { log.push('stage ' + q.id); setTimeout(() => ui.ready(), 300); }, board: async () => 84, par: () => PAR }, { test: false, table, direct: screen_ === 'loading' }); ui.scores.use(84);
+/** what the bots on the road need: the first one is there before the player, the last one never arrives by itself: __bots[n].there = true */
+const bots = win.__bots = [{ time: 60.2, there: true }], race = (n: number) => { bots.length = 0; for (let i = 0; i < n; i++) bots.push({ time: 60.2 + 2.6 * i, there: i === 0 || i < n - 1 }); return { place: 1, of: n + 1, ahead: null, behind: 1.3, at: bots.map((_, i) => .5 - .02 * i), cars: bots.map((_, i) => i + 1) }; };
+const ui = new UI(document.body, settings, stage, { start: (_, against) => { log.push('start' + (against ? ' against ' + against.rivals : '')); hud.race = against ? race(against.rivals) : null; go('countdown'); }, restart: () => { log.push('restart'); go('countdown'); }, resume: () => { log.push('resume'); go('drive'); }, menu: () => { log.push('menu'); go('menu'); }, replay: () => { log.push('replay'); go('replay'); }, settings: s => { log.push('settings ' + JSON.stringify(s)); }, fullscreen: () => { log.push('fullscreen'); }, stage: q => { log.push('stage ' + q.id + (q.wide ? ' wide' : '')); setTimeout(() => ui.ready(), 300); }, board: async () => 84, others: () => bots }, { test: false, table, direct: screen_ === 'loading' }); ui.scores.use(84);
 // a race that is under way: &race=cup|single, &at=1 = the second stage of the cup
-const PAR = { time: 62.4, splits: [15.6, 31.2, 46.8] }; if (q.has('race')) { const at = +(q.get('at') ?? 0), all = Object.values(STAGES).filter(s => s !== stage), r = newRace(q.get('race') as RaceMode, q.get('race') === 'cup' ? 'Nordic' : stage.name, q.get('race') === 'cup' ? [...all.slice(0, at), stage, ...all.slice(at)] : [stage], 7, 'easy', 84); while (r.at < at) { writeDown(r, 74 + r.at, field(r, PAR, 'normal')); r.at++; } (ui as any).race = r; }
+if (q.has('race')) { const at = +(q.get('at') ?? 0), all = Object.values(STAGES).filter(s => s !== stage), r = newRace(q.get('race') as RaceMode, q.get('race') === 'cup' ? 'Nordic' : stage.name, q.get('race') === 'cup' ? [...all.slice(0, at), stage, ...all.slice(at)] : [stage], +(q.get('n') ?? (q.get('race') === 'cup' ? 7 : 1)), 'easy', 84); hud.race = race(r.rivals); while (r.at < at) { writeDown(r, 74 + r.at, bots.map((b, i) => ({ time: b.time + ((i * 5 + r.at) % 7) }))); r.at++; } (ui as any).race = r; }
 Object.assign(win, { ui, hud, car, go }); if (q.has('touch')) ui.el.dataset.input = 'touch';
 
 const track = await loadPack('/assets/' + stage.dir + 'track.pack'), [x, y, z] = await Promise.all(['x', 'y', 'z'].map(k => track.get(k))) as Float32Array[];

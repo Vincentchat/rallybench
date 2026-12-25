@@ -18,11 +18,15 @@ fn lamps_of(q: vec3f, d: vec3f, lamps: vec4f, burns: u32, g: f32) -> vec3f {
 }
 /** Light of a flame at the exhaust. q = the place in the space of its car. */
 fn flame_in_air(q: vec3f, flame: vec2f) -> vec3f { let to = q - vec3f(.413, -1.8585 - abs(flame.y), .33); let d2 = dot(to, to); let reach = max(1 - d2 / 2.25, 0.0); return flame_color(flame, vec3f(1, .36, .075)) * (.09 * flame.x * reach * reach / (d2 + .10)); }
-/** Lamps of the car and the flame at its exhaust, seen in the direction dir; in an online race those of the other car too: whoever drives behind lights up what the one in front throws. */
+/** Lamps of the car and the flame at its exhaust, seen in the direction dir; in a race those of the other cars too: whoever drives behind lights up what the one in front throws. */
 fn lamps_in_air(p: vec3f, dir: vec3f, g: f32) -> vec3f {
   let off = p - F.carPos; let q = vec3f(dot(off, F.carX), dot(off, F.carY), dot(off, F.carZ)); var c = lamps_of(q, vec3f(dot(dir, F.carX), dot(dir, F.carY), dot(dir, F.carZ)), F.lamps, F.burns, g);
-  if (F.other > 0) { let o = p - F.otherPos; c += lamps_of(vec3f(dot(o, F.otherX), dot(o, F.otherY), dot(o, F.otherZ)), vec3f(dot(dir, F.otherX), dot(dir, F.otherY), dot(dir, F.otherZ)), F.otherLamps * vec4f(.38, .38, 1, 1), F.otherBurns, g); }
-  if (F.flame.x > 0) { c += flame_in_air(q, F.flame); } if (F.otherFlame.x > 0) { let o = p - F.otherPos; c += flame_in_air(vec3f(dot(o, F.otherX), dot(o, F.otherY), dot(o, F.otherZ)), F.otherFlame); }
+  if (F.flame.x > 0) { c += flame_in_air(q, F.flame); }
+  // nothing of it reaches farther than thirty metres
+  for (var k = 0u; k < F.count; k++) {
+    let O = F.others[k]; let o = p - O.pos; if (O.show <= 0 || dot(o, o) > 900) { continue; } let r = vec3f(dot(o, O.x), dot(o, O.y), dot(o, O.z));
+    c += lamps_of(r, vec3f(dot(dir, O.x), dot(dir, O.y), dot(dir, O.z)), O.lamps * vec4f(.38, .38, 1, 1), O.burns, g); if (O.flame > 0) { c += flame_in_air(r, vec2f(O.flame, O.place)); }
+  }
   return c;
 }
 fn in_fog(c: vec3f, p: vec3f) -> vec3f { let f = fog_between(V.cam, p); return mix(c, f.sky + f.sun, f.amount); }

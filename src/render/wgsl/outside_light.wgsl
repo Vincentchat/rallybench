@@ -35,7 +35,7 @@ fn beside_sky(rel: vec3f) -> f32 { let p = beside(rel); if (p.z > .9 || p.z < -2
 const BESIDE_WARM = vec3f(1, .832, .57);
 const BESIDE_RED = vec3f(1, .045, .015);
 const BESIDE_FIRE = vec3f(1, .43, .115);
-/** Colour of the light of a flame (F.flame, F.otherFlame): that of nitro is blue (Flames.place below 0). */
+/** Colour of the light of a flame (F.flame): that of nitro is blue (Flames.place below 0). */
 fn flame_color(flame: vec2f, fire: vec3f) -> vec3f { return select(fire, vec3f(.16, .40, 1), flame.y < 0); }
 const BESIDE_FRONT = array<vec4f, 4>(vec4f(-.5575, 1.95, .6065, 0), vec4f(-.195, 2.02, .6395, 1), vec4f(.195, 2.02, .6395, 1), vec4f(.5575, 1.95, .6065, 0));   // head lamps, two pairs of the lamp pod
 /** Head lamp (x) or a pair of the pod (y = 1) in the direction d (car space, any length). */
@@ -94,7 +94,7 @@ fn beside_lamps(rel: vec3f, n: vec3f, soft: f32) -> vec3f {
   let l = -(F.carX * d.x + F.carY * d.y + F.carZ * d.z) / far; let g = max(mix(dot(n, l), .5, soft * .6), 0) * .31830989 / d2;
   if (ahead) { return fire + BESIDE_WARM * (g * 2 * (beside_beam(d, 0) * b.x + beside_beam(d, 1) * b.y)); } return fire + BESIDE_RED * (g * (tail.x + tail.y) * beside_tail() * max(-d.y / far, 0));
 }
-/** What the lamps of the other car send to a car, for the normal n: only in a race (two.ts). */
+/** What the lamps of the other cars send to a car, for the normal n: only in a race (two.ts). */
 fn beside_other(rel: vec3f, n: vec3f) -> vec3f { return vec3f(0); }
 
 // ---- the burning front lamps themselves: a reflector behind ribbed glass. Only for fragment shaders.

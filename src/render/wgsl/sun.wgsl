@@ -1,6 +1,7 @@
 // The low sun: how much of its disc can be seen from a place (baked for the whole stage, docs/sun.md), the shadow of the car, the share of the sun in the haze. Needs frame.wgsl and ends.wgsl (behind the ends of the stage the shadows of the mirrored forest are read at the original place).
 //
 // Group 0:  6 carSunMap   the car seen from the sun, reversed depth, new in every frame
+//             (a race: also the two nearest of the others, one layer each)
 //           7 S           SunU, written by src/render/sun.ts; all zero = no trees and no car in front of the sun
 //           8 sunVolume   [u, a, layer]: visibility 0..1 up to 24 m above the ground; u = metres across the sun, a = metres towards the sun, layers = uneven steps of the height above the ground
 //           9 sunGround   the same just above road and land, much finer
@@ -13,7 +14,7 @@
 
 /** A part of the stage: corner (u, a) and 1 / size in metres; corner and size inside of the volume and of the heights. */
 struct SunBox { box: vec4f, vol: vec4f, hgt: vec4f }
-/** 256 bytes */
+/** 416 bytes */
 struct SunU {
   right: vec4f,          // xy = horizontal unit vector to the right of the sun; z = 1: this sun is baked, 0: it is not; w = layers per log(1 + height)
   ahead: vec4f,          // xy = horizontal unit vector towards the sun; z = 1 / number of layers; w = metres that solid things look ahead (their own shadow is in the volume too)
@@ -22,8 +23,8 @@ struct SunU {
   mean: vec4f,           // the wide box once more, blurred over 16 m: place in the volume
   grd: vec4f,            // the fine box in the map of the ground: corner and size
   edge: vec4f,           // 1 / width of the soft border of the fine box, in parts of the box; half a texel of the wide box
-  car: mat4x4f,          // world to the map of the car
-  carSize: vec4f,        // width of the map in metres, depth of the map in metres, 1 = there is a map, half angle of the sun
+  car: array<mat4x4f, 3>,     // world to the maps of the own car and of two others
+  carSize: array<vec4f, 3>,   // width of the map in metres, depth of the map in metres, 1 = there is a map (between 0 and 1: its car fades), half angle of the sun
 }
 @group(0) @binding(7) var<uniform> S: SunU;
 
@@ -47,25 +48,28 @@ fn sun_baked(p: vec3f) -> f32 {
 fn sun_baked_mean(p: vec3f) -> f32 { if (S.right.z <= 0) { return 1; } let w = sun_wide(sun_ua(world_fold(p))); return sun_read(clamp(w, vec2f(.008), vec2f(.992)), S.mean, p.z - sun_land(w, S.wide.hgt)); }
 
 // ---------------------------------------------------------------- shadow of the car on the world
-fn sun_car_place(p: vec3f) -> vec3f { let q = (S.car * vec4f(p, 1)).xyz; return vec3f(q.x * .5 + .5, .5 - q.y * .5, q.z); }
+fn sun_car_place(p: vec3f, m: u32) -> vec3f { let q = (S.car[m] * vec4f(p, 1)).xyz; return vec3f(q.x * .5 + .5, .5 - q.y * .5, q.z); }
 /** The map ends 3 m in front of the car and 3 m behind it. Behind it the shadow goes on: there every texel that is not empty (0) throws one. */
-fn sun_car_misses(q: vec3f) -> bool { return S.carSize.z <= 0 || q.z >= 1 || q.z < -4 || any(q.xy <= vec2f(0)) || any(q.xy >= vec2f(1)); }
-const SUN_CAR = 0;                                                         // layer of the map
-fn sun_car_depth(uv: vec2f) -> f32 { let n = vec2f(textureDimensions(carSunMap)); return textureLoad(carSunMap, vec2i(clamp(uv * n, vec2f(0), n - 1)), SUN_CAR, 0); }
+fn sun_car_misses(q: vec3f, m: u32) -> bool { return S.carSize[m].z <= 0 || q.z >= 1 || q.z < -4 || any(q.xy <= vec2f(0)) || any(q.xy >= vec2f(1)); }
+/** m = layer of the map */
+fn sun_car_depth(uv: vec2f, m: u32) -> f32 { let n = vec2f(textureDimensions(carSunMap)); return textureLoad(carSunMap, vec2i(clamp(uv * n, vec2f(0), n - 1)), m, 0); }
 /** Point k of n on a disc, turned by cs. */
 fn sun_disc(k: f32, n: f32, cs: vec2f) -> vec2f { let b = k * 2.399963; let r = sqrt(k / n); let v = vec2f(cos(b), sin(b)) * r; return vec2f(v.x * cs.x - v.y * cs.y, v.x * cs.y + v.y * cs.x); }
 /** Soft edge that widens with the distance to the part of the car that throws the shadow. */
-fn sun_car(p: vec3f, pix: vec2f) -> f32 {
-  let q = sun_car_place(p); if (sun_car_misses(q)) { return 1; }
-  let k = S.carSize.y * S.carSize.w / S.carSize.x; let z = max(q.z + .012 / S.carSize.y, 0); let wide = clamp((1 - q.z) * k, .003, .05); let nz = noise4(pix, F.frame); let a = nz.x * 2 * PI; let cs = vec2f(cos(a), sin(a)); var block = 0.0; var n = 0.0;
-  for (var i = 0.0; i < 6; i += 1) { let d = sun_car_depth(q.xy + sun_disc(i + nz.y, 6, cs) * wide); if (d > z) { block += d; n += 1; } }
+fn sun_car_of(p: vec3f, pix: vec2f, m: u32) -> f32 {
+  let q = sun_car_place(p, m); if (sun_car_misses(q, m)) { return 1; }
+  let k = S.carSize[m].y * S.carSize[m].w / S.carSize[m].x; let z = max(q.z + .012 / S.carSize[m].y, 0); let wide = clamp((1 - q.z) * k, .003, .05); let nz = noise4(pix, F.frame); let a = nz.x * 2 * PI; let cs = vec2f(cos(a), sin(a)); var block = 0.0; var n = 0.0;
+  for (var i = 0.0; i < 6; i += 1) { let d = sun_car_depth(q.xy + sun_disc(i + nz.y, 6, cs) * wide, m); if (d > z) { block += d; n += 1; } }
   if (n < .5) { return 1; }
-  let r = max((block / n - q.z) * k, .0012); var s = 0.0; for (var i = 0.0; i < 9; i += 1) { s += step(sun_car_depth(q.xy + sun_disc(i + nz.z, 9, cs) * r), z); } return s / 9;
+  let r = max((block / n - q.z) * k, .0012); var s = 0.0; for (var i = 0.0; i < 9; i += 1) { s += step(sun_car_depth(q.xy + sun_disc(i + nz.z, 9, cs) * r, m), z); } return s / 9;
 }
-/** One read, for vertices. */
-fn sun_car_vertex(p: vec3f) -> f32 { let q = sun_car_place(p); if (sun_car_misses(q)) { return 1; } return step(sun_car_depth(q.xy), max(q.z + .02 / S.carSize.y, 0)); }
-/** Shadow that the other car throws on a car: only in a race (src/render/two.ts). */
-fn sun_other(p: vec3f, pix: vec2f) -> f32 { return 1; }
+/** All cars that have a map. */
+fn sun_car(p: vec3f, pix: vec2f) -> f32 { var v = sun_car_of(p, pix, 0); for (var m = 1u; m < 3; m++) { if (S.carSize[m].z > 0) { v *= mix(1, sun_car_of(p, pix, m), S.carSize[m].z); } } return v; }
+/** One read each, for vertices. */
+fn sun_car_vertex_of(p: vec3f, m: u32) -> f32 { let q = sun_car_place(p, m); if (sun_car_misses(q, m)) { return 1; } return step(sun_car_depth(q.xy, m), max(q.z + .02 / S.carSize[m].y, 0)); }
+fn sun_car_vertex(p: vec3f) -> f32 { var v = sun_car_vertex_of(p, 0); for (var m = 1u; m < 3; m++) { if (S.carSize[m].z > 0) { v *= mix(1, sun_car_vertex_of(p, m), S.carSize[m].z); } } return v; }
+/** On a car: the shadows of all the others, its own is own_shadow(). */
+fn sun_other(p: vec3f, pix: vec2f) -> f32 { var v = 1.0; for (var m = 0u; m < 3; m++) { if (m != F.me && S.carSize[m].z > 0 && (m > 0 || F.his > 0)) { v *= mix(1, sun_car_of(p, pix, m), S.carSize[m].z); } } return v; }
 
 // ---------------------------------------------------------------- for materials: 0 = shadow, 1 = the whole sun. F.sun (the hole in the clouds) is not in it.
 /** Solid things: trunks, stones, props, the car. n = smooth normal, or 0 for the car itself, which has its own shadows. */

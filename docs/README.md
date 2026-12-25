@@ -5,9 +5,9 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Start here: axes, units, folders, the passes of a picture, how light gets into the cabin |
 | [ASSETS.md](ASSETS.md) | Every file in `public/assets`, byte by byte |
 | [app.md](app.md) | Start, loop, control of the picture size, all parameters of the address, tools |
-| [race.md](race.md) | The online race for two: common clock, the opponent's car, contact, connection, the server's part |
-| [night-plan.md](night-plan.md) | Plan for up to eight cars, alone and online: steps, checks, fallbacks |
-| [voice.md](voice.md) | Voice chat of the two: what is private, microphone, gate, keys |
+| [race.md](race.md) | Online races for up to eight: rooms, the referee and who decides what, hits, the line, the server's part |
+| [night-plan.md](night-plan.md), [night-log.md](night-log.md) | How up to eight cars came into the game, alone and online: the plan, and what was done, step by step |
+| [voice.md](voice.md) | Voice chat of two (no page leads there yet): what is private, microphone, gate, keys |
 | [physics.md](physics.md), [handling.md](handling.md) | The car, the clock, the computer driver, the replay; how it feels and how that is measured |
 | [arcade.md](arcade.md) | The arcade mode: weight, brakes that help in the bend, exit boost, and proof that driving well pays |
 | [ultra.md](ultra.md) | Ultra arcade: drifts, nitro, points |

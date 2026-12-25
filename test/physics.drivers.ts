@@ -109,7 +109,7 @@ export function keys(car: Car, plan: Plan, st: Style): (() => any) & { count: nu
     const w = st.way, bend = Math.abs(u) > .45; if (w) {
       if (w === 'both') brk = bend && n % 40 < 12 ? 1 : 0; else if (w !== 'handy') { if (w !== 'trail' && w !== 'lever' && bend && over < 4) brk = 0; if (w === 'coast' || w === 'lift') { if (bend) gas = Math.min(gas, .15); } else if (bend && over < .8 && !brk) gas = Math.max(gas, .7); }
       if (w === 'stamp' && bend) { brk = 1; gas = 0; } }
-    if (!st.flat && Math.abs(P.d) > 3 && V > 11) { gas = 0; brk = V > 17 ? 1 : 0; } if (car.speed < 3) { gas = 1; brk = 0; }
+    if (!st.flat && Math.abs(P.d) > T.side(3) && V > 11) { gas = 0; brk = V > 17 ? 1 : 0; } if (car.speed < 3) { gas = 1; brk = 0; }
     i.throttle = gas; i.brake = brk; i.handbrake = st.hand && P.s > 822 && P.s < 834 && V > 13 ? 1 : 0; if (w === 'handy') i.handbrake = bend && n % 60 < 20 ? 1 : 0; if (w === 'lever') { i.handbrake = brk > .3 ? 1 : 0; i.brake = 0; } if (w === 'lift') i.brake = 0;
     if (st.pull) { rest += 1 / 60; if (rest > 2 && V > 11 && (st.pull === 'all' ? bend : P.s > 808 && P.s < 830)) { tug = 21; rest = 0; } i.handbrake = tug-- > 0 ? 1 : 0; } return i;
   };

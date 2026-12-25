@@ -23,13 +23,16 @@ const HAND = { radius: 50, before: 5, after: 9, slide: .24, slow: 11 };
 /** How he holds the tail: rad of the front wheels per rad/s of turning too much, and per rad of slide beyond `free`; share of the rear brakes; how much throttle a slide takes away. */
 const TAIL = { calm: .10, free: .10, catch: .3, brakes: .5, ease: 2.2 };
 
-/** Speed over s for a line: every corner at `side`, then back from the corners with the brakes and on from them with the engine. What a corner takes of the grip is missing for braking and driving. */
+/** The middle of a car stays so many metres away from the edge of the tarmac when its driver leaves his line. */
+export const ROOM = 1.05;
+
+/** Speed over s for a line, on a circuit over all rounds: every corner at `side`, then back from the corners with the brakes and on from them with the engine. What a corner takes of the grip is missing for braking and driving. */
 export class Plan {
   readonly ds = 1; readonly d: Float64Array; readonly v: Float64Array; readonly head: Float64Array;
   /** handbrake: from s to s, side +1 = right-hand bend */ readonly pulls: { from: number; to: number; side: number }[] = [];
 
   constructor(track: Track, pace: Pace, stopAt = Infinity) {
-    const n = Math.floor(track.length / this.ds) + 1, P = centrePoint(), X = new Float64Array(n), Y = new Float64Array(n), K = new Float64Array(n), left = (v: number, k: number) => Math.sqrt(Math.max(.06, 1 - (v * v * k / (pace.side * 1.15)) ** 2)); this.d = new Float64Array(n); this.v = new Float64Array(n); this.head = new Float64Array(n);
+    const n = Math.floor((track.loop ? track.stage.finish + 200 : track.length) / this.ds) + 1, P = centrePoint(), X = new Float64Array(n), Y = new Float64Array(n), K = new Float64Array(n), left = (v: number, k: number) => Math.sqrt(Math.max(.06, 1 - (v * v * k / (pace.side * 1.15)) ** 2)); this.d = new Float64Array(n); this.v = new Float64Array(n); this.head = new Float64Array(n);
     for (let i = 0; i < n; i++) { track.sample(i * this.ds, P); this.d[i] = P.lineD; X[i] = P.x + cos(P.heading) * P.lineD; Y[i] = P.y - sin(P.heading) * P.lineD; }
     const w = 4; for (let i = 0; i < n; i++) { const a = Math.max(0, i - w), b = Math.min(n - 1, i + w); this.head[i] = atan2(X[b] - X[a], Y[b] - Y[a]); if (i) while (this.head[i] - this.head[i - 1] > Math.PI) this.head[i] -= 2 * Math.PI; if (i) while (this.head[i] - this.head[i - 1] < -Math.PI) this.head[i] += 2 * Math.PI; }
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3), k = K[i] = Math.abs(this.head[b] - this.head[a]) / ((b - a) * this.ds); this.v[i] = Math.min(Math.sqrt(pace.side / Math.max(k, 1e-5)), pace.top); if (i * this.ds > stopAt) this.v[i] = 0; }
@@ -43,8 +46,10 @@ export class Plan {
 
 export class Ai {
   readonly out: Controls = newControls(); readonly car: Car; plan: Plan;
-  /** metres to the right of the line of the plan: behind the finish of a race two cars come to a stand side by side */
+  /** metres to the right of the line of the plan, for those who are not alone on the road. The two arcade modes never go nearer to the edge of the tarmac than `ROOM` */
   aside = 0;
+  /** share of the speed of the plan, and the highest speed at the moment, m/s: the level of a bot, and somebody in front of him */
+  pace = 1; limit = Infinity;
   private aim = { x: 0, y: 0, z: 0 }; private gas = 0; private brake = 0; private wait = 0; private grip = 1;
   constructor(car: Car, plan: Plan) { this.car = car; this.plan = plan; }
   reset() { this.gas = this.brake = this.wait = 0; this.grip = 1; const o = this.out; o.steer = o.throttle = o.brake = o.handbrake = o.clutch = 0; o.rear = 1; }
@@ -61,21 +66,25 @@ export class Ai {
     const r = -c.rot[2], tail = V > 5 ? atan2(r * (p.cgY - p.yRear) - c.sideSpeed, Math.max(v, 3)) : 0, much = Math.sign(tail) * Math.max(0, Math.abs(tail) - TAIL.free), calm = V > 5 ? TAIL.calm * (r - want / V) + TAIL.catch * much : 0;
     const goal = clamp(free + slip - calm, -p.steerMax, p.steerMax); o.steer += clamp((goal - o.steer) * (1 - exp(-DT / .035)), -2.4 * DT, 2.4 * DT);
     // ---- speed
-    const now = L.speed(c.s + v * .12), next = L.speed(c.s + v * .12 + 6), acc = (next * next - now * now) / 12, need = (now - v) * 1.6 + acc, drag = .5 + p.drag * v * v / 1200; let gas = clamp((need + drag) / (v < 20 ? 8 : 165 / Math.max(v, 1)), 0, 1), brake = clamp(-(need + drag + .7) / 11.5, 0, .75); if (now < .3 && v < 1.5) { brake = 1; gas = 0; }
+    const q = this.pace, now = Math.min(L.speed(c.s + v * .12) * q, this.limit), next = Math.min(L.speed(c.s + v * .12 + 6) * q, this.limit), acc = (next * next - now * now) / 12, need = (now - v) * 1.6 + acc, drag = .5 + p.drag * v * v / 1200; let gas = clamp((need + drag) / (v < 20 ? 8 : 165 / Math.max(v, 1)), 0, 1), brake = clamp(-(need + drag + .7) / 11.5, 0, .75); if (now < .3 && v < 1.5) { brake = 1; gas = 0; }
     const spin = (c.slipX[0] + c.slipX[1] + c.slipX[2] + c.slipX[3]) * .25 / Math.max(v, 5); gas *= clamp(1 - TAIL.ease * Math.max(0, Math.abs(much) - .04), .15, 1); this.grip = clamp(this.grip + DT * (spin > .14 ? -(spin - .14) * 30 : 1.8), .25, 1); gas *= this.grip; const lock = Math.max(-c.slipX[0], -c.slipX[1], -c.slipX[2], -c.slipX[3]) / Math.max(v, 3); if (lock > .16) brake *= clamp(1 - (lock - .16) * 5, .2, 1);
     this.gas += clamp(gas - this.gas, -DT / .06, DT / .16); this.brake += clamp(brake - this.brake, -DT / .06, DT / .10); o.throttle = this.gas; o.brake = this.brake; o.rear = TAIL.brakes; o.handbrake = 0; o.clutch = Math.max(0, o.clutch - DT / .16);
     for (const q of L.pulls) if (c.s > q.from && c.s < q.to && v > HAND.slow && -q.side * atan2(c.sideSpeed, v) < HAND.slide) { o.handbrake = 1; o.throttle = 0; }
     this.gears(v, brake); return o;
   }
 
-  private inp = newInput(); private roll = 0;
+  /** … as it was at his last step */ readonly inp = newInput(); private roll = 0;
   /** Arcade and Ultra arcade: what he does with stick, pedals and button. most = side acceleration of the full stick, m/s²; tank = how much nitro there is. */
   wild(most: number, tank: number): DriveInput {
-    const c = this.car, i = this.inp, L = this.plan, v = Math.max(c.speed, 0), vx = c.vel[0], vy = c.vel[1], V = hypot(vx, vy), far = clamp(5 + V * .38, 6, 32); c.track.toWorld(c.s + far, L.offset(c.s + far), this.aim); const course = V > 3 ? atan2(vx, vy) : c.yaw; let to = atan2(this.aim.x - c.pos[0], this.aim.y - c.pos[1]) - course; to = atan2(sin(to), cos(to));
+    const c = this.car, i = this.inp, L = this.plan, v = Math.max(c.speed, 0), vx = c.vel[0], vy = c.vel[1], V = hypot(vx, vy), far = clamp(5 + V * .38, 6, 32); c.track.toWorld(c.s + far, this.aside ? this.inside(c.s + far, L.offset(c.s + far) + this.aside) : L.offset(c.s + far), this.aim); const course = V > 3 ? atan2(vx, vy) : c.yaw; let to = atan2(this.aim.x - c.pos[0], this.aim.y - c.pos[1]) - course; to = atan2(sin(to), cos(to));
     const k = V > 6 ? clamp(2 * V * V * sin(to) / far / most, -1, 1) : clamp(to * 2, -1, 1); i.steer = Math.sign(k) * pow(Math.abs(k), 1 / CURVE);
-    const now = L.speed(c.s + V * .10), later = L.speed(c.s + V * 1.1), over = V - now; i.throttle = now < .3 ? 0 : clamp(.6 - over * .5, 0, 1); i.brake = now < .3 && v < 2 ? .1 : clamp(over * .5 - .3, 0, 1);                    // at rest just enough to stand: more would be the wish to go backwards
+    const now = Math.min(L.speed(c.s + V * .10) * this.pace, this.limit), later = Math.min(L.speed(c.s + V * 1.1) * this.pace, this.limit), over = V - now; i.throttle = now < .3 ? 0 : clamp(.6 - over * .5, 0, 1); i.brake = now < .3 && v < 2 ? .1 : clamp(over * .5 - .3, 0, 1);                    // at rest just enough to stand: more would be the wish to go backwards
     this.roll = tank > .35 && Math.abs(k) < .35 && later > V + 4 ? 1 : tank < .02 || Math.abs(k) > .7 || over > 1 ? 0 : this.roll; i.handbrake = this.roll; this.out.throttle = i.throttle; this.out.brake = i.brake; return i;
   }
+
+  private P = centrePoint();
+  /** Metres from the middle of the road, but not beside it. */
+  private inside(s: number, d: number) { const P = this.car.track.sample(s, this.P); return clamp(d, Math.min(0, ROOM - P.edgeL), Math.max(0, P.edgeR - ROOM)); }
 
   private gears(v: number, brake: number) {
     const c = this.car, D = c.drive, p = c.p; this.wait -= DT; if (D.shifting || this.wait > 0) return; const g = D.gear, at = (q: number) => v / p.top[q - 1] * 8200; if (g < 1) { D.shift(1, 1); return; }

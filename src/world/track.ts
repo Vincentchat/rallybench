@@ -8,10 +8,11 @@
  *  Every function that returns an object takes a last argument `out` to write into; with it nothing is allocated.
  *
  *  Behind both ends the world goes on as its own mirror image (ends.ts): s < 0 and s > length are places like all others, for 300 m each. Only the drive of the film knows nothing of them.
- *  A stage without mirrors (stages.ts) has straight road behind its ends instead. */
+ *  A stage without mirrors (stages.ts) has straight road behind its ends instead.
+ *  A circuit has no ends: s goes on growing from round to round (s + length is the same place one round later), and only the tables are looked up in the one round that they have. Who asks where something is gets the s next to his hint. */
 import type { Pack } from '../core/pack.ts';
 import { endAt, foldS, reflect, reflectDir } from './ends.ts';
-import { inLight, stageOf, type Stage } from './stages.ts';
+import { forRace, inLight, stageOf, type Stage } from './stages.ts';
 import type { LightId } from './lights.ts';
 import { cos, sin } from '../physics/num.ts';
 import { narrow, widen } from './wide.ts';
@@ -66,7 +67,7 @@ export interface RunPoint {
 
 interface GridMeta { ds: number; d0: number; dd: number; unit: number; ns: number; nd: number }
 export interface TrackMeta {
-  length: number; ds: number; n: number; halfWidth: number; jump: number; /** which one of src/world/stages.ts; the first one has no name */ stage?: string;
+  length: number; ds: number; n: number; halfWidth: number; jump: number; /** a circuit: the last row of every table is the first one again */ loop?: boolean; /** where the fine grid of the road goes over into that of the land, if not at BLEND0 and BLEND1 */ blend?: [number, number]; /** which one of src/world/stages.ts; the first one has no name */ stage?: string;
   road: GridMeta; land: GridMeta; surf: { ds: number; d0: number; dd: number; ns: number; nd: number; waterUnit: number };
   sdmap: { x0: number; y0: number; step: number; w: number; h: number; sUnit: number; dUnit: number };
   solidTypes: string[]; solidInfo: { name: string; kind: SolidKind; mass: number }[];
@@ -83,7 +84,7 @@ const RUN = { t: 't', s: 's', d: 'd', x: 'x', y: 'y', z: 'zb', yaw: 'yaw', pitch
 type RunKey = keyof typeof RUN;
 const RUN_KEYS = Object.keys(RUN) as RunKey[];
 /** Between these distances from the centre line the fine road grid (ruts, edge, ditch) goes over into the coarse grid of the land. */
-const BLEND0 = 3.4, BLEND1 = 3.95, CELL = 4;
+const BLEND0 = 3.4, BLEND1 = 3.95, CELL = 4, /** half of a narrow road */ HALF = 2.45;
 
 export const centrePoint = (): CentrePoint => ({ s: 0, x: 0, y: 0, z: 0, heading: 0, slope: 0, curvature: 0, bank: 0, edgeL: 0, edgeR: 0, open: 0, lineD: 0, lineV: 0 });
 export const surfacePoint = (): SurfacePoint => ({ water: 0, dirt: 0, soft: 0, patch: 0 });
@@ -94,6 +95,7 @@ export class Track {
   readonly meta: TrackMeta;
   /** start, finish, weather, … */
   readonly stage: Stage; private mirror: boolean;
+  /** a circuit */ readonly loop: boolean; private from: number; private to: number; /** metres that each side of a road that was built wide has more than a narrow one */ private more: number;
   /** null when only the road was loaded */
   readonly runMeta: RunMeta | null;
   /** length of the stage in metres */
@@ -114,15 +116,19 @@ export class Track {
   private gx = 0; private gy = 0; private gw = 1; private gh = 1; private start = new Int32Array(2); private items = new Int32Array(0); private rMax = 0;
 
   constructor(meta: TrackMeta, a: Record<string, any>, runMeta: RunMeta | null, r: Record<string, any>, light?: LightId) {
-    this.meta = meta; this.stage = inLight(stageOf(meta.stage), light); this.mirror = this.stage.mirror; this.length = meta.length; this.ds = meta.ds; this.n = a.x.length; this.X = a.x; this.Y = a.y; this.Z = a.z; this.H = a.head; this.K = a.k; this.B = a.bank; this.EL = a.edgeL; this.ER = a.edgeR; this.OP = a.open; this.LD = a.line_d; this.LV = a.line_v;
+    this.meta = meta; this.stage = this.shown(inLight(stageOf(meta.stage), light)); this.mirror = this.stage.mirror; this.loop = !!meta.loop; [this.from, this.to] = meta.blend ?? [BLEND0, BLEND1]; this.more = this.stage.width ? meta.halfWidth - HALF : 0; this.length = meta.length; this.ds = meta.ds; this.n = a.x.length; this.X = a.x; this.Y = a.y; this.Z = a.z; this.H = a.head; this.K = a.k; this.B = a.bank; this.EL = a.edgeL; this.ER = a.edgeR; this.OP = a.open; this.LD = a.line_d; this.LV = a.line_v;
     this.road = a.h_road; this.land = a.h_land; this.surf = a.surf; this.map = a.sdmap; this.runMeta = runMeta; this.runTime = runMeta?.duration ?? 0;
     if (runMeta) { this.hz = runMeta.hz; this.runN = runMeta.n; this.wz = r.wz; for (const k of RUN_KEYS) this.run[k] = r[RUN[k]]; for (const k in r) if (/^(cam|fov|focus)_/.test(k)) this.cams[k] = r[k]; }
     this.indexSolids(this.placed(a.solids));
   }
+  /** The stage as it is with this road. */
+  protected shown(q: Stage): Stage { return q; }
   /** Solids (x, y, r, top, type) in the places where they stand. */
   protected placed(a: Float32Array): Float32Array { return a; }
   /** Where something that was chosen for the stage of the film, d metres beside the road, stands here. */
-  side(d: number): number { return d; }
+  side(d: number): number { if (!this.more) return d; const a = Math.abs(d), w = a < HALF ? a * (1 + this.more / HALF) : a + this.more; return d < 0 ? -w : w; }
+  /** The other way round: the place for everything that was baked, light on the ground and light around a thing. */
+  baked(d: number): number { return d; }
 
   /** From packs that are read already (Node: read the files, then parsePack of core/pack.ts). Without the run, runAt and runAtS stay at zero. light = the set in which the stage is shown (lights.ts). */
   static async from(track: Pack<TrackMeta>, run?: Pack<RunMeta>, light?: LightId): Promise<Track> {
@@ -135,25 +141,34 @@ export class Track {
     const { loadPack } = await import('../core/pack.ts'); const [t, r] = await Promise.all([loadPack<TrackMeta>(base + 'track.pack', onProgress), loadPack<RunMeta>(base + 'run.pack', onProgress)]); return Track.from(t, r);
   }
 
+  // ---------------------------------------------------------------- the stage from its beginning to its end, or round and round
+  /** s, kept on the road between `from` and `end` metres before its end; a circuit has none. */
+  bound(s: number, from = -Infinity, end = 0): number { return this.loop ? s : clamp(s, from, this.length - end); }
+  /** Metres along the road between two cars, from the difference of their s: on a circuit somebody can be a round behind and yet beside us. */
+  apart(ds: number): number { return this.loop ? ds - Math.round(ds / this.length) * this.length : ds; }
+  /** How far along the drawn road, 0 … 1. */
+  part(s: number): number { return clamp(this.loop ? this.fold(s) / this.length : s / this.length, 0, 1); }
+
   // ---------------------------------------------------------------- centre line
   /** The centre line at s. */
   sample(s: number, out: CentrePoint = centrePoint()): CentrePoint {
-    if (s < 0 || s > this.length) { const end = s < 0 ? 1 : 2; if (!this.mirror) { const o = end === 1 ? 0 : this.length, e = s - o; this.sample(o, out); out.x += sin(out.heading) * e; out.y += cos(out.heading) * e; out.slope = out.curvature = 0; out.s = s; return out; } this.sample(clamp(foldS(s), 0, this.length), out); reflect(end, out); out.heading = 2 * this.H[end === 1 ? 0 : this.n - 1] - out.heading; out.slope = -out.slope; out.s = s; return out; }
+    if (this.loop) { if (s < 0 || s >= this.length) { const k = Math.floor(s / this.length); this.sample(s - k * this.length, out); out.heading += k * (this.H[this.n - 1] - this.H[0]); out.s = s; return out; } }
+    else if (s < 0 || s > this.length) { const end = s < 0 ? 1 : 2; if (!this.mirror) { const o = end === 1 ? 0 : this.length, e = s - o; this.sample(o, out); out.x += sin(out.heading) * e; out.y += cos(out.heading) * e; out.slope = out.curvature = 0; out.s = s; return out; } this.sample(clamp(foldS(s), 0, this.length), out); reflect(end, out); out.heading = 2 * this.H[end === 1 ? 0 : this.n - 1] - out.heading; out.slope = -out.slope; out.s = s; return out; }
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i, w = 1 - u, j = i + 1;
     out.s = f * this.ds; out.x = this.X[i] * w + this.X[j] * u; out.y = this.Y[i] * w + this.Y[j] * u; out.z = this.Z[i] * w + this.Z[j] * u; out.heading = this.H[i] * w + this.H[j] * u; out.curvature = this.K[i] * w + this.K[j] * u; out.bank = this.B[i] * w + this.B[j] * u;
     out.edgeL = this.EL[i] * w + this.EL[j] * u; out.edgeR = this.ER[i] * w + this.ER[j] * u; out.open = this.OP[i] * w + this.OP[j] * u; out.lineD = this.LD[i] * w + this.LD[j] * u; out.lineV = this.LV[i] * w + this.LV[j] * u;
-    const a = Math.max(i - 1, 0), b = Math.min(i + 2, this.n - 1), g0 = (this.Z[j] - this.Z[a]) / ((j - a) * this.ds), g1 = (this.Z[b] - this.Z[i]) / ((b - i) * this.ds); out.slope = g0 * w + g1 * u; return out;
+    const o = this.loop, a = o ? i - 1 : Math.max(i - 1, 0), b = o ? i + 2 : Math.min(i + 2, this.n - 1), g0 = (this.Z[j] - this.Z[a < 0 ? this.n - 2 : a]) / ((j - a) * this.ds), g1 = (this.Z[b < this.n ? b : 1] - this.Z[i]) / ((b - i) * this.ds); out.slope = g0 * w + g1 * u; return out;
   }
 
-  /** Place whose numbers hold at s; without mirrors every table keeps its last row. */
-  private fold(s: number) { return this.mirror ? foldS(s) : s; }
+  /** Place whose numbers hold at s; without mirrors every table keeps its last row, on a circuit it begins again. */
+  private fold(s: number) { return this.mirror ? foldS(s) : this.loop ? s - Math.floor(s / this.length) * this.length : s; }
 
   /** Height of the centre line profile. */
   profile(s: number): number { const f = clamp(this.fold(s) / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i; return this.Z[i] * (1 - u) + this.Z[i + 1] * u; }
 
   /** World position of (s, d) on the ground. */
   toWorld(s: number, d: number, out: Vec3 = { x: 0, y: 0, z: 0 }): Vec3 {
-    if (s < 0 || s > this.length) { if (this.mirror) return reflect(s < 0 ? 1 : 2, this.toWorld(clamp(foldS(s), 0, this.length), d, out)); const o = s < 0 ? 0 : this.length, h = this.H[s < 0 ? 0 : this.n - 1]; this.toWorld(o, d, out); out.x += sin(h) * (s - o); out.y += cos(h) * (s - o); return out; }
+    if (this.loop) s = this.fold(s); else if (s < 0 || s > this.length) { if (this.mirror) return reflect(s < 0 ? 1 : 2, this.toWorld(clamp(foldS(s), 0, this.length), d, out)); const o = s < 0 ? 0 : this.length, h = this.H[s < 0 ? 0 : this.n - 1]; this.toWorld(o, d, out); out.x += sin(h) * (s - o); out.y += cos(h) * (s - o); return out; }
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i, h = this.H[i] + (this.H[i + 1] - this.H[i]) * u, c = cos(h), q = sin(h);
     out.x = this.X[i] + (this.X[i + 1] - this.X[i]) * u + c * d; out.y = this.Y[i] + (this.Y[i + 1] - this.Y[i]) * u - q * d; out.z = this.height(s, d); return out;
   }
@@ -168,7 +183,7 @@ export class Track {
   private find(x: number, y: number, hintS: number, out: StagePoint): StagePoint {
     const m = this.meta.sdmap, mi = clamp(Math.round((x - m.x0) / m.step), 0, m.w - 1), mj = clamp(Math.round((y - m.y0) / m.step), 0, m.h - 1), q = 2 * (mj * m.w + mi), ms = this.map[q] * m.sUnit, md = Math.abs(this.map[q + 1] * m.dUnit);
     const good = this.newton(x, y, hintS === hintS ? hintS : ms, out);
-    if ((!good || Math.abs(out.d) > md + 3.5) && hintS === hintS) this.newton(x, y, ms, out);       // the hint belonged to another part of the road
+    if ((!good || Math.abs(out.d) > md + 3.5) && hintS === hintS) this.newton(x, y, this.loop ? ms + Math.round((hintS - ms) / this.length) * this.length : ms, out);       // the hint belonged to another part of the road
     return out;
   }
 
@@ -176,8 +191,8 @@ export class Track {
   private newton(x: number, y: number, s: number, out: StagePoint): boolean {
     const end = this.n - 1, ds = this.ds; let d = 0, step = 1;
     for (let it = 0; it < 12; it++) {
-      const f = clamp(s / ds, 0, end - 1e-6), i = Math.floor(f), u = f - i, e = s - f * ds, dh = this.H[i + 1] - this.H[i], h = this.H[i] + dh * u, sn = sin(h), cs = cos(h), px = x - (this.X[i] + (this.X[i + 1] - this.X[i]) * u), py = y - (this.Y[i] + (this.Y[i + 1] - this.Y[i]) * u);
-      const along = px * sn + py * cs - e; d = px * cs - py * sn; const inside = s > 0 && s < end * ds, q = inside ? 1 - d * dh / ds : 1; step = clamp(along / Math.max(q, .25), -40, 40); s += step; if (Math.abs(step) < 1e-7) break;
+      const o = this.loop ? Math.floor(s / this.length) * this.length : 0, f = clamp((s - o) / ds, 0, end - 1e-6), i = Math.floor(f), u = f - i, e = s - o - f * ds, dh = this.H[i + 1] - this.H[i], h = this.H[i] + dh * u, sn = sin(h), cs = cos(h), px = x - (this.X[i] + (this.X[i + 1] - this.X[i]) * u), py = y - (this.Y[i] + (this.Y[i + 1] - this.Y[i]) * u);
+      const along = px * sn + py * cs - e; d = px * cs - py * sn; const inside = this.loop || (s > 0 && s < end * ds), q = inside ? 1 - d * dh / ds : 1; step = clamp(along / Math.max(q, .25), -40, 40); s += step; if (Math.abs(step) < 1e-7) break;
     }
     out.s = s; out.d = d; return Math.abs(step) < 1e-3;
   }
@@ -190,14 +205,14 @@ export class Track {
 
   /** World height of the ground that carries a wheel. */
   height(s: number, d: number): number {
-    s = this.fold(s); const a = Math.abs(d), z = this.profile(s); if (a <= BLEND0) return z + this.grid(this.road, this.meta.road, s, d); if (a >= BLEND1) return z + this.grid(this.land, this.meta.land, s, d);
-    const k = (a - BLEND0) / (BLEND1 - BLEND0); return z + this.grid(this.road, this.meta.road, s, d) * (1 - k) + this.grid(this.land, this.meta.land, s, d) * k;
+    s = this.fold(s); const a = Math.abs(d), z = this.profile(s); if (a <= this.from) return z + this.grid(this.road, this.meta.road, s, d); if (a >= this.to) return z + this.grid(this.land, this.meta.land, s, d);
+    const k = (a - this.from) / (this.to - this.from); return z + this.grid(this.road, this.meta.road, s, d) * (1 - k) + this.grid(this.land, this.meta.land, s, d) * k;
   }
 
   /** Unit normal of the ground in the world, taken over a patch of the size of a tyre print (2e, metres). */
   normal(s: number, d: number, out: Vec3 = { x: 0, y: 0, z: 1 }, e = .09): Vec3 {
     if (this.mirror && (s < 0 || s > this.length)) return reflectDir(s < 0 ? 1 : 2, this.normal(clamp(foldS(s), 0, this.length), d, out, e));
-    const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), dh = this.H[i + 1] - this.H[i], h = this.H[i] + dh * (f - i), sn = sin(h), cs = cos(h);
+    const f = clamp((this.loop ? this.fold(s) : s) / this.ds, 0, this.n - 1.000001), i = Math.floor(f), dh = this.H[i + 1] - this.H[i], h = this.H[i] + dh * (f - i), sn = sin(h), cs = cos(h);
     const ga = (this.height(s + e, d) - this.height(s - e, d)) / (2 * e) / Math.max(1 - d * dh / this.ds, .25), gr = (this.height(s, d + e) - this.height(s, d - e)) / (2 * e), nx = -(ga * sn + gr * cs), ny = -(ga * cs - gr * sn), l = 1 / Math.sqrt(nx * nx + ny * ny + 1); out.x = nx * l; out.y = ny * l; out.z = l; return out;
   }
 
@@ -245,11 +260,13 @@ export class Track {
   filmFov(shot: string, frame: number): number { const a = this.cams['fov_' + shot]; return a ? a[clamp(Math.round(frame) - 1, 0, a.length - 1)] : this.runMeta!.shots[shot].fov; }
 }
 
-/** The stage of the online races, see wide.ts. Lengths and bends are the same; d is measured on the wide road. */
+/** The stage of the races, see wide.ts. Lengths and bends are the same; d is measured on the wide road. */
 export class WideTrack extends Track {
   constructor(meta: TrackMeta, a: Record<string, any>, runMeta: RunMeta | null, r: Record<string, any>, light?: LightId) { super(meta, { ...a, edgeL: a.edgeL.map(widen), edgeR: a.edgeR.map(widen), line_d: a.line_d.map(widen) }, runMeta, r, light); }
   protected placed(a: Float32Array): Float32Array { const b = a.slice(), p = { x: 0, y: 0 }; for (let o = 0; o < b.length; o += 5) if (this.spread(b[o], b[o + 1], p)) { b[o] = p.x; b[o + 1] = p.y; } return b; }
+  protected shown(q: Stage): Stage { return forRace(q); }
   side(d: number): number { return widen(d); }
+  baked(d: number): number { return narrow(d); }
   height(s: number, d: number): number { return super.height(s, narrow(d)); }
   surface(s: number, d: number, out?: SurfacePoint): SurfacePoint { return super.surface(s, narrow(d), out); }
   /** Where the place (x, y) of the stage of the film has gone. false = it has not moved. */

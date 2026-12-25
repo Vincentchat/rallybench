@@ -5,7 +5,7 @@ import { TOP, placeOf, type Board } from '../../net/rules';
 import { carFor } from '../../types';
 import { CUPS, stagesOf } from '../../world/cups';
 import { LIGHTS, type LightId } from '../../world/lights';
-import { inLight, type Stage } from '../../world/stages';
+import { forRace, inLight, type Stage } from '../../world/stages';
 import { h } from '../dom';
 import { clock, distance } from '../format';
 import { slowGpuNote } from '../pages';
@@ -13,7 +13,7 @@ import { day, entries, otherKind } from '../results';
 import { pictureOf, roadOf } from '../stages';
 import { count } from '../times';
 import { Menu, art, bar, go, note, pick, tile, tiles, type Desk, type Page } from './kit';
-import { RIVALS, decide, isOn, planned, stageOfPlan, stagesOn } from './plan';
+import { RIVALS, decide, isOn, planned, rivalsOn, stageOfPlan, stagesOn } from './plan';
 
 export function mainMenu(d: Desk, to: { cup(): Page; single(): Page; attack(): Page; online(): Page; garage(): Page }): Page {
   const m = new Menu(d, 'menu', { art: 'main', root: true }); m.icons();
@@ -23,14 +23,14 @@ export function mainMenu(d: Desk, to: { cup(): Page; single(): Page; attack(): P
   m.onPaint(() => { who.replaceChildren(...[d.driver.entered && h('span', '', h('bdi', '', d.driver.name)), d.online > 0 && h('span', 'online', count(d.online) + ' online')].filter((x): x is HTMLSpanElement => !!x)); }); let told = false; m.onPaint(() => { if (d.gpu && !told) { told = true; m.el.append(slowGpuNote(d.gpu)); } }); return m;
 }
 
-const level = () => pick(Object.entries(LEVELS).map(([k, v]) => [k as Level, v.name] as const), () => planned().level, v => decide({ level: v })), rivals = () => pick(RIVALS.map(n => [n, String(n)] as const), () => planned().rivals, v => decide({ rivals: v }));
+const level = () => pick(Object.entries(LEVELS).map(([k, v]) => [k as Level, v.name] as const), () => planned().level, v => decide({ level: v })), rivals = (now: () => number, set: (n: number) => void) => pick(RIVALS.map(n => [n, String(n)] as const), now, set);
 
 export function cupPage(d: Desk): Page {
   const m = new Menu(d, 'cup', { title: 'Rally cup', art: 'calm', cls: 'shaded' }); m.icons(); let n = 0;
-  const row = tiles('body'), start = m.spot(go('Start cup'), { ok: () => { const c = CUPS[n], p = planned(), all = stagesOf(c, isOn); if (all.length) d.drive(newRace('cup', c.name, all, p.rivals, p.level), 'stage'); } });
+  const row = tiles('body'), start = m.spot(go('Start cup'), { ok: () => { const c = CUPS[n], p = planned(), all = stagesOf(c, isOn); if (all.length) d.drive(newRace('cup', c.name, all.map(forRace), p.cup, p.level), 'stage'); } });
   const show = () => { const c = CUPS[n], all = stagesOf(c, isOn); m.mark.textContent = c.name; row.replaceChildren(...all.map((q, i) => { const e = h('div', 'tile', h('b', 'place', String(i + 1)), roadOf(q), h('footer', '', h('span', '', q.name), h('small', '', distance(q.finish - q.start, d.settings.units)))); e.style.backgroundImage = `url("${pictureOf(q)}")`; return e; })); start.disabled = !all.length; if (!all.length) row.append(note('All stages of this cup are switched off. You find them in Mods.')); };
   if (CUPS.length > 1) m.turn = k => { n = (n + k + CUPS.length) % CUPS.length; show(); };
-  m.main.append(row, bar(m.box('Rivals', rivals()), m.box('Level', level()), start)); m.first = start; m.onPaint(show); m.tips({ tabs: CUPS.length > 1 }); return m;
+  d.expect(); m.main.append(row, bar(m.box('Rivals', rivals(() => planned().cup, cup => decide({ cup }))), m.box('Level', level()), start)); m.first = start; m.onPaint(show); m.tips({ tabs: CUPS.length > 1 }); return m;
 }
 
 /** Stages beside or below each other; the one with the cursor is the chosen one. */
@@ -40,13 +40,13 @@ function stageTiles(m: Menu, d: Desk, side: (q: Stage) => string, chosen: (q: St
 }
 
 /** Times of the day that this stage has. */
-const times = (q: Stage): (readonly [LightId | null, string])[] => [[null, 'Evening'], ...(q.lights ?? []).map(l => [l, LIGHTS[l].name] as const)];
+export const times = (q: Stage): (readonly [LightId | null, string])[] => [[null, 'Evening'], ...(q.lights ?? []).map(l => [l, LIGHTS[l].name] as const)];
 
 export function singlePage(d: Desk): Page {
   const m = new Menu(d, 'single', { title: 'Single race', art: 'calm', cls: 'shaded' }); m.icons();
-  const start = m.spot(go('Start race'), { ok: () => { const p = planned(), q = inLight(stageOfPlan(d.stage), p.light); d.drive(newRace('single', q.name, [q], p.rivals, p.level), p.sky); } });
-  m.main.append(tiles('body stages', ...stageTiles(m, d, q => distance(q.finish - q.start, d.settings.units), () => m.paint(), () => m.focus(start))),
-    bar(m.box('Time', pick(() => times(stageOfPlan(d.stage)), () => inLight(stageOfPlan(d.stage), planned().light).light ?? null, v => decide({ light: v }))), m.box('Weather', pick(Object.entries(SKIES).map(([k, v]) => [k as Sky, v.name] as const), () => planned().sky, v => decide({ sky: v }))), m.box('Rivals', rivals()), m.box('Level', level()), start)); m.first = start; m.tips(); return m;
+  const start = m.spot(go('Start race'), { ok: () => { const p = planned(), q = forRace(inLight(stageOfPlan(d.stage), p.light)); d.drive(newRace('single', q.name, [q], rivalsOn(q), p.level), p.sky); } });
+  d.expect(); m.main.append(tiles('body stages', ...stageTiles(m, d, q => distance(q.finish - q.start, d.settings.units), () => m.paint(), () => m.focus(start))),
+    bar(m.box('Time', pick(() => times(stageOfPlan(d.stage)), () => inLight(stageOfPlan(d.stage), planned().light).light ?? null, v => decide({ light: v }))), m.box('Weather', pick(Object.entries(SKIES).map(([k, v]) => [k as Sky, v.name] as const), () => planned().sky, v => decide({ sky: v }))), m.box('Rivals', rivals(() => rivalsOn(stageOfPlan(d.stage)), single => decide({ single }))), m.box('Level', level()), start)); m.first = start; m.tips(); return m;
 }
 
 export function attackPage(d: Desk): Page {

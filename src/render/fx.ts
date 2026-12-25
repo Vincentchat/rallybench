@@ -5,7 +5,7 @@
  *
  * src/fx/emit.ts makes a short list of jobs out of the state of the car, compute shaders make drops and mist out of it, move and light them, and two passes draw them over the finished picture of the world
  * (after anti-aliasing and motion blur, which would wash out drops that are thinner than a pixel; edges and motion blur of their own).
- * What belongs to one car is in spray.ts: in an online race both cars have a spray.
+ * What belongs to one car is in spray.ts: in a race the nearest others have a spray as well.
  */
 import { shader, target } from '../core/gpu';
 import type { Loader } from '../core/loader';
@@ -22,6 +22,7 @@ import sheetCode from '../fx/sheet.wgsl?raw';
 import steamDrawCode from '../fx/steam_draw.wgsl?raw';
 import type { Bits } from './bits';
 import { DEPTH, HDR, VIEW_BYTES, depthState, entry, layoutOf } from './layouts';
+import { Nearest } from './others';
 import type { FrameInput, Piece, WorldView } from './parts';
 import { Plumes } from './plumes';
 import type { Renderer } from './renderer';
@@ -29,12 +30,12 @@ import { SHARED } from './shared';
 import { Spray, WHERE, type Kit } from './spray';
 
 const PATTERN = 1024, ROWS = 24, RAIN = 9000;
-/** The spray of the opponent: metres up to which all of its drops are made and beyond which there is none. */
-const NEAR = 14, FAR = 170;
+/** The spray of another car: metres up to which all of its drops are made and beyond which there is none. So many of the others have one, on weak graphics cards. */
+const NEAR = 14, FAR = 170, MOST = 3, LEAST = 1;
 
 export class Effects implements Piece {
-  /** for measurements, what is left out: 1 drops, 2 parcels of mist, 4 rain, 8 sheets, 16 everything that is computed, 32 picture of the mist, 64 all that is drawn over the world, 128 the mist over it, 256 clouds after a blow, 512 steam, 1024 the spray of the opponent */ skip = 0;
-  /** what the own car throws, what the opponent throws, and those of this picture that are to be seen, the farther car first */ private own!: Spray; private his: Spray | null = null; private sprays: Spray[] = []; private kit!: Kit; private busy = false; private rain = 0; /** pictures of another size, still in use until the next picture */ private old: GPUTexture[] = [];
+  /** for measurements, what is left out: 1 drops, 2 parcels of mist, 4 rain, 8 sheets, 16 everything that is computed, 32 picture of the mist, 64 all that is drawn over the world, 128 the mist over it, 256 clouds after a blow, 512 steam, 1024 the spray of the others */ skip = 0;
+  /** what the own car throws, what the nearest others throw, and those of this picture that are to be seen, the farthest car first */ private own!: Spray; private his: Spray[] = []; private nearest = new Nearest(MOST); private sprays: Spray[] = []; private kit!: Kit; private busy = false; private rain = 0; /** pictures of another size, still in use until the next picture */ private old: GPUTexture[] = [];
   private pipe!: Record<'birthDrops' | 'birthPuffs' | 'moveDrops' | 'movePuffs' | 'moveClouds' | 'settle', GPUComputePipeline>; private blobPipe!: GPURenderPipeline; private mistPipe!: GPURenderPipeline; private streakPipe!: GPURenderPipeline; private sheetPipe!: GPURenderPipeline; private rainPipe!: GPURenderPipeline; private flamePipe!: GPURenderPipeline; private smokePipe!: GPURenderPipeline; private flameWet!: GPURenderPipeline[]; private whirls!: GPUBindGroup; private veilPipe!: GPURenderPipeline;
   /** steam of broken engines */ private steam!: Plumes; private steaming = 0;
   /** solid bits share the pass that moves everything */
@@ -78,18 +79,21 @@ export class Effects implements Piece {
   /** Flames in the mirrored picture. */
   private wet(p: GPURenderPassEncoder, v: WorldView) {
     if (v.target !== 'mirror' || this.skip & 64) return; const R = this.R, off = [v.slot * VIEW_BYTES];
-    for (const [s, n] of [[this.own, R.input?.cockpit ? 0 : R.flames.count], [this.his, R.flames2.count]] as const) if (s && n) { p.setBindGroup(0, s.frame, off); p.setBindGroup(1, s.air); p.setBindGroup(2, this.whirls); for (const q of this.flameWet) { p.setPipeline(q); p.draw(4, n); } }
+    for (const s of [this.own, ...this.his]) { const n = s.car ? s.car.seen ? s.flames.count : 0 : R.input?.cockpit ? 0 : s.flames.count; if (!n) continue; p.setBindGroup(0, s.frame, off); p.setBindGroup(1, s.air); p.setBindGroup(2, this.whirls); for (const q of this.flameWet) { p.setPipeline(q); p.draw(4, n); } }
   }
 
   /** A new run: nothing is in the air. */
-  reset() { this.own.reset(); this.his?.reset(); }
+  reset() { this.own.reset(); for (const s of this.his) s.reset(); }
 
   /** Before the world is drawn: what is new, where is everything now, the picture of the mist. Nothing of this needs the world, so the graphics card can do it beside other work. */
   private early(enc: GPUCommandEncoder, i: FrameInput) {
-    const R = this.R, L = this.sprays, S = this.own, H = R.his, off = [R.main.slot * VIEW_BYTES], T = R.timer, skip = this.skip; this.busy = false; L.length = 0; for (const t of this.old.splice(0)) t.destroy(); if (!i.state) return;
-    const m = i.camera, far = (c: ArrayLike<number>) => Math.hypot(c[12] - m[12], c[13] - m[13], c[14] - m[14]), room = Math.min(1, (i.lodScale || 1) ** -1.5), dust = !(skip & 256), t = i.state.t, seen = S.step(i, t, room, dust); L.push(S);
-    // the opponent: fewer drops with the distance, each of them stands for more water
-    if (H && i.rival && !(skip & 1024)) { const r = i.rival, way = far(r.car), h = this.his ??= new Spray(R, this.kit, true); if (r.jumped) h.emit.reset(); if (way < FAR && r.show > .5) { const on = h.step(H, t, room * Math.max(.1, Math.min(1, NEAR / way)), dust); h.send(); if (on || R.flames2.smokes || R.flames2.count) { if (way > far(i.car)) L.unshift(h); else L.push(h); } } }
+    const R = this.R, L = this.sprays, S = this.own, off = [R.main.slot * VIEW_BYTES], T = R.timer, skip = this.skip; this.busy = false; L.length = 0; for (const t of this.old.splice(0)) t.destroy(); if (!i.state) return;
+    const m = i.camera, c0 = i.car, own = Math.hypot(c0[12] - m[12], c0[13] - m[13], c0[14] - m[14]), room = Math.min(1, (i.lodScale || 1) ** -1.5), dust = !(skip & 256), t = i.state.t, seen = S.step(i, t, room, dust); L.push(S);
+    // the nearest others: fewer drops with the distance, each of them stands for more water. A spray that goes over to another car begins with nothing in the air
+    this.nearest.share(skip & 1024 ? [] : R.others, R.car.options.shadowLod ? LEAST : MOST, i.dt, !!i.cut); this.nearest.who.forEach((o, k) => {
+      const h = this.his[k]; if (!o) { if (h) h.car = null; return; } const s = h ?? (this.his[k] = new Spray(R, this.kit, k + 1)), r = o.input; if (s.car !== o) { s.car = o; s.reset(); } if (r.jumped) s.emit.reset(); if (o.away > FAR || r.show <= .5) return;
+      const on = s.step(o.his, t, room * Math.max(.1, Math.min(1, NEAR / o.away)) * this.nearest.much[k], dust); s.send(); if (on || o.flames.smokes || o.flames.count) L.push(s);
+    }); if (L.length > 1) { const way = (s: Spray) => s.car?.away ?? own; L.sort((a, b) => way(b) - way(a)); }
     const rain = this.rain = skip & 4 ? 0 : Math.round(RAIN * room * Math.min(1, i.rain * 1.25)), steam = this.steaming = skip & 512 ? 0 : this.steam.list(i, room); if (!seen && L.length < 2 && !rain && !steam && !R.flames.smokes && !R.flames.count) return; this.busy = true; S.send();
     const c = enc.beginComputePass({ label: 'fx move', timestampWrites: T.pass('fx move') as GPUComputePassTimestampWrites | undefined }), run = (p: GPUComputePipeline, n: number) => { if (n && !(skip & 16)) { c.setPipeline(p); c.dispatchWorkgroups(Math.ceil(n / 64)); } }, P = this.pipe;
     for (const s of L) { c.setBindGroup(0, s.frame, off); c.setBindGroup(1, s.birth); run(P.birthDrops, s.emit.drops); run(P.birthPuffs, s.emit.puffs); c.setBindGroup(1, s.compute); run(P.moveDrops, skip & 1 ? 0 : s.drops[2]); run(P.movePuffs, skip & 2 ? 0 : s.puffs[2]); run(P.moveClouds, s.dust); run(P.settle, 1); }
@@ -102,7 +106,7 @@ export class Effects implements Piece {
     if (!this.busy || this.skip & 64) return false; const R = this.R, L = this.sprays, S = this.own, rain = this.rain, off = [R.main.slot * VIEW_BYTES], T = R.timer, steam = this.steaming, W = picture.width, H = picture.height, vapour = this.steam; vapour.fit(picture, S, front ?? this.kit.none, this.old); for (const s of L) s.fit(picture, front, vapour.light, vapour.way, this.old);
     const moves = i.dt > 0 && !R.main.data.jumped && !i.cut, back = moves ? i.dt : Math.max(i.shutter, 1e-4), gain = moves ? i.shutter / Math.max(i.dt, 1 / 240) : i.shutter > 0 ? 1 : 0; for (const s of L) s.write(i, picture, back, gain, vapour.size); if (steam) vapour.pictures(enc, off);
     // the plumes are one picture: it comes right behind the mist of the nearest car that has one
-    const p = enc.beginRenderPass({ label: 'fx over', colorAttachments: [{ view: picture.createView({ baseMipLevel: 0, mipLevelCount: 1 }), loadOp: 'load', storeOp: 'store' }], timestampWrites: T.pass('fx over') }), last = steam ? L.find(s => s.his === vapour.his) ?? L[L.length - 1] : null;
+    const p = enc.beginRenderPass({ label: 'fx over', colorAttachments: [{ view: picture.createView({ baseMipLevel: 0, mipLevelCount: 1 }), loadOp: 'load', storeOp: 'store' }], timestampWrites: T.pass('fx over') }), last = steam ? L.find(s => s.who === vapour.who) ?? L[L.length - 1] : null;
     for (const s of L) {
       p.setBindGroup(0, s.frame, off); p.setBindGroup(1, s.over); if (!s.i.cockpit) { const { count, smokes } = s.flames; if (smokes || count) p.setBindGroup(2, this.whirls); if (smokes) { p.setPipeline(this.smokePipe); p.draw(4, smokes); } if (count) { p.setPipeline(this.flamePipe); p.draw(4, count); } } if (!(this.skip & 128)) { p.setPipeline(this.mistPipe); p.draw(3); }
       if (s === last) vapour.over(p, W, H);

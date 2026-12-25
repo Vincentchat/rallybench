@@ -3,6 +3,8 @@
 import { createHash } from 'node:crypto';
 
 const MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', TEXT = 1, BYTES = 2, CLOSE = 8, PING = 9, PONG = 10;
+/** Pieces of one message; bytes that may wait before a sign of life is answered: whoever asks and never listens would fill the memory. */
+const PIECES = 64, DEAF = 64e3;
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 export class Socket {
@@ -30,8 +32,8 @@ export class Socket {
       if (n === 126) { if (r.length < 4) return; n = r.readUInt16BE(2); at = 4; } else if (n === 127) { if (r.length < 10) return; if (r.readUInt32BE(2)) return this.close(1009, 'too long'); n = r.readUInt32BE(6); at = 10; }
       if (kind >= 8 ? n > 125 || !last : n + this.size > this.most) return this.close(kind >= 8 ? 1002 : 1009, 'too long'); if (r.length < at + 4 + n) return;
       const body = Buffer.from(r.subarray(at + 4, at + 4 + n)); for (let i = 0; i < n; i++) body[i] ^= r[at + (i & 3)]; this.rest = r.subarray(at + 4 + n);
-      if (kind === CLOSE) { this.polite = true; return this.close(1000); } if (kind === PING) { this.frame(PONG, body); continue; } if (kind === PONG) continue; if (kind === 0 ? !this.kind : this.kind || (kind !== TEXT && kind !== BYTES)) return this.close(1002, 'protocol');
-      if (kind) this.kind = kind; this.parts.push(body); this.size += n; if (!last) continue; const all = this.parts.length > 1 ? Buffer.concat(this.parts) : body, k = this.kind; this.parts = []; this.kind = this.size = 0;
+      if (kind === CLOSE) { this.polite = true; return this.close(1000); } if (kind === PING) { if (this.waiting > DEAF) return this.close(1008, 'slow'); this.frame(PONG, body); continue; } if (kind === PONG) continue; if (kind === 0 ? !this.kind : this.kind || (kind !== TEXT && kind !== BYTES)) return this.close(1002, 'protocol');
+      if (this.parts.length >= PIECES) return this.close(1009, 'too many pieces'); if (kind) this.kind = kind; this.parts.push(body); this.size += n; if (!last) continue; const all = this.parts.length > 1 ? Buffer.concat(this.parts) : body, k = this.kind; this.parts = []; this.kind = this.size = 0;
       if (k === BYTES) this.onmessage(all); else { let s; try { s = utf8.decode(all); } catch { return this.close(1007, 'text'); } this.onmessage(s); }
     }
   }

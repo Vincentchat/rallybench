@@ -14,9 +14,9 @@ const BEHIND: Partial<Record<Phase, number>> = { menu: .4, finish: .6 };
 const BACK = .25;
 
 export class Sound {
-  private audio: GameAudio | null = null; private started = false; /** somebody has pressed a key before the sound was here */ private asked = false; private ears = new Ears(); private far = new Ears(); private stopped = false; private hidden = false; private count = 0; private splits = 0; private phase: Phase | '' = ''; private volumes = [.8, 1, 1]; private back = 0;
+  private audio: GameAudio | null = null; private started = false; /** somebody has pressed a key before the sound was here */ private asked = false; private ears = new Ears(); /** ears for the other cars by their numbers */ private far: Ears[] = []; private stopped = false; private hidden = false; private count = 0; private splits = 0; private phase: Phase | '' = ''; private volumes = [.8, 1, 1]; private back = 0;
 
-  /** race: an online race, the opponent is heard, too */
+  /** race: the nearest other cars are heard, too */
   async load(loader: Loader, race = false) { const a = new GameAudio(); const [crash, bang] = ['crash', 'bang'].map(n => { const p = loader.bytes(`audio/${n}.pack`); p.catch(() => { }); return p; }); await a.load(loader.base, undefined, await loader.bytes('audio/audio.pack'), crash, bang, race); this.audio = a; this.volume(); if (this.asked) this.unlock(); }
   /** Browsers allow sound only after a key or a click. */
   unlock() { this.asked = true; if (!this.audio || this.started) return; this.started = true; this.audio.start().catch(e => { this.started = false; console.warn('sound:', String(e)); }); }
@@ -31,10 +31,10 @@ export class Sound {
   rest() { this.stopped = true; this.phase = ''; this.audio?.setPaused(true); }
 
   /** Once per picture, after the game. held = the replay stands still. */
-  update(g: Heard, hud: HudState, dt: number, held: boolean, wiperPhase?: number, rival: Opponent | null = null) {
+  update(g: Heard, hud: HudState, dt: number, held: boolean, wiperPhase?: number, others: readonly Opponent[] = []) {
     const A = this.audio, old = this.phase, ph = hud.phase; if (!A) return; if (ph !== old) { this.phase = ph; this.volume(); } const stop = ph === 'pause' || held; if (stop !== this.stopped) { this.stopped = stop; A.setPaused(stop || this.hidden); } if (stop) return;
     const v = g.view, mode = v.mode === 'trackside' && v.shot === 'cabin' ? 'cockpit' : v.mode; if (v.cut) this.ears.look(mode, v.matrix, g.car, 0); A.setSolids(g.track?.solids ?? null); A.setRoad(g.track && !g.track.stage.film ? g.track : null); A.update(g.car, g.events, g.weather, this.ears.look(mode, v.matrix, g.car, dt, wiperPhase), dt, g.damage);
-    if (rival && !rival.quiet) { if (v.cut) this.far.look('free', v.matrix, rival.car, 0); A.opponent(rival.car, rival.events, this.far.look('free', v.matrix, rival.car, dt, 0), dt, rival.damage); } else A.opponent(null, [], null, dt);
+    A.others(others.filter(o => !o.quiet).map(o => { const ears = this.far[o.id] ??= new Ears(); if (v.cut) ears.look('free', v.matrix, o.car, 0); return { id: o.id, car: o.car, events: o.events, damage: o.damage, view: ears.look('free', v.matrix, o.car, dt, 0) }; }), dt, v.cut);
     // ---- the clock: five seconds, go, splits, finish
     if (ph === 'countdown') { const n = Math.max(0, Math.ceil(hud.countdown)); if (old === 'countdown' && n !== this.count) A.beep(n ? 'count' : 'go'); else if (old !== 'countdown' && old !== 'pause') A.beep('count'); this.count = n; }
     else if (ph === 'drive') { if (old === 'countdown' && this.count > 0) A.beep('go'); this.count = 0; if (hud.splits.length > this.splits) A.beep('split'); } else if (ph === 'finish' && old === 'drive') A.beep('finish'); this.splits = hud.splits.length;

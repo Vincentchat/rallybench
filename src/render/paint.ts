@@ -1,12 +1,10 @@
-/** The second livery of an online race, so that the two cars can be told apart: other colours and another start number. It is made on the graphics card out of the picture of the first one while the page loads, nothing more has to be downloaded.
+/** The other liveries of a race (src/game/liveries.ts), so that the cars can be told apart: other colours and another start number. They are made on the graphics card out of the picture of the first one when a race needs them, nothing more has to be downloaded.
+ *  Most of them are half as large as the first: that is still one texel on 2 mm, and a quarter of the memory.
  *
- *  What is paint is told by the material: clear coat, and not as smooth as glass. So lamps, tyres, plastic and mud stay as they are, and dirt and shade of the first livery stay in the second one. The numbers are painted over and written anew in the typeface of the game. */
+ *  What is paint is told by the material: clear coat, and not as smooth as glass. So lamps, tyres, plastic and mud stay as they are, and dirt and shade of the first livery stay in the others. The numbers are painted over and written anew in the typeface of the game. */
 import { shader } from '../core/gpu';
 import type { Textures } from '../core/textures';
-
-/** Colours as #rrggbb: where the first car is cream, red and navy; the number on the roof. */
-export interface Livery { number: number; body: string; stripes: string; rear: string; roof: string }
-export const FIRST = 84, SECOND: Livery = { number: 17, body: '#0f4a31', stripes: '#e8e2cf', rear: '#d9a51e', roof: '#0f4a31' };
+import type { Livery } from '../game/liveries';
 
 const STRIP = 1024, SHEET = 512, INK = '#16140f';
 /** Fields of the picture in which the number stands. All of them are mirrored: turn 0 reads downwards, 1 upwards, 2 is upside down. x, y, w, h: what is cleaned and written anew; at: middle of each figure; high: height of the figures, all in texels. clean: 1 = white figures on paint, 2 = black ones on a plate. */
@@ -34,17 +32,19 @@ const CREAM = select(vec3f(.7682, .7230, .6172), vec3f(.66, .64, .585), BARE); c
 fn lin(c: vec3f) -> vec3f { return select(pow((c + .055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(.04045)); }
 fn enc(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1 / 2.4)) - .055, c * 12.92, c <= vec3f(.0031308)); }
 fn bright(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
+/** The figures at a place of the sheet. In a smaller picture one texel stands for several of them. */
+fn mark(at: vec2f) -> f32 { var a = 0.0; for (var y = 0; y < STEP; y++) { for (var x = 0; x < STEP; x++) { a += textureLoad(marks, vec2i(floor(at + vec2f(f32(x), f32(y)) - f32(STEP - 1) * .5)), 0).a; } } return a / f32(STEP * STEP); }
 @compute @workgroup_size(8, 8) fn repaint(@builtin(global_invocation_id) id: vec3u) {
-  let size = textureDimensions(was); if (any(id.xy >= size)) { return; } let at = vec2u(id.x, id.y + L.start.x); let p = vec2f(at) + .5; let s = lin(textureLoad(was, id.xy, 0).rgb); let o = textureLoad(orm, at, 0).rgb; var c = s;
+  let size = textureDimensions(was); if (any(id.xy >= size)) { return; } let at = vec2u(id.x, id.y + L.start.x); let p = (vec2f(at) + .5) * f32(STEP); let s = lin(textureLoad(was, id.xy, 0).rgb); let o = textureLoad(orm, at, STEP - 1).rgb; var c = s;
   var keep = KEEP; var field = FIELD; var sheet = SHEET; var kept = false; for (var k = 0; k < ${KEEP.length + PLATES.length}; k++) { let r = keep[k]; if (all(p > r.xy) && all(p < r.zw)) { kept = true; } }
   if (BARE || !kept) {
     let paint = select(smoothstep(.2, .55, o.r), smoothstep(.4, .6, o.r), BARE) * step(.1, o.g); let red = sat((s.r - max(s.g, s.b)) * 3.6) * step(s.g, .2); let blue = sat((s.b - s.r) * 14);
     c = mix(s, mix(mix(s / CREAM * L.body.rgb, L.stripes.rgb * clamp(bright(s) / bright(RED), .25, 1.2), red), L.rear.rgb * clamp(bright(s) / bright(NAVY), .25, 1.2), blue), paint);
   }
   for (var k = 0; k < ${FIELDS.length} && !BARE; k++) {
-    let r = field[k]; let q = p - r.xy; if (any(q < vec2f(0)) || any(q > r.zw)) { continue; } let ink = textureLoad(marks, vec2u(sheet[k].xy + q), 0); let edge = sat(min(min(q.x, q.y), min(r.z - q.x, r.w - q.y)) / 6);
-    if (sheet[k].z < 1.5) { c = mix(c, L.rear.rgb, sat((bright(s) - 1.3 * bright(NAVY)) * 40)); c = mix(c, L.roof.rgb, ink.a); }
-    else { let paper = vec3f(.80, .79, .75); c = mix(s, max(s, paper * (.90 + .1 * bright(s))), edge); c = mix(c, lin(vec3f(.086, .078, .06)), ink.a * .96); }
+    let r = field[k]; let q = p - r.xy; if (any(q < vec2f(0)) || any(q > r.zw)) { continue; } let ink = mark(sheet[k].xy + q); let edge = sat(min(min(q.x, q.y), min(r.z - q.x, r.w - q.y)) / 6);
+    if (sheet[k].z < 1.5) { c = mix(c, L.rear.rgb, sat((bright(s) - 1.3 * bright(NAVY)) * 40)); c = mix(c, L.roof.rgb, ink); }
+    else { let paper = vec3f(.80, .79, .75); c = mix(s, max(s, paper * (.90 + .1 * bright(s))), edge); c = mix(c, lin(vec3f(.086, .078, .06)), ink * .96); }
   }
   textureStore(now, at, vec4f(enc(c), 1));
 }
@@ -66,12 +66,12 @@ async function sheet(n: number): Promise<HTMLCanvasElement> {
   }); return c;
 }
 
-/** The picture of the first livery to that of another one. orm: clear coat, roughness, metal of the same car. bare: it is that of the metal behind the bodywork, which has no numbers and no stickers. */
+/** The picture of the first livery to that of another one, in full size or half as large. orm: clear coat, roughness, metal of the same car. bare: it is that of the metal behind the bodywork, which has no numbers and no stickers. */
 export async function repaint(d: GPUDevice, textures: Textures, picture: ImageBitmap, orm: GPUTexture, look: Livery, bare = false): Promise<GPUTexture> {
-  const SIZE = bare ? 2048 : 4096; if (picture.width !== SIZE || picture.height !== SIZE || orm.width !== SIZE) throw new Error('the livery has another size'); const P = places(), c = await sheet(look.number), U = GPUTextureUsage;
+  const SIZE = picture.width, STEP = orm.width / SIZE; if (orm.width !== (bare ? 2048 : 4096) || picture.height !== SIZE || (STEP !== 1 && STEP !== 2)) throw new Error('the livery has another size'); const P = places(), c = await sheet(look.number), U = GPUTextureUsage;
   const marks = d.createTexture({ size: [c.width, c.height], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT, label: 'start number' }); d.queue.copyExternalImageToTexture({ source: c }, { texture: marks, premultipliedAlpha: false }, [c.width, c.height]);
-  const pipe = await d.createComputePipelineAsync({ label: 'livery', layout: 'auto', compute: { module: shader(d, `const BARE = ${bare};\n` + CODE.replace('@@', FIELDS.map((f, k) => `vec3f(${P.at[k][0]}.0, ${P.at[k][1]}.0, ${f.clean}.0)`).join(', ')), 'livery'), entryPoint: 'repaint' } }), strip = d.createTexture({ size: [SIZE, STRIP], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST, label: 'livery, strip' }), trash: (GPUBuffer | GPUTexture)[] = [marks, strip];
-  const t = await textures.source(picture, { kind: 'color', label: `${bare ? 'under' : 'exterior'}, second livery`, change: (enc, tmp) => {
+  const pipe = await d.createComputePipelineAsync({ label: 'livery', layout: 'auto', compute: { module: shader(d, `const BARE = ${bare}; const STEP = ${STEP};\n` + CODE.replace('@@', FIELDS.map((f, k) => `vec3f(${P.at[k][0]}.0, ${P.at[k][1]}.0, ${f.clean}.0)`).join(', ')), 'livery'), entryPoint: 'repaint' } }), strip = d.createTexture({ size: [SIZE, STRIP], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST, label: 'livery, strip' }), trash: (GPUBuffer | GPUTexture)[] = [marks, strip];
+  const t = await textures.source(picture, { kind: 'color', label: `${bare ? 'under' : 'exterior'}, number ${look.number}`, change: (enc, tmp) => {
     for (let y = 0; y < SIZE; y += STRIP) {
       const u = d.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); trash.push(u); d.queue.writeBuffer(u, 0, new Float32Array([look.body, look.stripes, look.rear, look.roof].flatMap(h => [...linear(h), 0]))); d.queue.writeBuffer(u, 64, new Uint32Array([y, 0, 0, 0])); enc.copyTextureToTexture({ texture: tmp, origin: [0, y] }, { texture: strip }, [SIZE, STRIP]);
       const p = enc.beginComputePass({ label: 'livery' }); p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [strip.createView(), orm.createView(), marks.createView(), tmp.createView({ baseMipLevel: 0, mipLevelCount: 1 }), { buffer: u }].map((resource, binding) => ({ binding, resource })) })); p.dispatchWorkgroups(SIZE / 8, STRIP / 8); p.end();

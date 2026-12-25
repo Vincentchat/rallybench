@@ -184,6 +184,10 @@ export interface HudState {
   /** only in the arcade mode, 0 … 1 each: weight on the nose, driven wheels that dig in, too fast for the bend, dirt on the tyres, thrown round by the handbrake in a tight bend; grip = side force of the full stick against that of a clean car that only rolls. boost = the exit boost: saved by the brakes, how hard it pushes, how many so far; null = switched off */
   arcade: { nose: number; dig: number; wide: number; dirt: number; whip: number; grip: number; boost: { charge: number; kick: number; n: number } | null } | null;
   ultra: { tank: number; fire: number; points: number; angle: number; combo: number; total: number; call: { n: number; text: string; points: number; time: number } } | null;
+  /** in a race against others: place, how many drive, seconds to the one in front and to the one behind (null = nobody, or not known yet), and where the others are on the stage, 0 … 1 */
+  race?: { place: number; of: number; ahead: number | null; behind: number | null; at: number[]; /** seats of the others, in the order of `at` */ cars: number[]; /** online: nothing is heard from the referee */ silent?: boolean; /** online: the first one is at the finish, and the own car has so many seconds left to get there; null = nobody is there yet, or the own car is */ left?: number | null } | null;
+  /** only on a circuit: which lap it is, and how many there are */
+  lap?: { now: number; of: number } | null;
   result: RunResult | null;
   fps: number;
 }

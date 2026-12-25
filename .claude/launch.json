@@ -6,5 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 5199
-    }  ]
+    },
+    {
+      "name": "night",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--experimental-strip-types", "--no-warnings", "node_modules/vite/bin/vite.js", "--port", "5212", "--strictPort"],
+      "port": 5212
+    }
+  ]
 }

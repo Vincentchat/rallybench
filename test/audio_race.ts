@@ -1,4 +1,4 @@
-/** Two cars in one sound, without a browser: how loud the opponent is against the own car, whether the sum stays below full scale, and what it costs.
+/** Two cars in one sound, without a browser: how loud another car is against the own one, whether the sum stays below full scale, and what it costs.
  *
  *   node test/audio_race.ts [out=folder for the WAV files] [from=10] [to=16] [what=cockpit,chase] [only=1: both cars, nothing else]
  *
@@ -22,12 +22,12 @@ const loud = f => Number(/I:\s+(-?[\d.]+) LUFS\s+Threshold/.exec(spawnSync('ffmp
 const eye = (c, x, y, z) => { const s = Math.sin(c.yaw), q = Math.cos(c.yaw); return [q, -s, 0, 0, 0, 0, 1, 0, -s, -q, 0, 0, c.x + x * q + y * s, c.y - x * s + y * q, c.z + z, 1]; };
 /** own: is the own car heard; ahead, beside: where he is, m, null = nobody */
 function play(mode, own, ahead, beside, wav) {
-  const synth = new Synth(data), pair = ahead === null ? null : new Pair(data), A = new Controls(), B = new Controls(), ea = new Ears(), eb = new Ears(), r1 = new FilmRun(file), r2 = new FilmRun(file), n = Math.ceil((to - from) * SR / BLOCK) * BLOCK, L = new Float32Array(n), R = new Float32Array(n), l = new Float32Array(BLOCK), r = new Float32Array(BLOCK); B.other = true;
+  const synth = new Synth(data), pair = ahead === null ? null : new Pair(data, 1), A = new Controls(), B = new Controls(), ea = new Ears(), eb = new Ears(), r1 = new FilmRun(file), r2 = new FilmRun(file), n = Math.ceil((to - from) * SR / BLOCK) * BLOCK, L = new Float32Array(n), R = new Float32Array(n), l = new Float32Array(BLOCK), r = new Float32Array(BLOCK); B.other = true;
   for (const c of [A, B]) { c.volumes = [.8, 1, 1]; c.open = data.arrays.open.data; c.openStep = data.meta.openStep; c.patch = data.arrays.patch.data; } let k = 0, sum = 0, worst = 0, peak = 0;
   for (let i = 0; i < n; i += BLOCK) {
     if (i / SR >= k / 60) {
       const t = from + k / 60, a = r1.at(t), m = mode === 'cockpit' ? eye(a, -.36, -.3, 1.1) : eye(a, 0, -5.6, 2); A.update(a, r1.events, r1.weather, ea.look(mode, m, a, 1 / 60, r1.wiperPhase), 1 / 60); synth.post(A.row, A.events, k / 60); A.events.length = 0;
-      if (pair) { const b = r2.at(t); b.x += ahead * Math.sin(b.yaw) + beside * Math.cos(b.yaw); b.y += ahead * Math.cos(b.yaw) - beside * Math.sin(b.yaw); B.update(b, r2.events, { ...r2.weather, rain: 0 }, eb.look('free', m, b, 1 / 60, 0), 1 / 60); pair.post(B.row, B.events, k / 60, mode === 'cockpit' ? 1 : 0, share(eb.view.distance, false)); B.events.length = 0; } k++;
+      if (pair) { const b = r2.at(t); b.x += ahead * Math.sin(b.yaw) + beside * Math.cos(b.yaw); b.y += ahead * Math.cos(b.yaw) - beside * Math.sin(b.yaw); B.update(b, r2.events, { ...r2.weather, rain: 0 }, eb.look('free', m, b, 1 / 60, 0), 1 / 60); pair.voices[0].post(B.row, B.events, k / 60, mode === 'cockpit' ? 1 : 0, share(eb.view.distance, false)); B.events.length = 0; } k++;
     }
     const t0 = performance.now(); synth.render(l, r); if (!own) { l.fill(0); r.fill(0); } pair?.add(l, r); const ms = performance.now() - t0; sum += ms; if (i > SR) worst = Math.max(worst, ms); L.set(l, i); R.set(r, i); for (let j = 0; j < BLOCK; j++) peak = Math.max(peak, Math.abs(l[j]), Math.abs(r[j]));
   }

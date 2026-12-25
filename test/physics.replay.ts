@@ -24,7 +24,8 @@ export function playGame(track: Track, plan: Plan, style: Style, help = .5, seed
     if (g.driving === 'boost') { push = push > 0 ? push - 1 : g.driver.arcade.charge > .3 && i.brake < .05 && i.throttle > .5 && Math.abs(i.steer) < .75 ? 8 : 0; o.nitro = push > 0 ? 1 : 0; }
   };
   g.start(); let x = 0, y = 0, since = 0, t = 0, pen = 0, resets = 0, longest = 0, where = 0; const log: string[] = [];
-  while (g.phase !== 'finish' && t < 400) {
+  // a stage may be driven at five metres a second and no slower
+  const most = Math.max(400, (track.stage.finish - track.stage.start) / 5); while (g.phase !== 'finish' && t < most) {
     driving = g.phase === 'drive'; g.update(1 / FPS); t += 1 / FPS; if (g.hud.penalties > pen) { resets++; log.push(`+${g.hud.penalties - pen} s at ${g.body.s.toFixed(0)}`); pen = g.hud.penalties; look.blind(); still = back = 0; tried = false; }
     if (driving) { if (Math.hypot(B.pos[0] - x, B.pos[1] - y) > 3) { x = B.pos[0]; y = B.pos[1]; since = t; } if (t - since > longest) { longest = t - since; where = B.s; } }
   }

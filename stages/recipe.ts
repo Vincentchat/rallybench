@@ -24,6 +24,11 @@ export interface Recipe {
     head: number;
     /** The road from piece to piece. It has to fit into 760 x 760 m, may be 3000 m long, and two legs need 24 m between them. `npm run stage NAME plan` checks it and draws a map. */
     plan: Piece[];
+    /** Metres of tarmac from edge to edge; missing = 4.9, the road of the first stage. A road for races is wide enough by itself, so nothing is moved for them (src/world/wide.ts). */
+    width?: number;
+    /** A closed circuit of four laps. The plan has to turn by 360 degrees in all and to come back about to where it began: the builder makes its straights a little longer or shorter until the end meets the beginning, and the lap a multiple of 240 m.
+     *  `start` is the line of every lap, a finish is not needed, and of the slopes only what is left after the lap is as high as it began. Weather is the same all the way round. */
+    loop?: true;
     /** height of the beginning, m */
     height: number;
     /** Slopes, .10 = 10 %, + uphill, - downhill: at the start, on the legs, in the hairpins, behind the last one. */
@@ -35,7 +40,7 @@ export interface Recipe {
     /** Place of the car at the start; missing = 60. */
     start?: number;
     /** Where the clock stops: metres, or [name of a hairpin, metres behind its end]. The road goes on for at least 120 m, or nobody could stop. */
-    finish: number | [behind: string, metres: number];
+    finish?: number | [behind: string, metres: number];
     /** split times, shares of the whole length; missing = .25 .5 .75 */
     splits?: [number, number, number];
   };

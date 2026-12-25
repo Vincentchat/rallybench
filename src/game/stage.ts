@@ -2,7 +2,7 @@
 import type { Weather } from '../types.ts';
 import { centrePoint, type Track } from '../world/track.ts';
 import { lightOf } from '../world/lights.ts';
-import { FIRST, type Stage } from '../world/stages.ts';
+import { FIRST, inRound, type Stage } from '../world/stages.ts';
 import { curve } from './mat.ts';
 
 /** Of the first stage: place of the car (its middle) at the start and where the clock stops. Behind the finish 104 m are left to brake. */
@@ -13,7 +13,7 @@ export const SPLITS = FIRST.splits;
 // ---------------------------------------------------------------- weather
 const RAD = Math.PI / 180;
 export const newWeather = (): Weather => ({ rain: .8, sun: 0, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, fog: 1, sky: 1 });
-export function weatherAt(s: number, o: Weather, stage: Stage = FIRST) { const late = s > stage.late, w = stage.weather, L = lightOf(stage.light); o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (L ? L.azimuth : late ? -76.5 : -41) * RAD; o.sunElevation = (L ? L.elevation : late ? 6.9 : 9) * RAD; }
+export function weatherAt(s: number, o: Weather, stage: Stage = FIRST) { s = inRound(stage, s); const late = s > stage.late, w = stage.weather, L = lightOf(stage.light); o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (L ? L.azimuth : late ? -76.5 : -41) * RAD; o.sunElevation = (L ? L.elevation : late ? 6.9 : 9) * RAD; }
 
 /** Another weather than that of the stage. Only for the eyes and ears: the road is as wet as it was made, and nobody is faster or slower. sun 1 = the whole sun of the light it is shown in: the evening, or a light set (lights.ts). Names for the menu. */
 export type Sky = 'stage' | 'clear' | 'clouds' | 'rain' | 'fog';
@@ -34,7 +34,7 @@ const gradeOf = (r: number) => { for (const [a, g] of GRADES) if (r < a) return 
 
 /** Reads the road like a co-driver: every stretch with a clear bend becomes a corner, graded by its tightest radius. */
 export function paceNotes(track: Track): Note[] {
-  const P = centrePoint(), ds = 1, n = Math.floor(track.length / ds), k = new Float64Array(n), z = new Float64Array(n), out: Note[] = []; for (let i = 0; i < n; i++) { track.sample(i * ds, P); k[i] = P.curvature; z[i] = track.profile(i * ds); }
+  const P = centrePoint(), ds = 1, n = Math.floor((track.loop ? track.stage.finish + 60 : track.length) / ds), k = new Float64Array(n), z = new Float64Array(n), out: Note[] = []; for (let i = 0; i < n; i++) { track.sample(i * ds, P); k[i] = P.curvature; z[i] = track.profile(i * ds); }
   for (let i = 0; i < n;) {
     const limit = 1 / 420; if (Math.abs(k[i]) < limit) { i++; continue; } const side = Math.sign(k[i]); let j = i, turn = 0, top = 0; while (j < n && k[j] * side > limit * .7) { turn += Math.abs(k[j]) * ds; top = Math.max(top, Math.abs(k[j])); j++; }
     if (turn > .10) {
