@@ -46,20 +46,22 @@ Both work on `scatter.ts` and the plant shaders: 5 adds a material (`scatter_sha
 
 ### What was built
 
-Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or stones, wood, leaves and ferns one by one. New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
+Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or one by one: stones, fallen wood, log stacks, leaves, ferns, bark of trees. New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
 
 | | Made of |
 | --- | --- |
-| Stones at the edge | nine shapes by formula, rounded and bitten, with four pictures of hewn granite projected on them, moss at the foot. When one is knocked over, soil shows on the part that was in the ground |
+| Stones at the edge | nine shapes by formula, rounded and bitten, with four pictures of hewn granite projected on them, moss at the foot. When one is knocked over, soil shows on the part that was in the ground, and it is closed underneath |
 | Boulders, small stones | the seven rocks of one scan, brought into the box of the old model; from near they get the grain of a second scan |
 | Logs, stumps, sticks | five scans; moss grows on them in patches |
+| Log stacks | the old logs, measured one by one in `props.pack`: same length, thickness and light. Five grown shapes of about 1,000 triangles (216, 64 and 24 farther away) with swellings, hollows and stubs of branches; the shader bends, flattens and turns every log a little differently, and each sticks up to 11 cm out of the stack. So that none lies in another one they were pushed apart, by 17 cm at most (the old ones lay up to 10 cm in each other); worked out once and saved, `logs.bin`. Bark from a scan, four drawn saw cuts with cracks. The cuts reflect no more than about 22 % of the red light: paler wood turned plain white in the evening sun. The beams under the stack were a plain brown tile; now they are thin logs with bark |
+| Bark of trees | same trunks, same colours. New are roughness and hollows for every pixel, from the scans the bark was made of; birch and the upper pine were drawn, so theirs come from their own relief |
 | Leaves on the ground | photos of leaves on curled cards of 48, 8 and 2 triangles, front and back |
 | Ferns, bracken | drawn fronds (green, yellow, brown) on bent cards; light shines through |
 
-* **Files:** `public/assets/veg/near.pack`, `near_base.avif`, `near_nrm.avif`, 16 MB together. Seven layers of 2048 x 2048: rocks, posts, trunks, stumps, green, moss, grain.
-* **Making them again:** `node pipeline/veg/fetch.mjs` (scans, once), then `node pipeline/veg/near.mjs`, about a minute and a half. `near.mjs green` makes only the leaves and ferns again. The drawn pictures lie in `pipeline/veg/fronds` and `pipeline/veg/faces`.
-* **In the program:** `nearby.ts` loads them, `scatter.ts` and `stones.ts` draw them; `near_skin.wgsl` (rock, wood, moss), `scatter_near.wgsl` (leaves, ferns), `stones.wgsl`. Not to be mixed up with `near.ts` and `near.wgsl`, the contact shadows.
-* **Looking at them:** `node tools/closeup.mjs all pair=1 light=evening` takes every one from near, old and new. `node tools/cameras.mjs both "off=&models=old"` compares whole pictures. `node test/stones.test.ts`: the new stones stand where the old ones stood, as large as they were.
+* **Files:** `public/assets/veg/near.pack`, `near_base.avif`, `near_nrm.avif`, 18 MB together. Eight layers of 2048 x 2048: rocks, posts, trunks, stumps (with the four saw cuts), green, moss, grain, bark. For the bark of the trees `bark_pbr_base.avif` and `bark_pbr_nrm.avif`, 8 MB; the old `bark_base.avif` and `bark_nrm.avif` stay for the switch.
+* **Making them again:** `node pipeline/veg/fetch.mjs` (scans, once), then `node pipeline/veg/near.mjs`, about a minute and a half. `near.mjs green` makes only the leaves and ferns again; the other parts are `rocks wood posts timber bark`. The drawn pictures lie in `pipeline/veg/fronds` and `pipeline/veg/faces`. The four saw cuts are `end_a.jpg` to `end_d.jpg` there: change one in any paint program, keep its name, then `node pipeline/veg/near.mjs wood`, a good minute.
+* **In the program:** `nearby.ts` loads them, `scatter.ts`, `stones.ts` and `timber.ts` draw them; `timber.read.ts` finds the old logs in the pack and pushes the new ones apart, `pipeline/builder/logs.mjs` saves the result; `timber.wgsl`; `near_skin.wgsl` (rock, wood, moss), `scatter_near.wgsl` (leaves, ferns), `stones.wgsl`. Not to be mixed up with `near.ts` and `near.wgsl`, the contact shadows.
+* **Looking at them:** `node tools/closeup.mjs all pair=1 light=evening` takes every one from near, old and new. `node tools/cameras.mjs both "off=&models=old"` compares whole pictures. `node test/stones.test.ts`: the new stones stand where the old ones stood, as large as they were. `node test/timber.test.ts`: the same for the logs.
 
 **Cost** on the graphics card, old and new in turns, Granlia by day at 1920 x 1080 on an RTX 2070:
 
@@ -68,6 +70,15 @@ Built on 25 December 2026. The first models are still in the game: F10, *Post ef
 | From behind, bracken on the bank | 7.4 → 8.2 ms | 10.1 → 10.1 | 23.9 → 24.0 |
 | Among ferns | 5.8 → 6.3 | 8.5 → 9.0 | 22.4 → 23.0 |
 | From behind, row of stones | 6.7 → 6.8 | 9.2 → 9.6 | 21.8 → 22.1 |
+
+Log stacks and bark, measured later in the same way. The differences are smaller than the spread of the single runs, so they cost nothing that can be measured:
+
+| | High | Ultra |
+| --- | --- | --- |
+| Stack beside the road | 12.3 → 12.1 ms | 25.2 → 24.6 |
+| Two stacks across the road | 12.8 → 13.0 | 27.2 → 26.4 |
+| Forest | 9.6 → 9.8 | 21.1 → 21.0 |
+| Pines | 10.2 → 10.3 | 22.8 → 22.0 |
 
 **What is not perfect:** the moss repeats every 45 cm. The trees next to them still have plain leaves, and beside the new ferns one sees it more than before. The boulders have no picture for the distance; their last level has 16 to 28 triangles instead.
 
@@ -112,13 +123,14 @@ The light is physically based almost everywhere: GGX, Fresnel and split sum in `
 | Stones at the edge | picture of granite | baked from the shape | picture | nothing |
 | Road | picture | picture | worked out per pixel: water, dirt, repairs | nothing important |
 | Forest floor, verge | scan | from the height of the scan | noise | roughness of the scans |
-| Boulders, logs, stumps, sticks, moss | picture | picture | picture | nothing |
-| Bark of the trees | picture | from the height of the scan | one number per corner | roughness |
+| Boulders, logs, log stacks, stumps, sticks, moss | picture | picture | picture | nothing |
+| Bark of the trees | picture | from the height of the scan | picture, and hollows | nothing on spruce, lower pine and rock. Birch and the upper pine were drawn, so their roughness is worked out, not measured |
 | Ferns, leaves on the ground | picture | picture | picture, and how much light passes through | nothing |
 | Leaves of the trees, grass, berries | **one colour per corner** | none | one number per corner | everything: the leaf material is there now, step 8 uses it |
 | Trees far away | picture | picture | picture | shine of the sun |
 
-* **Roughness of the scans is cheap.** The Poly Haven scans of ground and bark come with it, our packs leave it out (`pipeline/road/textures.py`, `pipeline/veg/bark.py`). The normal picture of the ground has a free channel. Do it together with the boulders of step 5; it changes the shine of the ground a little, so compare in F10 or with the fixed cameras first.
+* **Roughness of the ground is cheap.** The Poly Haven scans of the ground come with it, our pack leaves it out (`pipeline/road/textures.py`), and the normal picture of the ground has a free channel. It changes the shine of the ground a little, so give it a switch in F10 like the bark.
+* **Bark before:** birch and pine had roughness .40, spruce .59, one number for the whole trunk. That was the plastic stripe of light. The scans say .71 to .80.
 * **For a night race:** the own lamps light road, land and leaves, but not bark, stones, signs and far trees (`solid_fragment` and `props_surface` never ask for them).
 
 ## What he does, and what we do

@@ -7,13 +7,13 @@ struct StoneOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @locat
 @vertex fn stone_vs(v: StoneIn, @builtin(instance_index) id: u32) -> StoneOut {
   let S = stones[id]; let P = propsPieces[id]; let out = cross(S.top.xyz, S.side.xyz); let p = (S.lo.xyz + S.size.xyz * v.pos.xyz) * S.side.w; let k = oct_decode(v.nrm); var o: StoneOut;
   var rel = (P.foot.xyz - V.cam) + S.side.xyz * p.x + out * p.y + S.top.xyz * p.z; var n = S.side.xyz * k.x + out * k.y + S.top.xyz * k.z; let b = u32(v.light.y * 255 + .5); o.vis = vec2f(v.light.x, f32(b >> 3u) / 31); o.layer = b & 7u; o.place = vec3f(light_place(vec2f(S.lo.w, S.size.w), rel + V.cam), max(p.z, 0));
-  if (P.foot.w > 0) { rel = props_moved(P, rel); n = props_turn(P, n); }
+  if (P.foot.w > 0) { rel = props_moved(P, rel); n = props_turn(P, n); o.vis.x = max(o.vis.x, mix(.5, .95, sat(n.z * .5 + .5))); }        // out of the ground its foot sees the sky too
   if (V.kind == 1) { let below = dot(V.mirrorClip.xyz, rel + V.cam) + V.mirrorClip.w; if (below < 0) { rel -= V.mirrorClip.xyz * below; } }
   o.pos = V.viewProj * vec4f(rel, 1); o.rel = rel; o.normal = n; o.uv = v.uv; o.at = p + vec3f(f32(id) * .37, 0, 0); o.face = k; return o;
 }
 @fragment fn stone_fs(i: StoneOut) -> @location(0) vec4f {
   let earth = 1 - smoothstep(-.05, .015, i.at.z);                       // what was in the ground: no moss, but soil. Seen when a stone was knocked over
-  let n = normalize(i.normal); let q = near_skin(i.uv, i.layer, i.vis.y * (1 - earth), i.at, i.face, n, i.rel, noise4(i.pos.xy, F.frame + 5).z); var s = surface_default(); s.geo = n; s.albedo = q.albedo * mix(vec3f(1), vec3f(.66, .48, .33), earth); s.normal = q.normal; s.rough = max(q.rough, .2); s.ao = q.ao * i.vis.x;
+  let n = normalize(i.normal); let q = near_skin(i.uv, i.layer, i.vis.y * (1 - earth), i.at, i.face, n, i.rel, noise4(i.pos.xy, F.frame + 5).z); var s = surface_default(); s.geo = n; s.albedo = q.albedo * mix(vec3f(1), vec3f(1.25, .92, .64), earth); s.normal = q.normal; s.rough = max(q.rough, .2); s.ao = q.ao * i.vis.x;
   return with_shares(shade(s, i.rel, ambient_fetch(i.place.xy, i.place.z), sun_visible(i.rel, n, i.pos.xy), vec3f(0)), 1);
 }
 /** Mirror and cube. */

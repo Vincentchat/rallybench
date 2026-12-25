@@ -7,7 +7,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'n
 
 const [id, ...asked] = process.argv.slice(2), HERE = import.meta.dirname, NODE = ['--experimental-strip-types', '--no-warnings'];
 const STEPS = {
-  plan: 'looks at the recipe, draws build/NAME/plan.png', terrain: 'the land with the road cut into it', scatter: 'forest, plants, stones', props: 'signs, posts, tape, timber', track: 'the road for the physics', roadmesh: 'the road as a mesh', land: 'the land as a mesh',
+  plan: 'looks at the recipe, draws build/NAME/plan.png', terrain: 'the land with the road cut into it', scatter: 'forest, plants, stones', props: 'signs, posts, tape, timber', track: 'the road for the physics', logs: 'the logs of the stacks, pushed apart', roadmesh: 'the road as a mesh', land: 'the land as a mesh',
   light: 'light of the closed sky and of the evening', sun: 'what the low sun reaches', entry: 'the entry in the game, src/world/made.ts', lines: 'the small drawing for the page of stages', photo: 'the picture behind the menu', check: 'the computer drives it in every car',
 };
 /** Every light set is a step too: sun and soft light. */
@@ -25,10 +25,10 @@ const run = (step, light = '') => new Promise((ok, no) => {
 const set = async light => { await run('sun', light); await run('light', light); fs.writeFileSync(path.join(outOf(id), light, 'made.txt'), litFrom(R, light) + '\n'); };
 const stamp = () => fs.writeFileSync(path.join(outOf(id), 'made.txt'), madeFrom(R) + '\n');
 try {
-  if (asked.length) { for (const q of asked) await (SETS[q] ? set(q) : run(q)); }
+  if (asked.length) { for (const q of asked) await (SETS[q] ? set(q) : run(q)); if (asked.some(q => q === 'props' || q === 'track') && !asked.includes('logs')) await run('logs'); }
   else {
     // the mesh of the land is one long calculation, so everything on the way to the light runs beside it
-    await run('plan'); await run('terrain'); await Promise.all([run('land'), (async () => { await run('scatter'); await run('props'); await run('track'); await run('roadmesh'); })()]); await run('light'); await run('sun'); for (const q of R.lights ?? []) await set(q); stamp();
+    await run('plan'); await run('terrain'); await Promise.all([run('land'), (async () => { await run('scatter'); await run('props'); await run('track'); await run('logs'); await run('roadmesh'); })()]); await run('light'); await run('sun'); for (const q of R.lights ?? []) await set(q); stamp();
     if (!process.env.OUT_DIR) { await run('entry'); await run('lines'); await run('photo'); await run('check'); }
     const size = d => fs.readdirSync(d, { withFileTypes: true }).reduce((a, e) => a + (e.isDirectory() ? size(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0); console.log(`\n${R.name} is ready: ${((Date.now() - T0) / 1000).toFixed(0)} s, ${(size(outOf(id)) / 1e6).toFixed(0)} MB. In the game: ?stage=${id}, or the page Stage of the menu.`);
   }

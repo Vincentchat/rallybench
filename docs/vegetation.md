@@ -10,6 +10,7 @@ Format as in ASSETS.md, plus:
 * `variants[n].vary` = `{tint0, tint1, bright}`: colour of an instance = vertex colour x mix(tint0, tint1, r1) x mix(bright[0], bright[1], r2), r1 and r2 random 0..1 per instance (the film shifts its colour ramps per instance). The tints also hold the measured tone of the forest, see below.
 * Vertices of `bark`, `rock`, `wood`: the vertex colour is a **factor**: base colour = texture x colour (linear) x `barkGain` (2). Byte 11 holds the texture layer (low 3 bits) and the weight of a second layer (high 5 bits / 31): `barkSecond[layer]`, read at uv x (tile of the first / tile of the second layer). So birch trunks turn black at the foot, logs and stones carry moss.
 * `bark_nrm.avif`: RGB = normal in the direction of the stored uv, A = height 0..1.
+* `bark_pbr_base.avif`, `bark_pbr_nrm.avif` (`near/bark.py`) take their place unless F10 says old: hollows in the alpha of the colour, roughness in the blue of the normal. `barkFull` in `scatter_shade.wgsl` tells which of the two is loaded. The roughness in the vertices then only shifts the picture a little.
 
 ## Light: what the numbers in the pack are fitted to
 Everything that happens inside one plant is in the pack: own sky visibility, strength and colour of the light through leaves, light that is scattered several times. A shader multiplies nothing on top of it. E(n) = irradiance / pi of the surroundings (`ambient_eval`), S(n) its soft form (`soft_eval`), v = direction to the viewer, x, y = `env_brdf`:

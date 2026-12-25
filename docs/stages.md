@@ -76,6 +76,7 @@ A new stage has tables of its own for best times by itself: the road is part of 
 | `scatter` | `scatter.pack`: plants, stones, twigs; also lists of trunks and stones for the physics |
 | `props` | `props.pack`: signs, posts, poles, tape, timber, granite stones where the road falls away. A car knocks the stones over (`stone` in `track.mjs`): they stand so close to the road that every car touches them that has two wheels in the grass |
 | `track` | `track.pack`: the road for the physics |
+| `logs` | `logs.bin`: the logs of the stacks, pushed apart so that none lies in another one. Runs by itself after `props` and `track` |
 | `roadmesh`, `land` | `road.pack`, `land.pack`: tarmac and ground as meshes |
 | `light`, `sun` | light of the closed sky and of the evening; what the low sun reaches |
 | `day` | a light set: both of them once more under another sky and sun ([light.md](light.md)). About a minute and a half and 8.1 MB for 2.2 km. Without step names all sets of the recipe are made |

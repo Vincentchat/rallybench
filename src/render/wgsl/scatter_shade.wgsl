@@ -6,6 +6,7 @@ struct Imp { rect: vec4f, lo: vec3f, page: f32, size: vec3f, azimuth0: f32, cent
 @group(2) @binding(3) var impNormal: texture_2d_array<f32>;
 @group(2) @binding(4) var impLight: texture_2d_array<f32>;
 @group(2) @binding(5) var<storage, read> imps: array<Imp>;
+@group(2) @binding(8) var<uniform> barkFull: vec4f;                         // x = 1: these are the second pictures of the bark, with hollows (alpha of the colour) and roughness (blue of the normal); 0 = the first ones
 
 const LEAF_TINT = vec3f(1.45, 1.38, .80);                                   // light that comes through a leaf is yellower
 /** Second layer of the bark and stone pictures: birch trunks turn black at the foot, stones and logs carry moss. */
@@ -51,15 +52,17 @@ struct SolidOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @locat
 @fragment fn solid_fragment(i: SolidOut) -> @location(0) vec4f {
   var n = normalize(i.normal); var c = i.color.rgb; var rough = i.color.a; var ao = 1.0;
   let dx = dpdx(i.rel); let dy = dpdy(i.rel); let du = dpdx(i.uv); let dv = dpdy(i.uv);
+  let full = barkFull.x > 0 && i.layer < 200u; var f0 = .03; var env0 = .028; var own = 1.0;
   if (i.layer < 200u) {
-    var t = textureSampleGrad(barkBase, linearRepeat, i.uv, i.layer, du, dv).rgb; var m = textureSampleGrad(barkNormal, linearRepeat, i.uv, i.layer, du, dv); let w = i.vis.y;
-    if (w > .004) { let r = RATIO[i.layer]; let l = SECOND[i.layer]; t = mix(t, textureSampleGrad(barkBase, linearRepeat, i.uv * r, l, du * r, dv * r).rgb, w); m = mix(m, textureSampleGrad(barkNormal, linearRepeat, i.uv * r, l, du * r, dv * r), w); }
-    c *= t * 2; ao = mix(.8, 1.12, m.a);
+    var t = textureSampleGrad(barkBase, linearRepeat, i.uv, i.layer, du, dv); var m = textureSampleGrad(barkNormal, linearRepeat, i.uv, i.layer, du, dv); let w = i.vis.y;
+    if (w > .004) { let r = RATIO[i.layer]; let l = SECOND[i.layer]; t = mix(t, textureSampleGrad(barkBase, linearRepeat, i.uv * r, l, du * r, dv * r), w); m = mix(m, textureSampleGrad(barkNormal, linearRepeat, i.uv * r, l, du * r, dv * r), w); }
+    c *= t.rgb * 2; ao = mix(.8, 1.12, m.a);
+    if (full) { ao = t.a; rough = clamp(m.b + (rough - .6) * .25, .3, 1); f0 = .04; env0 = .04; own = ao; }                   // measured roughness; the corners of the trunk only say where it is wetter
     let a = cross(dy, n); let b = cross(n, dx); let T = a * du.x + b * dv.x; let B = a * du.y + b * dv.y; let q = sign(dot(dx, a)) * inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); let k = m.rg * 2 - 1; n = normalize(n + (T * k.x + B * k.y) * q);   // the sign: y of the screen points down, and mirrored views turn it round again
   }
   let v = normalize(-i.rel); let NoV = max(dot(n, v), .05); let eb = env_brdf(rough, NoV);
-  var o = c * soft_eval(i.e, i.g, n) * (i.vis.x * ao); let g = soft_eval(i.e, i.g, normalize(mix(reflect(-v, n), n, rough * rough))) * ((.028 * eb.x + eb.y) * .8 * i.vis.x * ao);
-  if (F.sun > 0) { let l = F.sunDir; let NoL = dot(n, l); if (NoL > 0) { let h = normalize(l + v); let e = F.sunColor * (F.sun * sun_visible(i.rel, n, i.pos.xy) * NoL * ao); direct = e * (c / PI + fresnel1(.03, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(rough, .25))); o += direct; } }
+  var o = c * soft_eval(i.e, i.g, n) * (i.vis.x * ao); let g = soft_eval(i.e, i.g, normalize(mix(reflect(-v, n), n, rough * rough))) * ((env0 * eb.x + eb.y) * .8 * i.vis.x * ao * own);
+  if (F.sun > 0) { let l = F.sunDir; let NoL = dot(n, l); if (NoL > 0) { let h = normalize(l + v); let hollow = select(ao, sat((NoL + 2 * ao * ao - 1) * 1.6 + .25), full); let e = F.sunColor * (F.sun * sun_visible(i.rel, n, i.pos.xy) * NoL * hollow); direct = e * (c / PI + fresnel1(f0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(rough, .25))); o += direct; } }
   return with_shares(o + g, 1);
 }
 

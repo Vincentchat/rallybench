@@ -25,7 +25,7 @@ type ZoneKey = typeof ZONES[number][0];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** What a page changes: the look of one light and view, the shadows of a light, the lens, what stands in the world, or only settings. */
 type Scope = 'place' | 'light' | 'lens' | 'world' | 'player';
-const MODELS: readonly (readonly [keyof Models, string, string])[] = [['stones', 'Stones', 'At the edge of the road, boulders and small ones.'], ['logs', 'Wood', 'Logs, stumps and sticks.'], ['leaves', 'Leaves', 'On the ground and on the road.'], ['ferns', 'Ferns', 'Bracken too.']];
+const MODELS: readonly (readonly [keyof Models, string, string])[] = [['stones', 'Stones', 'At the edge of the road, boulders and small ones.'], ['logs', 'Fallen wood', 'Single logs, stumps and sticks.'], ['timber', 'Log stacks', 'Beside the road and across its ends.'], ['leaves', 'Leaves', 'On the ground and on the road.'], ['ferns', 'Ferns', 'Bracken too.'], ['bark', 'Bark of trees', 'New: every spot has its own gloss, and light gets lost in the cracks.']];
 
 /** Colour wheel. The nearer to its middle, the finer: the way out is the root of the strength. */
 function wheel(paint: Paint, title: string, get: () => Zone, set: (z: Partial<Zone>) => void): HTMLElement {

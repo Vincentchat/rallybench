@@ -4,7 +4,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE))); SCANS = os.path.join(ROOT, "build", "scans"); WORK = os.path.join(ROOT, "build", "near"); ASSETS = os.path.join(ROOT, "public", "assets"); os.makedirs(WORK, exist_ok=True)
-SIZE = 2048; LAYERS = ["rocks", "posts", "trunks", "stumps", "green", "moss", "grain"]; T0 = time.time()
+SIZE = 2048; LAYERS = ["rocks", "posts", "trunks", "stumps", "green", "moss", "grain", "bark"]; T0 = time.time()
 def log(*a): print("@@", f"{time.time() - T0:5.1f}", *a, flush=True)
 def old(file):
     """Header of a pack of the game: the shapes that are replaced."""

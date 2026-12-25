@@ -14,6 +14,13 @@ def moss(m, much, seed, size=1.0, foot=None):
     return np.clip(w, 0, 1)
 out = {}; L = {n: Layer(n) for n in ("trunks", "stumps")}
 for n, tone in (("dead_tree_trunk", (.105, .087, .066)), ("dead_tree_trunk_02", (.12, .098, .072)), ("tree_stump_01", (.10, .08, .055)), ("tree_stump_02", (.10, .082, .055)), ("dry_branches_medium_01", (.12, .105, .088))): l, x, y, w, h = CELL[n]; L[l].put(x, y, *maps(n, w, h, tone))
+# sawn ends of the logs in the stacks (timber.py), 2 x 2 in the free quarter: drawn pictures of cut wood (pipeline/veg/refs.mjs), round them the bark as the saw cuts it
+n = 512; y, x = (np.mgrid[0:n, 0:n].astype(np.float32) + .5) / n - .5; far = np.hypot(x, y) / .47; an = np.arctan2(y, x); around = lambda f, z: np.stack([np.cos(an).ravel() * f, np.sin(an).ravel() * f, np.broadcast_to(z, (n, n)).ravel()], 1)
+for k, (name, tone, gray) in enumerate((("end_a", (.225, .147, .073), .10), ("end_b", (.200, .146, .086), .62), ("end_c", (.150, .117, .082), .25), ("end_d", (.212, .132, .064), .15))):
+    c = lin(area(load(os.path.join(ROOT, "pipeline", "veg", "faces", name + ".jpg"))[..., :3], n, n)); c = c + (lum(c)[..., None] - c) * gray; c = (c / c.reshape(-1, 3).mean(0)) ** 1.35; c = c * np.array(tone) / c.reshape(-1, 3).mean(0)          # not paler than this: the low sun shines straight on them, and they would be plain white
+    w = noise(around(3, k * 5.3), 3).reshape(n, n); fine = noise(around(14, far * 26 + k), 4).reshape(n, n); edge = .925 + .035 * w; ring = step(edge - .008, edge + .008, far); rim = np.exp(-((far - edge) / .012) ** 2)
+    c = c * (1 - .30 * step(.55, .95, far) * w)[..., None]; c = c * (1 - ring[..., None]) + np.array([.085, .050, .030]) * (.45 + 1.1 * fine[..., None]) * ring[..., None]; c = c * (1 - .55 * rim[..., None])
+    d = lum(srgb(c)); H = np.clip(.62 + (d - blur(d, 9)) * 1.4 - .25 * ring - .3 * rim, 0, 1); crack = np.clip((blur(d, 7) - d - .06) * 5, 0, 1); L["stumps"].put(1024 + k % 2 * n, 1024 + k // 2 * n, srgb(c), H, bump(blur(H, 1) * 5, .9), np.clip(.83 + .06 * ring + .15 * crack - (d - blur(d, 9)) * .4, .45, 1), np.clip(1 - .7 * crack - .35 * rim, .2, 1)); log(name, np.round(c.reshape(-1, 3).mean(0), 3))
 for q in L.values(): q.save()
 
 # ---------------------------------------------------------------- logs lie along x, sunk into the ground a little. Length as before: the solid of the stage is a row of circles along them

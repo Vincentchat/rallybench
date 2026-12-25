@@ -46,7 +46,7 @@ interface Planted extends Tables { inst: GPUBuffer; sd: GPUBuffer; tables(): Tab
 export class Scatter {
   /** the shapes of all plants, for every stage */ private vb!: GPUBuffer; private ib!: GPUBuffer; private shapes: Record<string, VariantMeta> = {};
   /** what stands on this stage; null = no stage yet, or none of its plants */ private now: Planted | null = null;
-  private cullLayout: GPUBindGroupLayout; private drawLayout: GPUBindGroupLayout; private matLayout: GPUBindGroupLayout; private cullPipe!: GPUComputePipeline; private finishPipe!: GPUComputePipeline; private material!: GPUBindGroup; private white: GPUTexture; private nearLayout: GPUBindGroupLayout; private nearMaterial: GPUBindGroup | null = null;
+  private cullLayout: GPUBindGroupLayout; private drawLayout: GPUBindGroupLayout; private matLayout: GPUBindGroupLayout; private cullPipe!: GPUComputePipeline; private finishPipe!: GPUComputePipeline; /** surfaces of bark, stone and far trees; the second one has the bark with roughness and hollows (pipeline/veg/near/bark.py) */ private material!: GPUBindGroup; private material2: GPUBindGroup | null = null; private white: GPUTexture; private nearLayout: GPUBindGroupLayout; private nearMaterial: GPUBindGroup | null = null;
   readonly views: ScatterView[] = []; instances = 0; private pipes: Pipes;
   maxDist: Record<string, number> = {}; /** shapes in the order of the variants, for the tools */ names: string[] = [];
 
@@ -54,7 +54,7 @@ export class Scatter {
     const { sto, rw, uni, tex } = entry; const C = 4; this.pipes = new Pipes(gpu.device);
     this.cullLayout = layoutOf(gpu, 'scatter cull', [sto(0, C), sto(1, C), sto(2, C), rw(3), rw(4), uni(5, true, C), tex(6, 'float', '2d', C)]);
     this.drawLayout = layoutOf(gpu, 'scatter draw', [sto(0), sto(1), sto(2), sto(3)]);
-    this.matLayout = layoutOf(gpu, 'scatter material', [tex(0, 'float', '2d-array', 2), tex(1, 'float', '2d-array', 2), tex(2, 'float', '2d-array', 2), tex(3, 'float', '2d-array', 2), tex(4, 'float', '2d-array', 2), sto(5)]);
+    this.matLayout = layoutOf(gpu, 'scatter material', [tex(0, 'float', '2d-array', 2), tex(1, 'float', '2d-array', 2), tex(2, 'float', '2d-array', 2), tex(3, 'float', '2d-array', 2), tex(4, 'float', '2d-array', 2), sto(5), uni(8, false, 2)]);
     this.nearLayout = layoutOf(gpu, 'scatter near', [tex(6, 'float', '2d-array', 2), tex(7, 'float', '2d-array', 2)]);
     this.white = gpu.device.createTexture({ size: [1, 1], format: 'r8unorm', usage: 6 }); gpu.queue.writeTexture({ texture: this.white }, new Uint8Array([255, 0, 0, 0]), { bytesPerRow: 256 }, [1, 1]);
   }
@@ -113,10 +113,11 @@ export class Scatter {
   private async materials(loader: Loader, textures: Textures, meta: VegMeta | undefined) {
     const d = this.gpu.device, one = (c: number[], srgb = false) => { const t = d.createTexture({ size: [4, 4, 1], format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', usage: 6 }); d.queue.writeTexture({ texture: t }, new Uint8Array(Array(16).fill(c).flat()), { bytesPerRow: 16 }, [4, 4]); return t; };
     const nb = Math.max(1, meta?.bark?.length ?? 1), pages = Math.max(1, (meta as any)?.impostorPages ?? 1), get = async (f: string, kind: 'color' | 'data' | 'normal', layers: number, fallback: GPUTexture) => { try { return await textures.file(loader, 'veg/' + f, { kind, label: f, layers }); } catch (e) { console.warn('missing', f, String(e)); return fallback; } };
-    const [bb, bn, ib, inr, ia] = await Promise.all([get('bark_base.avif', 'color', nb, one([110, 95, 80, 255], true)), get('bark_nrm.avif', 'data', nb, one([128, 128, 255, 255])), get('imp_base.avif', 'color', pages, one([40, 60, 30, 255], true)), get('imp_nrm.avif', 'data', pages, one([128, 128, 255, 128])), get('imp_ao.avif', 'data', pages, one([160, 60, 160, 255]))]);
+    const second = (k: 'base' | 'nrm') => textures.file(loader, `veg/bark_pbr_${k}.avif`, { kind: k === 'base' ? 'color' : 'data', label: 'bark pbr ' + k, layers: nb }).catch(e => { console.warn('no second bark yet:', String(e)); return null; }), [bb, bn, ib, inr, ia, b2, n2] = await Promise.all([get('bark_base.avif', 'color', nb, one([110, 95, 80, 255], true)), get('bark_nrm.avif', 'data', nb, one([128, 128, 255, 255])), get('imp_base.avif', 'color', pages, one([40, 60, 30, 255], true)), get('imp_nrm.avif', 'data', pages, one([128, 128, 255, 128])), get('imp_ao.avif', 'data', pages, one([160, 60, 160, 255])), second('base'), second('nrm')]);
     const imps = meta?.impostors ?? [], f = new Float32Array(Math.max(1, imps.length) * 16); imps.forEach((m: any, i: number) => f.set([m.x, m.y, m.w, m.h, m.lo[0], m.lo[1], m.lo[2], m.page, m.size[0], m.size[1], m.size[2], m.azimuth0 ?? 0, m.center[0], m.center[1], m.center[2], m.radius], i * 16));
-    const arr = (t: GPUTexture) => t.createView({ dimension: '2d-array' });
-    this.material = d.createBindGroup({ layout: this.matLayout, entries: [{ binding: 0, resource: arr(bb) }, { binding: 1, resource: arr(bn) }, { binding: 2, resource: arr(ib) }, { binding: 3, resource: arr(inr) }, { binding: 4, resource: arr(ia) }, { binding: 5, resource: { buffer: bufferOf(d, f, GPUBufferUsage.STORAGE) } }] });
+    const table = bufferOf(d, f, GPUBufferUsage.STORAGE), arr = (t: GPUTexture) => t.createView({ dimension: '2d-array' });
+    const bound = (base: GPUTexture, nrm: GPUTexture, full: number) => d.createBindGroup({ layout: this.matLayout, entries: [{ binding: 0, resource: arr(base) }, { binding: 1, resource: arr(nrm) }, { binding: 2, resource: arr(ib) }, { binding: 3, resource: arr(inr) }, { binding: 4, resource: arr(ia) }, { binding: 5, resource: { buffer: table } }, { binding: 8, resource: { buffer: bufferOf(d, new Float32Array([full, 0, 0, 0]), GPUBufferUsage.UNIFORM) } }] });
+    this.material = bound(bb, bn, 0); this.material2 = b2 && n2 ? bound(b2, n2, 1) : null;
   }
 
   addView(o: ViewOptions): ScatterView { const v = new ScatterView(o); this.views.push(v); this.setup(v); return v; }
@@ -158,7 +159,7 @@ export class Scatter {
   bundle(v: ScatterView, frame: GPUBindGroup, offsets: number[]): GPURenderBundle {
     const o = v.o, e = this.gpu.device.createRenderBundleEncoder({ colorFormats: o.formats, depthStencilFormat: DEPTH, label: o.name }); e.setBindGroup(0, frame, offsets); e.setBindGroup(1, v.draw); const N = this.nearby;
     for (const kind of KINDS) { let set = false; const near = isNear(kind); if (near && !this.nearMaterial) continue; this.now!.buckets.forEach((b, i) => {
-      if (kindOf(b.part.mat) !== kind || !b.lods.some(l => l >= Math.min(o.lodMin, 2) && Math.min(l, 3) <= o.lodMax)) return; if (!set) { e.setPipeline(this.pipes.get(...this.plan(kind, o))); e.setBindGroup(2, near ? this.nearMaterial! : this.material); if (kind !== 'impostor') { e.setVertexBuffer(0, near ? N.vb! : this.vb); e.setIndexBuffer(near ? N.ib! : this.ib, 'uint32'); } set = true; }
+      if (kindOf(b.part.mat) !== kind || !b.lods.some(l => l >= Math.min(o.lodMin, 2) && Math.min(l, 3) <= o.lodMax)) return; if (!set) { e.setPipeline(this.pipes.get(...this.plan(kind, o))); e.setBindGroup(2, near ? this.nearMaterial! : N.models.bark && this.material2 ? this.material2 : this.material); if (kind !== 'impostor') { e.setVertexBuffer(0, near ? N.vb! : this.vb); e.setIndexBuffer(near ? N.ib! : this.ib, 'uint32'); } set = true; }
       if (kind === 'impostor') e.drawIndirect(v.args, i * 20); else e.drawIndexedIndirect(v.args, i * 20);
     }); }
     return e.finish();

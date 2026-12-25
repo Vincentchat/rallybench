@@ -1,7 +1,7 @@
 /** Meshes and plants of the stage in their places beside the wide road of the races (src/world/wide.ts). Every function changes the arrays of a file that was just read, before they go to the graphics card.
  *  Only x and y move. What a vertex knows about its place on the stage (d, for the light that was baked) stays as it was, but for the tarmac: its pattern is not stretched, so it gets the new d and the shader looks up the light with baked_d(). */
-import { WideTrack, type Track } from '../world/track';
-import { END, MORE, widen } from '../world/wide';
+import { WideTrack, type Track } from '../world/track.ts';
+import { END, MORE, widen } from '../world/wide.ts';
 
 const word = (x: number) => Math.max(-32767, Math.min(32767, Math.round(x)));
 const at = { x: 0, y: 0 }, wide = (T: Track) => { if (!(T instanceof WideTrack)) throw new Error('this stage is not wide'); return T; };
