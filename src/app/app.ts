@@ -199,13 +199,13 @@ export class App {
   private async keep() {
     const s = this.store; if (!s || this.dead) return; await s.save(() => this.live && !this.dead && (this.phase === 'menu' || this.phase === 'pause' || this.phase === 'finish')); if (!s.waiting) { s.rest(); if (!this.tidied) { this.tidied = true; void s.tidy(this.files.known); } }
   }
-  private tidied = false;
+  private tidied = false; /** F10, page Weather: the air moves although the game stands still */ private breathing = false;
   /** Not in a release. F10: which car is driven and its numbers, and everything of the picture, while the game runs. F8: the camera leaves the car. */
   private async tools(ui: UI) {
     if (import.meta.env.RELEASE) return;                                                                // here, so that a release does not even contain the file
     const [{ createPanel }, { Fly }] = await Promise.all([import('../dev/panel'), import('../dev/fly')]);
     this.fly = new Fly({ canvas: this.canvas, game: () => this.game!, refuse: () => { const P = this.panel; this.again = !!P?.isOpen; if (this.again) P!.hide(); return !this.live || this.dead || this.film || ui.covered ? null : this.room ? 'No free camera in an online race' : ''; }, beside: () => this.panel?.isOpen ? this.panel.el : null, hold: on => this.hold(ui, on), lights: () => this.lights(), fullscreen: () => this.fullscreen() });
-    this.panel = createPanel({ game: () => this.game!, allowed: () => this.live && !this.dead, flying: () => !!this.fly?.on, cover: on => { ui.covered = on || !!this.fly?.on; if (on) this.fly?.release(); else this.canvas.focus?.(); }, settings: () => this.settings, change: (s, keep) => { const before = this.settings; this.use(s); ui.setSettings(s); if (keep && !this.p.test) saveSettings(s, before); }, frame: () => this.scene.frame, renderer: () => this.scene.R, redraw: () => { this.settle = SETTLE * 3; } });
+    this.panel = createPanel({ game: () => this.game!, allowed: () => this.live && !this.dead, flying: () => !!this.fly?.on, cover: on => { ui.covered = on || !!this.fly?.on; if (on) this.fly?.release(); else this.canvas.focus?.(); }, settings: () => this.settings, change: (s, keep) => { const before = this.settings; this.use(s); ui.setSettings(s); if (keep && !this.p.test) saveSettings(s, before); }, frame: () => this.scene.frame, renderer: () => this.scene.R, redraw: () => { this.settle = SETTLE * 3; }, breathe: on => { this.breathing = on; this.settle = SETTLE; } });
   }
   /** The game stands still for the free camera, or goes on where it was. */
   private hold(ui: UI, on: boolean) {
@@ -229,19 +229,19 @@ export class App {
   private drawGame(now: number) {
     const G = this.game!, S = this.scene, p = this.p, t0 = performance.now(), real = this.last ? now - this.last : 1000 / 60; this.last = now; const dt = p.step ? 1 / p.step : Math.min(this.pace.smooth(real), 100) / 1000; this.since += dt; this.robot?.update(this.since);
     if (this.fly?.on) return this.drawFree(this.fly, now, dt, real, t0);
-    G.input.enabled = !this.ui?.modal; const hudKey = G.input.actions; if (this.room?.race) this.room.update(dt); else G.update(dt); if (hudKey.has('hud')) this.toggleHud(); if (hudKey.has('lights')) this.lights(); const h: HudState = G.hud; if (h.phase !== this.phase) this.enter(h.phase); this.ui?.update(h, G.playRate); if (this.ui?.modal) G.input.enabled = false; /* a page has just opened: the next key is for it, even if it comes before the next picture */ if (p.audio) this.sound.update(G, h, dt, G.flow === 0, S.wiperPhase, this.opponents()); this.mouse(dt);
+    G.input.enabled = !this.ui?.modal; const hudKey = G.input.actions; if (this.room?.race) this.room.update(dt); else G.update(dt); if (hudKey.has('hud')) this.toggleHud(); if (hudKey.has('lights')) this.lights(); const h: HudState = G.hud; if (h.phase !== this.phase) this.enter(h.phase); this.ui?.update(h, G.playRate); if (this.ui?.modal) G.input.enabled = false; /* a page has just opened: the next key is for it, even if it comes before the next picture */ if (p.audio) this.sound.update(G, h, dt, G.flow === 0, S.wiperPhase, this.opponents(), S.frame.input.air ? S.frame.gale.here : 0, S.frame.input.pour?.force); this.mouse(dt);
     // a menu with a picture of its own lies over everything: nothing is drawn behind it
     if (this.ui?.opaque) { this.hidden = true; this.lastDraw = 0; if (++this.pictures === p.frames) this.ready(); return; } if (this.hidden) { this.hidden = false; S.restart(G); this.pace.fresh(); this.settle = SETTLE; }
     const sized = S.fit(this.settings.maxPixels, this.pace.size, this.pace.scale, now); if (sized) this.settle = SETTLE;
     // in the pause the picture stays as it is; it is drawn again only when something has changed
-    const paused = h.phase === 'pause'; if (paused && this.settle <= 0) { this.lastDraw = 0; if (p.stats) this.stats.show(now); return; } if (paused) this.settle--; const step = paused ? 0 : dt * G.flow; this.time += step; S.frame.flow = G.flow; S.frame.eye = paused && this.panel?.isOpen ? dt : null; /* exposure and focus go on while somebody turns them */
+    const paused = h.phase === 'pause', air = paused && this.breathing; if (paused && !air && this.settle <= 0) { this.lastDraw = 0; if (p.stats) this.stats.show(now); return; } if (paused) this.settle--; const step = paused ? 0 : dt * G.flow; this.time += air ? dt : step; S.frame.flow = G.flow; S.frame.eye = paused && this.panel?.isOpen ? dt : null; /* exposure and focus go on while somebody turns them */
     G.open = S.draw(this.moment(G), h, this.settings, this.time, step).tanY; this.sent(); const cpu = performance.now() - t0, ms = this.lastDraw ? now - this.lastDraw : real; this.lastDraw = now; const T = S.R.timer.ms, gpu = T['(gpu)'] ?? 0; this.stats.add(ms, cpu, gpu, G.car.s);
     if (!paused) { this.pace.step(gpu, ms, now, h.phase === 'menu' || h.phase === 'finish' || h.phase === 'countdown' || G.view.cut, h.phase === 'replay' ? 'replay' : G.view.mode === 'cockpit' ? 'seat' : 'outside'); if (this.pace.relearn()) this.finer(); this.slow(ms); } if (p.stats) this.stats.show(now, `${h.phase} s ${G.car.s.toFixed(1)}  d ${G.car.d.toFixed(2)}  ${(G.car.speed * 3.6).toFixed(0)} km/h`); if (++this.pictures === p.frames) this.ready();
   }
 
-  /** F8: only the camera moves. No time passes in the world, not even for the rain; only the exposure goes on, because the camera comes into other light. */
+  /** F8: only the camera moves. No time passes in the world, not even for the rain (but see `breathing`); only the exposure goes on, because the camera comes into other light. */
   private drawFree(fly: Fly, now: number, dt: number, real: number, t0: number) {
-    const G = this.game!, S = this.scene, F = S.frame; S.fit(this.settings.maxPixels, this.pace.size, this.pace.scale, now); fly.step(dt); F.flow = 0; F.eye = dt; S.draw(this.moment(G, fly.view), G.hud, this.settings, this.time, 0); fly.drawn(); this.sent();
+    const G = this.game!, S = this.scene, F = S.frame; S.fit(this.settings.maxPixels, this.pace.size, this.pace.scale, now); fly.step(dt); if (this.breathing) this.time += dt; F.flow = 0; F.eye = dt; S.draw(this.moment(G, fly.view), G.hud, this.settings, this.time, 0); fly.drawn(); this.sent();
     const ms = this.lastDraw ? now - this.lastDraw : real, gpu = S.R.timer.ms['(gpu)'] ?? 0; this.lastDraw = now; this.stats.add(ms, performance.now() - t0, gpu, G.car.s); this.pace.step(gpu, ms, now, false, 'outside'); if (this.p.stats) this.stats.show(now, 'free camera');
   }
 

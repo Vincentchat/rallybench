@@ -1,6 +1,6 @@
 # Wind, rain, storm: what to do
 
-Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026, nothing in here is built yet. This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)). What that computer needs, and how we work: [nature.md](nature.md#for-the-other-computer). The places in the code were checked again the same evening, after step 5.
+Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026. **Built since then: the page *Weather* and the [new wind](#what-was-built).** Both wait for Vincent's eye; rain and storm are not begun. This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)). What that computer needs, and how we work: [nature.md](nature.md#for-the-other-computer). The places in the code were checked again the same evening, after step 5.
 
 **Order:** the page *Weather* in F10, then wind. Vincent looks at it. Then rain. Then the thunderstorm, the top level; it gets a sky of its own and does not wait for step 8.
 
@@ -11,6 +11,8 @@ Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December
 **Weather is for eyes and ears only.** Wind does not push the car, more rain does not make the road slower. So best times, ghosts and online races stay comparable.
 
 ## The page *Weather* in F10
+
+**Built** (`src/dev/weather.ts`), how to use it: [app.md](app.md#the-f10-menu). *Wind* is complete, with *Gale* (18 m/s) among the ready-made ones. *Rain* and *Storm* are tabs that say what is missing; their rows come with steps 7 and 9, and so does `downpour=` in the address. The key to compare is F9.
 
 It comes first, because everything else is judged with it. A third tab beside *Driving* and *Post effects* (`src/dev/weather.ts`, built from the parts in `kit.ts`; one more entry in `pages` of `panel.ts`). F10 stops a drive; beside the free camera (F8) the page has to show wind and rain **moving**, although the game stands still.
 
@@ -25,7 +27,7 @@ It comes first, because everything else is judged with it. A third tab beside *D
 | Files | *Copy*, *Reset*, *Save to game* → `src/render/weather/tuned.json`, as with the post effects |
 
 * **Copy the way of *Models*** (`effects.ts`, `src/render/post/tuned.ts`): it already has old and new side by side, *Hold: as saved*, *Undo to saved* and a word in the address (`models=old`, `src/app/params.ts`). Weather gets one too, `wind=now|new` and `downpour=now|new`: then `node tools/cameras.mjs wind against=before "more=&wind=new"` puts both on one sheet. `rain=` is taken, it is the amount.
-* **Saving:** `tools/looks_server.ts` writes one file only and refuses every name it does not know (`goodNumbers`). It needs a second address for the weather, with the same checks. Restart the dev server after changing it.
+* **Saving:** `tools/looks_server.ts` writes one file only and refuses every name it does not know (`goodNumbers`). The weather has an address of its own there, `/__weather`, with the same checks (`goodWeather`). A new number of the rain has to be added to `WEATHER_NAMES`, `test/tuned.test.ts` says so when it is forgotten. Restart the dev server after changing it.
 * **The page never changes the picture by itself.** What does nothing at this place is grey and says why.
 
 **Done when** with everything on *Now* the fixed cameras give the same pictures as before.
@@ -37,6 +39,32 @@ It comes first, because everything else is judged with it. A third tab beside *D
 One wind for all stages, 1.5 m/s with small gusts (`WIND` and `i.wind` in `src/app/frame.ts`; in the still pictures of the film it is 0, and has to stay so). Plants, rain, dust, steam and smoke follow it. Every corner of a plant knows how flexible it is, one number from 0 to 1. It does not know which branch it belongs to. Trees farther than 45 m are pictures and stand perfectly still.
 
 **New since step 5:** ferns and fallen leaves are cards with photos (`scatter_near.wgsl`), stones, logs and stumps are scans. All of them still go through `place()` in `scatter.wgsl`, so one change there moves everything. In `near.pack` the fronds of the ferns can bend, fallen leaves, stones and logs have 0 and lie still. The log stacks (`timber.wgsl`) and the stones at the edge (`stones.wgsl`) do not go through `place()` and never move.
+
+### What was built
+
+Files: `src/render/weather`. `wind.ts` how strong it blows (processor), `gusts.wgsl` the same for the graphics card, `bend.wgsl` how plants give way, `leaves.ts` which corner belongs to which leaf, `tuned.ts` what was chosen. With *Now* none of it runs: the old lines in `place()` are untouched, and the fixed cameras differ from before by no more than two runs of the same code differ from each other.
+
+| Rule [below](#what-makes-it-natural) | How |
+| --- | --- |
+| 1 Gusts are places | a pattern of 512 x 512 m that moves with the wind and slowly changes its shape. Plants, rain, dust, steam and the sound of the wood read the same one |
+| 2 Fast down, slowly up | the strongest of now and four moments up to 1.9 s ago, each weaker. Trees are too heavy to follow at once, they get the mean of the last 3 s. Above 13 m/s gusts are longer than the slider says, in step with the speed |
+| 3 Branches | the place inside of the tree gives phase and beat, both change slowly from place to place, so nothing tears. A branch wanders between two beats in the course of some seconds. In a gale all twigs stream away from the wind, and the crown is pressed in on its side |
+| 4 Way of the wind | added up in `Gale.step()`, so a new speed never jumps |
+| 5 Far trees | lean and sway in `imp_bent()` with the formulas of the near ones; no branches |
+| 6 Anti-aliasing | plants write how far they have moved into a second picture, `taa.wgsl` takes it off. What the wind has blown away is forgotten there at once, or dots trail behind needles |
+| 7 Baked shadows | stand still, as before |
+
+* **How easily a plant gives way** is one number for each kind, `GIVE` in `scatter.ts`: tall grass 1, fern .72, bracken .66, heather .34, spruce .7 to .95, birch 1.1 to 1.4. Stones, logs, mushrooms and fallen leaves lie still.
+* **Small plants** are carried along as if every point stood on a blade of its own: a wide frond of bracken moves as a whole, its cards neither tear nor fold. In a gale grass lies down from the root, up to about 70°.
+* **Measured in the first video** (forest, by laying single rows of the picture under each other): far spruces wobble by a few pixels about once a second, near branches sweep for 1.5 to 2 s with a smaller tremble on top, trunks hardly move, and all of it comes in groups of some seconds. `node tools/wind.mjs slits` makes the same picture of the game.
+* **Cost at High** (1080p, RTX 3060 Laptop, 8 m/s): plants .8 to 1.0 ms more, everything together 1.0 to 1.4 ms, measured again with the leaves that flutter for themselves. Before them about half of it is the bending, a quarter the second bend for the anti-aliasing, a quarter the second picture. At Ultra the plants cost about 4 ms more.
+* **Sound:** beside the standing car a strong gust makes the wood about 8 dB louder; under a driven engine it is hardly heard. Measured, not listened to.
+* **Small trees and bushes have a rule of their own** (`young()` in `bend.wgsl`: up to 6 m fully, from 17 m on not at all). They bend as a whole from the root, all stems together, and their feet stand still. At first they had the rule of the tall ones, where every layer of branches swings for itself: one and a half waves climbed a birch of 3.6 m, and it looked like a belly dance. Vincent saw it at once in motion; the judges, who only had pictures, did not.
+* **Every leaf flutters for itself** (`flap()` in `bend.wgsl`, `leaves.ts`). At first the beat of a leaf came from its place in the tree, like that of the branches. So neighbours moved one just after the other, and waves ran through every crown, 4 to 5 times a second. Vincent saw it, the films below show it. Now each of the 618,000 leaves of our models has a number of its own, and with it its own pace, two beats and short rests. A broad leaf swings on its stalk and twig, about 15° in a breeze and up to 40° in a gale; needles only tremble. The numbers are worked out in .7 s when the new wind blows for the first time; with *now* nothing is done.
+* **Films:** `node tools/wind.mjs video` makes ten seconds at 60 pictures a second with a gust after two, and a sheet that shows which way every point moves. Judge movement with these, not with single pictures.
+* **Trees have to tell the anti-aliasing how far they moved at every distance**, or they get horizontal stripes in a gale. Small plants may stop at 26 m.
+* **Marks of the judges** (agents that only saw pictures, three rounds, 0 to 10): stills at 8 m/s 6 → 7, at 18 m/s 4 → 6; steps between the speeds 4 → 6; size of the movement 4 → 7; abrupt jumps 8 → 6 → 8, uneven beat 4 → 6.
+* **Known limits:** at 18 m/s a lull can last 8 to 13 s, that is long; *Pause* makes it shorter. Low plants still go down within .3 s. Thin stalks in front of a fern sparkle a little in a gale. The shadows on the ground do not move. No leaves fly yet, they belong to the storm.
 
 ### Tried out
 
@@ -307,7 +335,8 @@ Chosen like the others: by title and still pictures, not seen in motion. Most ar
 
 ## What is known and what is not
 
-* The trial of the bend ran once, on one stage, in rain. Its cost was not measured.
+* The new wind was looked at in pictures and in strips of pictures, on Granlia, by day and in the evening. Nobody has driven through it for long yet, and the other stages were not looked at.
+* In Firefox on the graphics chip of an AMD processor the small plants were missing and a giant bundle of bark stood beside the road (Granlia, by day). In Chrome on the RTX it does not happen. Whether the new wind has to do with it is not known.
 * All numbers of today's rain are read from the code. How many near drops and splashes a picture can carry has not been tried.
 * About the Blade Runner scene we know its captions and pictures, not its code.
 * The sky of the storm, its light and the lightning are ideas. The code was read for them, nothing was tried, and their cost is unknown.

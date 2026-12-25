@@ -20,6 +20,14 @@ struct Frame {
   sharp: f32, spare: f32,               // 0..1: how much of its own shadow on itself the car has
   others: array<OtherCar, 7>,           // a race: the other cars, each of them always in the same place
   crowd: vec4f,                         // where the maps of their light and shade lie, see crowd_read.wgsl; w = 0: nobody else is here
+  air: vec4f,                           // the new wind (src/render/weather/wind.ts): where it blows to, mean speed, 1 = it is on; 0 = the wind of now, all of these four are 0
+  gale: vec4f,                          // how far things move, 1 = as outside: small plants, whole trees, branches, leaves and blades
+  beat: vec4f,                          // clocks: trees and branches in this picture, in the last one; leaves and blades in this picture, in the last one
+  fell: vec4f,                          // way of the air near the ground since the start, m; its speed at the camera; 0 between the gusts .. 1 in one
+  pour: vec4f,                          // the new rain (src/render/weather/pour.ts): mm in an hour, how strong that is 0 .. 1, how much splashes on the road, 1 = it is on; 0 = the rain of now, all of these four are 0
+  veil: vec4f,                          // how much light the falling rain takes away on a metre, how uneven it is from place to place, share of the sky that it hides, mist of tiny drops on the road (its thickness from above)
+  drape: vec4f,                         // way of the curtains of rain since the start, m; clock of the running water, s; waves on it
+  flood: vec4f,                         // more water on the road, mm; rings in it; roughness of the water between them; foam
 }
 /** Another car: its place and axes; show = how clearly it can be seen, 0..1, 0 = nobody is here. */
 struct OtherCar { pos: vec3f, show: f32, x: vec3f, burns: u32, y: vec3f, flame: f32, z: vec3f, place: f32, lamps: vec4f }

@@ -21,6 +21,7 @@ Stack: TypeScript + WebGPU (WGSL), no engine, no framework. Vite for development
 | --- | --- | --- |
 | `src/core` | device, buffers, textures, packs, the way of all data to the graphics card (`flow.ts`), helpers beside the page (`hands.ts`), math, WGSL includes | renderer |
 | `src/render` | frame graph, all passes, world and cabin shaders | renderer |
+| `src/render/weather` | wind (later rain and storm): how strong it blows at a place, how plants give way, what was chosen in F10 ([weather.md](weather.md)) | renderer |
 | `src/world` | stage data at runtime (`track.ts`), scatter | stage / game |
 | `src/physics` | car physics, engine, gearbox | physics |
 | `src/game` | session, timer, ghost, cameras, input | physics |
@@ -51,11 +52,12 @@ Passes in order:
 
 | Pass | Notes |
 | --- | --- |
+| `gusts` (compute) | only with the new wind: how strong it blows at every place now and one picture ago, 512 x 512 m, a number for every 4 m |
 | `cull` (compute) | instances of the scatter window → LOD lists and indirect draws |
 | `envcube` | 2 faces per frame of a 128² cube around the car with the simplest LODs: live reflections on helmet, visor, paint, bonnet, drops; its mean radiance in 24 lobes lights the cabin |
 | `mirror` | the world from the camera reflected at the road plane, half size, blurred mips: reflections in the wet road |
 | `shadow` | sun only: one map around car and cabin, cascades for the forest |
-| `world` | props, car or occluder, plants, trees, then road and land (their pixels are expensive and the plants hide many of them), sky; colour + velocity |
+| `world` | props, car or occluder, plants, trees, then road and land (their pixels are expensive and the plants hide many of them), sky; colour + velocity. With the new wind the plants write how far they have moved into a second picture (`ways`), for the anti-aliasing |
 | `contact shadows`, `ambient occlusion` (compute) | from the depth of the finished world picture; `fog` takes the light of sun and sky away where they say so ([near.md](near.md)) |
 | `fog` | height fog of the film with the "openness" map, sun scattering with shadow shafts (froxels) |
 | `worldTAA`, `motionBlur` | [film.md](film.md#anti-aliasing-of-the-world) |

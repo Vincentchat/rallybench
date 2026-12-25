@@ -21,6 +21,7 @@ import rainCode from '../fx/rain.wgsl?raw';
 import sheetCode from '../fx/sheet.wgsl?raw';
 import steamDrawCode from '../fx/steam_draw.wgsl?raw';
 import type { Bits } from './bits';
+import { Downpour } from './downpour';
 import { DEPTH, HDR, VIEW_BYTES, depthState, entry, layoutOf } from './layouts';
 import { Nearest } from './others';
 import type { FrameInput, Piece, WorldView } from './parts';
@@ -40,6 +41,7 @@ export class Effects implements Piece {
   /** share of all drops that are made, and how many of the other cars throw some */ readonly options = { drops: 1, others: MOST };
   /** what the own car throws, what the nearest others throw, and those of this picture that are to be seen, the farthest car first */ private own!: Spray; private his: Spray[] = []; private nearest = new Nearest(MOST); private sprays: Spray[] = []; private kit!: Kit; private busy = false; private rain = 0; /** pictures of another size, still in use until the next picture */ private old: GPUTexture[] = [];
   private pipe!: Record<'birthDrops' | 'birthPuffs' | 'moveDrops' | 'movePuffs' | 'moveClouds' | 'settle', GPUComputePipeline>; private blobPipe!: GPURenderPipeline; private mistPipe!: GPURenderPipeline; private streakPipe!: GPURenderPipeline; private sheetPipe!: GPURenderPipeline; private rainPipe!: GPURenderPipeline; private flamePipe!: GPURenderPipeline; private smokePipe!: GPURenderPipeline; private flameWet!: GPURenderPipeline[]; private whirls!: GPUBindGroup; private veilPipe!: GPURenderPipeline;
+  /** the new rain, in the place of that of now */ downpour!: Downpour; private pouring = false;
   /** steam of broken engines */ private steam!: Plumes; private steaming = 0;
   /** solid bits share the pass that moves everything */
   private bits: Bits | undefined;
@@ -52,6 +54,7 @@ export class Effects implements Piece {
     const head = `${SHARED}\n${commonCode}\n`, mb = await flow.alone(() => shader(d, head + birthCode, 'fx birth')), mm = await flow.alone(() => shader(d, `${head}${lightCode}\n${moveCode}\n${cloudCode}`, 'fx move')), md = await flow.alone(() => shader(d, `${head}${lightCode}\n${drawCode}\n${sheetCode}\n${rainCode}\n${flameCode}\n${steamDrawCode}`, 'fx draw')), lay = (...l: GPUBindGroupLayout[]) => d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, ...l] });
     const c = (module: GPUShaderModule, entryPoint: string, ...l: GPUBindGroupLayout[]) => d.createComputePipelineAsync({ label: entryPoint, layout: lay(...l), compute: { module, entryPoint } }), one = (dstFactor: GPUBlendFactor): GPUBlendComponent => ({ srcFactor: 'one', dstFactor });
     const draw = (vertex: string, fragment: string, targets: GPUColorTargetState[], topology: GPUPrimitiveTopology, ...more: GPUBindGroupLayout[]) => d.createRenderPipelineAsync({ label: fragment, layout: lay(drawLayout, ...more), vertex: { module: md, entryPoint: vertex }, fragment: { module: md, entryPoint: fragment, targets }, primitive: { topology } }), sum = { color: one('one'), alpha: one('one') };
+    this.downpour = new Downpour(R, () => this.kit, { make: `${head}${lightCode}\n`, draw: `${head}${lightCode}\n${drawCode}\n${sheetCode}\n` });
     // the flames once more for the mirrored picture of the wet road, which has a depth buffer: their light, then how far away it is
     const wet = (fragment: string, target: GPUColorTargetState, marks: boolean) => d.createRenderPipelineAsync({ label: fragment, layout: lay(air, whirls), vertex: { module: md, entryPoint: 'flame_vertex' }, fragment: { module: md, entryPoint: fragment, targets: [target] }, primitive: { topology: 'triangle-strip' }, depthStencil: depthState(marks) });
     const over = (color: GPUBlendFactor): GPUColorTargetState => ({ format: HDR, writeMask: 7, blend: { color: one(color), alpha: one('one') } });
@@ -97,7 +100,7 @@ export class Effects implements Piece {
       const h = this.his[k]; if (!o) { if (h) h.car = null; return; } const s = h ?? (this.his[k] = new Spray(R, this.kit, k + 1)), r = o.input; if (s.car !== o) { s.car = o; s.reset(); } if (r.jumped) s.emit.reset(); if (o.away > FAR || r.show <= .5) return;
       const on = s.step(o.his, t, room * Math.max(.1, Math.min(1, NEAR / o.away)) * this.nearest.much[k], dust); s.send(); if (on || o.flames.smokes || o.flames.count) L.push(s);
     }); if (L.length > 1) { const way = (s: Spray) => s.car?.away ?? own; L.sort((a, b) => way(b) - way(a)); }
-    const rain = this.rain = skip & 4 ? 0 : Math.round(RAIN * room * Math.min(1, i.rain * 1.25)), steam = this.steaming = skip & 512 ? 0 : this.steam.list(i, room); if (!seen && L.length < 2 && !rain && !steam && !R.flames.smokes && !R.flames.count) return; this.busy = true; S.send();
+    const pour = this.pouring = this.downpour.on(i) && !(skip & 4), rain = this.rain = pour || skip & 4 ? 0 : Math.round(RAIN * room * Math.min(1, i.rain * 1.25)), steam = this.steaming = skip & 512 ? 0 : this.steam.list(i, room); if (!seen && L.length < 2 && !rain && !pour && !steam && !R.flames.smokes && !R.flames.count) return; this.busy = true; S.send();
     const c = enc.beginComputePass({ label: 'fx move', timestampWrites: T.pass('fx move') as GPUComputePassTimestampWrites | undefined }), run = (p: GPUComputePipeline, n: number) => { if (n && !(skip & 16)) { c.setPipeline(p); c.dispatchWorkgroups(Math.ceil(n / 64)); } }, P = this.pipe;
     for (const s of L) { c.setBindGroup(0, s.frame, off); c.setBindGroup(1, s.birth); run(P.birthDrops, s.emit.drops); run(P.birthPuffs, s.emit.puffs); c.setBindGroup(1, s.compute); run(P.moveDrops, skip & 1 ? 0 : s.drops[2]); run(P.movePuffs, skip & 2 ? 0 : s.puffs[2]); run(P.moveClouds, s.dust); run(P.settle, 1); }
     if (steam && !(skip & 16)) this.steam.compute(c, off, S, L); c.setBindGroup(0, R.group, off); this.bits?.move(c); c.end(); if (skip & 32) return;
@@ -107,7 +110,7 @@ export class Effects implements Piece {
   /** Over the finished picture of the world. The bits of a blow come last, in the same pass: one more over the whole picture would cost as much as they do. False = nothing to draw. */
   private late(enc: GPUCommandEncoder, i: FrameInput, picture: GPUTexture, front: GPUTexture | null) {
     if (!this.busy || this.skip & 64) return false; const R = this.R, L = this.sprays, S = this.own, rain = this.rain, off = [R.main.slot * VIEW_BYTES], T = R.timer, steam = this.steaming, W = picture.width, H = picture.height, vapour = this.steam; vapour.fit(picture, S, front ?? this.kit.none, this.old); for (const s of L) s.fit(picture, front, vapour.light, vapour.way, this.old);
-    const moves = i.dt > 0 && !R.main.data.jumped && !i.cut, back = moves ? i.dt : Math.max(i.shutter, 1e-4), gain = moves ? i.shutter / Math.max(i.dt, 1 / 240) : i.shutter > 0 ? 1 : 0; for (const s of L) s.write(i, picture, back, gain, vapour.size); if (steam) vapour.pictures(enc, off);
+    const moves = i.dt > 0 && !R.main.data.jumped && !i.cut, back = moves ? i.dt : Math.max(i.shutter, 1e-4), gain = moves ? i.shutter / Math.max(i.dt, 1 / 240) : i.shutter > 0 ? 1 : 0; for (const s of L) s.write(i, picture, back, gain, vapour.size); if (steam) vapour.pictures(enc, off); if (this.pouring) this.downpour.prepare(enc, i, S, front);
     // the plumes are one picture: it comes right behind the mist of the nearest car that has one
     const p = enc.beginRenderPass({ label: 'fx over', colorAttachments: [{ view: picture.createView({ baseMipLevel: 0, mipLevelCount: 1 }), loadOp: 'load', storeOp: 'store' }], timestampWrites: T.pass('fx over') }), last = steam ? L.find(s => s.who === vapour.who) ?? L[L.length - 1] : null;
     for (const s of L) {
@@ -115,6 +118,6 @@ export class Effects implements Piece {
       if (s === last) vapour.over(p, W, H);
       if (s.emit.stripCount && !(this.skip & 8)) { p.setPipeline(this.sheetPipe); p.draw(ROWS * 2 + 2, s.emit.stripCount); } p.setPipeline(this.streakPipe); p.drawIndirect(s.args, 0);
     }
-    if (L.length > 1) { p.setBindGroup(0, R.group, off); p.setBindGroup(1, S.over); } if (rain) { p.setPipeline(this.rainPipe); p.draw(4, rain); } this.bits?.fly(p, front, [S.light!, S.where!]); p.end(); return true;
+    if (L.length > 1) { p.setBindGroup(0, R.group, off); p.setBindGroup(1, S.over); } if (rain) { p.setPipeline(this.rainPipe); p.draw(4, rain); } if (this.pouring) { p.setBindGroup(0, R.group, off); p.setBindGroup(1, S.over); this.downpour.draw(p, i); } this.bits?.fly(p, front, [S.light!, S.where!]); p.end(); return true;
   }
 }

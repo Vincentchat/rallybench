@@ -86,7 +86,7 @@ fn road_ground(i0: RoadIn) -> Ground {
   var sl = mix(mix(g * gk, gv.slope, gm), lv.slope * .8, lm); col = mix(mix(col, gv.color, gm), lv.color, lm); let top = h + gm * gv.height * 9 + lm * 1.1; let vs = mix(mix(slost * gk * gk, .22 * gv.lost, gm), .07 * lv.lost, lm);
 
   // --- level of the water in mm: hollows, runnels along the edge and near the crown, pushed out of the tyre tracks onto their borders
-  let wc = max(water * 1000, water * 360) - 8 * A.dry.x * evening(); var w = wc + (r2 - .5) * 1.9 + (b2 - .5) * .8 + (film - .5) * 1.7 - 1.5 * trk + .9 * ridge;
+  let wc = max(water * 1000, water * 360) - 8 * A.dry.x * evening() + F.flood.x; var w = wc + (r2 - .5) * 1.9 + (b2 - .5) * .8 + (film - .5) * 1.7 - 1.5 * trk + .9 * ridge;
   let re = cov(abs(over + .33 + (n3.y - .5) * .34), .030 + n3.z * .055, .012, .1156 * v3.y + e2) * cov(r1 + (n3.x - .5) * .5, .42, .55, v1.x + .25 * v3.x); let rc = cov(abs(d - .04 + (n3.z - .5) * .85), .018 + n3.x * .035, .006, .7225 * v3.z + e2) * cov(g1 + (n3.y - .5) * .4, .50, .62, v1.y + .16 * v3.y); w = max(w, -9 + max(re, rc * .92) * (9.4 + (r2 - .5) * 1.6));
   w += tyre.w * 1.4 - tyre.x * clamp(.5 * (w + 5), 2.0, 14.0);                                      // the tyres push the water aside, it flows back within seconds
   let dep = w - top; let vd = vt + 3.61 * v2.x + .64 * v2.z + 2.89 * vw.x + in_pixel(wc); let wm = cov(dep, -.05, .09, vd) * on; let full = cov(dep, .75, 1, vd) * on;
@@ -103,10 +103,18 @@ fn road_ground(i0: RoadIn) -> Ground {
   var o: Ground; var u = surface_default(); let dry = 1 - wm; let up = vec3f(0, 0, 1); u.geo = geo; u.normal = normalize(mix(seen(tilt(geo, sl, T, B), geo, i.rel / -dist, max(gm, lm)), up, wm)); u.coatNormal = normalize(mix(tilt(geo, sl * .52, T, B), up, wm)); u.albedo = col * (1 - .35 * wall); u.rough = wider(st * mix(1, .82, damp), gone * .168); u.f0 = .035 * 2 * mix(.24, .50, damp); u.coat = mix(mix(.20, 1, damp), .15, max(sm * .6, mm)) * (1 - wall * .85); u.coatRough = wider(mix(.30, .065, damp), gone * .0455); u.ao = 1 - .5 * min(shown, .5); o.lost = shown; o.coatLost = shown * .27;
   // --- standing water: a level mirror with rings and a breath of wind
   var wn = vec2f(0); var wz = 0.0; if (full > .001 || wm > .001) { let t = F.time * .22; let q = p * .5 + vec2f(0, fract(s0 * .5)); let a = textureSampleGrad(noiseTex, softRepeat, q + vec2f(.35, .9) * t * .5, N_WATER, dx * .5, dy * .5); let b = textureSampleGrad(noiseTex, softRepeat, q + vec2f(-.31, .22) * t * .5 + .37, N_WATER, dx * .5, dy * .5); wn = (a.xy + b.zw - 1) * .7071 * .034; let fade = 1 - smoothstep(5.0, 12.0, dist); if (fade > 0 && F.rain > 0) { let k = rain_rings(vec2f(d, p.y + (s0 - 64 * floor(s0 / 64))), dx, dy, F.time, F.rain); wn += k.xy * fade; wz = k.z * fade * fade; } }
+  // the new rain: the water runs, more and smaller rings, too many to be seen one by one farther away
+  var white = 0.0; var mud = 0.0; if (F.pour.w > 0) {
+    let at = vec2f(d, p.y + (s0 - 64 * floor(s0 / 64))); let small = sqrt(max(dot(dx, dx), dot(dy, dy))); let fl = boil_flow(at, dx, dy, vec2f(-T.z, -B.z)); let fade = 1 - smoothstep(4.0, 9.0, dist); wn = wn * 1.4 + fl.slope;
+    if (fade > 0 && F.flood.y > 0) { let k = rain_rings(at * 1.75 + 3.1, dx * 1.75, dy * 1.75, F.time * 1.2, F.flood.y); wn += k.xy * (.85 * fade); } wz += fl.lost + sq(F.flood.z) * (.30 + .70 * smoothstep(2.0, 16.0, dist));
+    let wet = max(wm, u.coat * .75) * on; mud = fl.mud * wet; let edge = smoothstep(-1.0, -.12, over); white = 1 - (1 - min(boil_flicks(at, small, F.time, F.pour.z) * .85, 1.0) * mix(.55, 1.0, wet)) * (1 - fl.foam * wet * (.35 + .5 * edge)) * (1 - boil_mist(i.rel, i.rel / dist));
+  }
   o.sheet = wm; o.sheetNormal = tilt(up, wn * sat(full), T, B); o.sheetRough = mix(.035, mix(.012, .045, smoothstep(8.0, 60.0, dist)), full); o.sheetRough = sqrt(sqrt(sq(o.sheetRough * o.sheetRough) + wz * full)); o.sheetF0 = mix(.035, .02, full);
   // --- behind the car: foam, rubber on the tarmac, torn water
   let foam = tyre.y * smoothstep(.38, .75, tyre.y * .55 + r2 * .5 + b2 * .25); u.albedo = mix(u.albedo * (1 - .5 * tyre.z * on), vec3f(.42, .43, .43), foam * .55); u.rough = mix(u.rough, .7, foam); u.coat *= 1 - foam * .6; o.sheet *= 1 - foam * .75; o.sheetRough = mix(o.sheetRough, .22, sat(tyre.x * 1.2) * .8); o.sheetNormal = normalize(o.sheetNormal + (T * (r2 - .5) + B * (b2 - .5)) * (.16 * sat(tyre.x + tyre.w)));
 
+  if (mud > 0) { u.albedo = mix(u.albedo, vec3f(.185, .177, .165), mud); u.rough = mix(u.rough, .7, mud); }
+  if (white > 0) { u.albedo = mix(u.albedo, vec3f(.60, .625, .64), white); u.rough = mix(u.rough, .85, white); u.coat *= 1 - white; o.sheet *= 1 - white; }
   // --- beyond the broken edge: sand, gravel, moss, needles
   let off = cov(over + (b2 - .5) * .030 + (r2 - .5) * .040, -.0025, .0025, .0009 * v2.z + .0016 * v2.x + po);
   if (off > .001) {

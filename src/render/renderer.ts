@@ -6,7 +6,7 @@ import type { Loader } from '../core/loader';
 import { Textures } from '../core/textures';
 import { cross, dot, halton, mat4, norm, type Mat4, type Vec3 } from '../core/math';
 import { burning } from '../damage/parts';
-import { DEPTH, FRAME_BYTES, HDR, SUN_BYTES, VIEW_BYTES, depthState, entry, layoutOf, MOVE } from './layouts';
+import { AIR, DEPTH, FRAME_BYTES, HDR, POUR, SUN_BYTES, VIEW_BYTES, depthState, entry, layoutOf, MOVE } from './layouts';
 import { ViewData } from './view';
 import { Scatter, type ViewOptions } from './scatter';
 import { loadAmbient, type Ambient } from './ambient';
@@ -20,6 +20,7 @@ import { Nearest, OtherCar } from './others';
 import { FilmPost, HERO, OUTSIDE, type FilmQuality } from './post/film';
 import { FocusPass } from './post/focus';
 import { SHARED } from './shared';
+import { Gusts } from './weather/gusts';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
 import type { FrameInput, Piece, StageSet, ViewTarget, WorldPart, WorldView } from './parts';
@@ -60,6 +61,8 @@ export class Renderer {
   readonly over: ((enc: GPUCommandEncoder, i: FrameInput, picture: GPUTexture, front: GPUTexture | null) => void)[] = [];
   /** the same from every camera, before the cabin comes in front of the world: what belongs to the other cars */
   readonly behind: ((enc: GPUCommandEncoder, i: FrameInput, picture: GPUTexture) => void)[] = [];
+  /** the new wind: how strongly it blows where; how far the plants have moved since the last picture, null while it does not blow */
+  readonly gusts: Gusts; private ways: GPUTexture | null = null; private readonly plant: WorldPart; private movedFor: GPUBindGroup | null = null;
   /** group 1 of the ground shaders */
   readonly aroundLayout: GPUBindGroupLayout; readonly aroundNone: GPUBindGroup;
 
@@ -68,17 +71,17 @@ export class Renderer {
 
   constructor(readonly gpu: Gpu) {
     const d = gpu.device, { tex, smp, uni } = entry; this.textures = new Textures(gpu); this.timer = new Timer(gpu);
-    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15), tex(16), tex(17)]); this.crowd = new Crowd(gpu); this.near = new Near(this); this.focus = new FocusPass(d);
+    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15), tex(16), tex(17), tex(18, 'float', '2d', 1 | 4)]); this.gusts = new Gusts(gpu); this.crowd = new Crowd(gpu); this.near = new Near(this); this.focus = new FocusPass(d);
     this.frameBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame' }); this.viewBuf = d.createBuffer({ size: VIEW_BYTES * SLOTS, usage: 72, label: 'views' }); this.sunBuf = d.createBuffer({ size: SUN_BYTES, usage: 72, label: 'sun' });
     this.samplers = [d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }), d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }), d.createSampler({ compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' })];
     this.noise = d.createTexture({ size: [NOISE, NOISE], format: 'rgba8unorm', usage: 6, label: 'blue noise' }); this.sunMap = target(d, { w: 16, h: 16, layers: 2, format: DEPTH, label: 'sun map' });
     const one = (dimension: GPUTextureDimension) => { const t = d.createTexture({ size: [1, 1, 1], dimension, format: 'rgba8unorm', usage: 6, label: 'white' }); gpu.queue.writeTexture({ texture: t }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 256 }, [1, 1]); return t; }; this.white = one('2d'); this.sunBaked = this.noSun = { volume: one('3d'), ground: this.white, height: this.white };
     this.aroundLayout = layoutOf(gpu, 'around', [tex(0, 'float', '2d', 2), tex(1, 'float', 'cube', 2)]); this.aroundNone = this.aroundGroup(target(d, { w: 1, h: 1, format: HDR }), target(d, { w: 1, h: 1, layers: 6, format: HDR }));
     this.nearby = new Nearby(gpu); this.scatter = new Scatter(gpu, this.frameLayout, SHARED, this.nearby); this.staged.push({ load: async () => {}, stage: (q, loader, track) => this.scatter.stage(q, loader, track), bare: () => this.scatter.bare() });
-    this.main = this.addView({ name: 'main', target: 'main', scatter: { lodMin: 0, lodMax: 3, maxDist: 320, minSize: .0011 } }); this.parts.push(this.plants());
-    const F2 = 2; this.pass1 = layoutOf(gpu, 'pass', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2)]); this.taaLayout = layoutOf(gpu, 'taa', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2), uni(3, false, F2), tex(4, 'float', '2d', F2)]); this.mbLayout = layoutOf(gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2)]);
+    this.main = this.addView({ name: 'main', target: 'main', scatter: { lodMin: 0, lodMax: 3, maxDist: 320, minSize: .0011 } }); this.parts.push(this.plant = this.plants());
+    const F2 = 2; this.pass1 = layoutOf(gpu, 'pass', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2)]); this.taaLayout = layoutOf(gpu, 'taa', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2), uni(3, false, F2), tex(4, 'float', '2d', F2), tex(5, 'float', '2d', F2)]); this.mbLayout = layoutOf(gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2)]);
     this.taaBuf = d.createBuffer({ size: TAA_BYTES, usage: 72 }); this.mbBuf = [d.createBuffer({ size: 16, usage: 72 }), d.createBuffer({ size: 16, usage: 72 })];
-    this.programs = Promise.all([this.build(), this.focus.build(), blueNoise(gpu, this.noise)]); this.programs.catch(() => { /* load() hears of it */ });
+    this.programs = Promise.all([this.build(), this.gusts.build(), this.focus.build(), blueNoise(gpu, this.noise)]); this.programs.catch(() => { /* load() hears of it */ });
     this.car = new CarLayer(this); this.parts.unshift(this.car.part());
   }
 
@@ -113,7 +116,7 @@ export class Renderer {
   models(o: Partial<Models>) { const was = this.nearby.key; this.nearby.models = { ...this.nearby.models, ...o }; if (this.nearby.key !== was) this.scatter.choose(); }
   bindFrame() { this.group = this.frameGroup('frame', this.frameBuf); this.bare = this.frameGroup('frame without the maps of the others', this.frameBuf, false); for (const o of this.cars) o.frame = this.frameGroup(`frame, car ${o.id + 2}`, o.buffer); }
   private frameGroup(label: string, buffer: GPUBuffer, maps = true): GPUBindGroup {
-    const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {}); return this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }, { binding: 16, resource: v(maps ? this.crowd.lamps : this.white) }, { binding: 17, resource: v(maps ? this.crowd.shade : this.white) }] });
+    const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {}); return this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }, { binding: 16, resource: v(maps ? this.crowd.lamps : this.white) }, { binding: 17, resource: v(maps ? this.crowd.shade : this.white) }, { binding: 18, resource: v(this.gusts.field) }] });
   }
 
   resize(o: RenderOptions) {
@@ -140,7 +143,7 @@ export class Renderer {
   }
   /** The own car and the list of the others for the shaders of the world, then for each of the others the whole once more in which that one is "the car". */
   private list(i: FrameInput, f: Float32Array, u: Uint32Array) {
-    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
+    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); if (i.air) f.set(i.air.frame, AIR); if (i.pour) f.set(i.pour.frame, POUR); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
   }
   /** Finished picture as background of a pass that has a depth buffer; alpha 0 = world. */
   blitInto(p: GPURenderPassEncoder, src: GPUTextureView, offsets: number[]) { p.setPipeline(this.blitPipe); p.setBindGroup(0, this.group, offsets); p.setBindGroup(1, this.pictureGroup(src)); p.draw(3); }
@@ -169,19 +172,22 @@ export class Renderer {
   /** Draw the world into a picture: choose what is visible, all parts, sky. The matrices of the view must have been written before. */
   encodeView(enc: GPUCommandEncoder, w: WorldView, color: GPUTextureView | null, depth: GPUTextureView, sky = true) {
     const off = [w.slot * VIEW_BYTES]; for (const q of this.parts) q.cull?.(enc, w);
-    const p = enc.beginRenderPass({ label: w.name, colorAttachments: color ? [{ view: color, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] : [], depthStencilAttachment: { view: depth, depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'store' }, timestampWrites: this.timer.pass(w.name) });
+    const begin = (loadOp: GPULoadOp, ways?: GPUTexture) => enc.beginRenderPass({ label: w.name, colorAttachments: color ? [{ view: color, loadOp, storeOp: 'store', clearValue: [0, 0, 0, 0] }, ...(ways ? [{ view: ways.createView(), loadOp: 'clear' as const, storeOp: 'store' as const, clearValue: [0, 0, 0, 0] }] : [])] : [], depthStencilAttachment: { view: depth, depthLoadOp: loadOp, depthClearValue: 0, depthStoreOp: 'store' }, timestampWrites: this.timer.pass(w.name) }); let p = begin('clear');
     // in the main view the ground comes after the plants that hide much of it: 2 to 4 ms less. Not in the mirror and the cube: there the ground is cheap and hides plants. From the seat it is not painted behind the cabin either, so a few drops at the edge of the windscreen, which show what lies behind the pillars, are a little darker
-    const wait = w === this.main, draw = (q: WorldPart) => { p.setBindGroup(0, this.group, off); q.draw(p, w); }; for (const q of this.parts) if (!(wait && q.atEnd)) draw(q); if (wait) for (const q of this.parts) if (q.atEnd) draw(q);
+    const wait = w === this.main, draw = (q: WorldPart) => { const two = wait && this.ways && q === this.plant; if (two) { p.end(); p = begin('load', this.ways!); } p.setBindGroup(0, this.group, off); q.draw(p, w); if (two) { p.end(); p = begin('load'); } }; for (const q of this.parts) if (!(wait && q.atEnd)) draw(q); if (wait) for (const q of this.parts) if (q.atEnd) draw(q);
     if (color && sky) { p.setPipeline(this.pipes.sky); p.setBindGroup(0, this.group, off); p.draw(3); } for (const q of this.parts) if (q.late) { p.setBindGroup(0, this.group, off); q.late(p, w); } p.end();
   }
   private plants(): WorldPart {
     const S = this.scatter, made = new Map<WorldView, GPUBindGroup>(); return { name: 'plants',
       cull: (enc, w) => { const v = w.scatter; if (!v || !S.instances) return; S.reset(enc, v); const c = enc.beginComputePass({ label: 'cull', timestampWrites: this.timer.pass('cull') }); S.cull(c, v, this.group, [w.slot * VIEW_BYTES], w.data.pos, w.target === 'shadow' ? null : this.cone(w.data), w.target === 'main' && v.maskTexture !== null); c.end(); },
-      draw: (pass, w) => { const v = w.scatter; if (!v || !S.instances) return; if (!v.bundle || made.get(w) !== this.group) { v.bundle = S.bundle(v, this.group, [w.slot * VIEW_BYTES]); made.set(w, this.group); } pass.executeBundles([v.bundle]); } };
+      draw: (pass, w) => { const v = w.scatter; if (!v || !S.instances) return; if (w === this.main && this.ways) { if (!v.moved || this.movedFor !== this.group) { v.moved = S.bundle(v, this.group, [w.slot * VIEW_BYTES], true); this.movedFor = this.group; } pass.executeBundles([v.moved]); return; } if (!v.bundle || made.get(w) !== this.group) { v.bundle = S.bundle(v, this.group, [w.slot * VIEW_BYTES]); made.set(w, this.group); } pass.executeBundles([v.bundle]); } };
   }
 
+  /** A picture for the ways of the plants, as large as that of the world, for as long as they are needed. */
+  private follow(on: boolean) { const o = this.ways; if (on ? o && o.width === this.rw && o.height === this.rh : !o) return; o?.destroy(); this.ways = on ? target(this.gpu.device, { w: this.rw, h: this.rh, format: HDR, label: 'ways of the plants' }) : null; this.groups.delete('taa0'); this.groups.delete('taa1'); }
   /** The world layer up to the finished, blurred picture in t.world. */
   world(enc: GPUCommandEncoder, i: FrameInput) {
+    if (i.air) this.gusts.encode(enc, i.air, this.timer); this.follow(!!i.air && this.scatter.instances > 0 && this.scatter.movers);
     const t = this.t, view = this.main.data, v = (x: GPUTexture, m = 0) => x.createView({ baseMipLevel: m, mipLevelCount: 1 }); this.crowd.encode(enc, this.bare, this.frameU32[41], l => this.timer.pass(l)); this.car.encodeShadow(enc, i); for (const f of this.before) f(enc, i); this.car.encodeMask(enc, i);
     this.encodeView(enc, this.main, v(t.color), v(t.depth));
     const N = this.near; N.encode(enc, i); for (const f of this.air) f(enc, i); const more = [this.shaft ?? this.white, N.darkness, N.openness]; if (more.some((x, k) => x !== this.fogBound[k])) { this.groups.delete('fog'); this.fogBound = more; }
@@ -189,8 +195,8 @@ export class Renderer {
     // resolve over time, blur along the motion
     const a = this.frame & 1, step = mat4.create(), inv = mat4.create(), g = i.ghost;
     // relative to the cameras: prev = step * (rel + cam) - camPrev
-    const cam = view.pos, f = new Float32Array(TAA_BYTES / 4), put = (at: number, now: Mat4, was: Mat4) => { mat4.mul(step, was, mat4.invert(inv, now)); f.set(step, at); for (let k = 0; k < 3; k++) f[at + 12 + k] = step[k] * cam[0] + step[4 + k] * cam[1] + step[8 + k] * cam[2] + step[12 + k] - (cam[k] - view.f[68 + k]); mat4.copy(was, now); }; f[0] = this.reset ? 1 : 0; f[1] = this.opt.scale < .95 ? 1.6 : 2.4; f[2] = this.opt.width; f[3] = this.opt.height; f.set(this.smoothing[this.smooth].slice(1), 4); put(12, i.car, this.carPrev); for (const o of this.others) { const c = o.input.car; if (!o.was || o.input.jumped) mat4.copy(o.before, c); put(28 + o.id * 16, c, o.before); } if (g) { if (!this.ghostSeen) mat4.copy(this.ghostPrev, g.car); put(28 + 7 * 16, g.car, this.ghostPrev); } this.ghostSeen = !!g; this.gpu.queue.writeBuffer(this.taaBuf, 0, f); this.reset = false;
-    this.fullscreen(enc, 'taa', [v(t.hist[a]), v(t.motion), v(t.guide[a])], this.bind('taa' + a, this.taaLayout, [v(t.fogged), v(t.depth), v(t.hist[1 - a]), this.taaBuf, v(t.guide[1 - a])]));
+    const cam = view.pos, f = new Float32Array(TAA_BYTES / 4), put = (at: number, now: Mat4, was: Mat4) => { mat4.mul(step, was, mat4.invert(inv, now)); f.set(step, at); for (let k = 0; k < 3; k++) f[at + 12 + k] = step[k] * cam[0] + step[4 + k] * cam[1] + step[8 + k] * cam[2] + step[12 + k] - (cam[k] - view.f[68 + k]); mat4.copy(was, now); }; f[0] = this.reset ? 1 : 0; f[1] = this.opt.scale < .95 ? 1.6 : 2.4; f[2] = this.opt.width; f[3] = this.opt.height; f.set(this.smoothing[this.smooth].slice(1), 4); f[10] = this.ways ? 1 : 0; put(12, i.car, this.carPrev); for (const o of this.others) { const c = o.input.car; if (!o.was || o.input.jumped) mat4.copy(o.before, c); put(28 + o.id * 16, c, o.before); } if (g) { if (!this.ghostSeen) mat4.copy(this.ghostPrev, g.car); put(28 + 7 * 16, g.car, this.ghostPrev); } this.ghostSeen = !!g; this.gpu.queue.writeBuffer(this.taaBuf, 0, f); this.reset = false;
+    this.fullscreen(enc, 'taa', [v(t.hist[a]), v(t.motion), v(t.guide[a])], this.bind('taa' + a, this.taaLayout, [v(t.fogged), v(t.depth), v(t.hist[1 - a]), this.taaBuf, v(t.guide[1 - a]), v(this.ways ?? this.white)]));
     const sh = i.dt > 0 ? i.shutter / Math.max(i.dt, 1 / 240) : 0; this.gpu.queue.writeBuffer(this.mbBuf[0], 0, new Float32Array([sh, 9, 0, .12])); this.gpu.queue.writeBuffer(this.mbBuf[1], 0, new Float32Array([sh, 5, 1, .12]));
     this.fullscreen(enc, 'blur', [v(t.blurA)], this.bind('mb' + a, this.mbLayout, [v(t.hist[a]), v(t.motion), this.mbBuf[0]]), this.main.slot, 'clear', 'blur wide'); this.fullscreen(enc, 'blur', [v(t.world)], this.bind('mb2', this.mbLayout, [v(t.blurA), v(t.motion), this.mbBuf[1]]), this.main.slot, 'clear', 'blur fine'); for (const f of this.behind) f(enc, i, t.world);
     if (!i.cockpit || !this.car.car.sets.size) for (const f of this.over) f(enc, i, t.world, null);

@@ -14,6 +14,8 @@ import type { StageSet } from './parts';
 import { widePlants } from './wide';
 import cullCode from './wgsl/scatter_cull.wgsl?raw';
 import { Cells, type Cone } from './cells';
+import bendCode from './weather/bend.wgsl?raw';
+import { stalks } from './weather/leaves';
 import vegCode from './wgsl/scatter.wgsl?raw';
 import shadeCode from './wgsl/scatter_shade.wgsl?raw';
 import skinCode from './wgsl/near_skin.wgsl?raw';
@@ -28,13 +30,15 @@ export interface VariantMeta { kind: string; height: number; radius: number; lo:
 interface VegMeta { variants: Record<string, VariantMeta>; impostors?: any[]; bark?: { name: string; uvTile: number }[] }
 interface ScatterMeta { variants: string[]; tilt?: number[]; classes: { name: string; first: number; count: number; cell: number[] }[]; big: string[]; /** most plants of a shape that one view can hold; missing = counted here, for cells that follow each other along the road */ near?: number[]; /** cells out of sight between two others are looked through with them when they hold no more plants than this: fewer, longer ranges */ gap?: number; /** metres up to which a class is drawn */ far?: Record<string, number>; /** classes that keep their finer shapes longer: where one looks down on them from a mountain, the coarse ones look like leaves of a maple */ longer?: Record<string, number> }
 
-export interface ViewOptions { name: string; lodMin: number; lodMax: number; maxDist: number; /** smaller things (radius / distance) are left out */ minSize: number; /** finest level for plants without an impostor (4 = the fifth, a handful of triangles) */ small?: number; mask?: boolean; classes?: (name: string) => boolean; formats: GPUTextureFormat[]; frontFace?: GPUFrontFace; depthOnly?: boolean }
+export interface ViewOptions { name: string; lodMin: number; lodMax: number; maxDist: number; /** smaller things (radius / distance) are left out */ minSize: number; /** finest level for plants without an impostor (4 = the fifth, a handful of triangles) */ small?: number; mask?: boolean; classes?: (name: string) => boolean; formats: GPUTextureFormat[]; frontFace?: GPUFrontFace; depthOnly?: boolean; /** a second target says how far everything has moved since the last picture (weather/bend.wgsl) */ moved?: boolean }
 
 interface Bucket { variant: number; /** levels of detail that use it: the coarsest one also stands in for missing ones */ lods: number[]; part: PartMeta; base: number; cap: number }
+/** How easily a plant gives way to the new wind: 1 = tall grass, a birch. Whatever is not in here lies still. */
+const GIVE: Record<string, number> = { grass_tall: 1, grass_short: 1, fern: .72, bracken: .66, heather: .34, blueberry: .36, lingonberry: .28, moss: .1, spruce_edge: .75, spruce_deep: .7, young_spruce: .95, pine: .82, birch: 1.12, small_birch: 1.4, rowan: 1.25, shrub: 1.25, sapling: 1.5 };
 const RANGE = 256, STRIDE = 36, VARY = { tint0: [1.11, 1.01, .94], tint1: [.89, .99, 1.06], bright: [.82, 1.18] };
 
 export class ScatterView {
-  args!: GPUBuffer; list!: GPUBuffer; draw!: GPUBindGroup; cull: GPUBindGroup | null = null; maskTexture: GPUTexture | null = null; bundle: GPURenderBundle | null = null; ranges!: GPUBuffer; readonly rangeData = new ArrayBuffer(RANGE * 256); count = 0;
+  args!: GPUBuffer; list!: GPUBuffer; draw!: GPUBindGroup; cull: GPUBindGroup | null = null; maskTexture: GPUTexture | null = null; bundle: GPURenderBundle | null = null; /** the same into two targets, while the new wind blows */ moved: GPURenderBundle | null = null; ranges!: GPUBuffer; readonly rangeData = new ArrayBuffer(RANGE * 256); count = 0;
   constructor(readonly o: ViewOptions) {}
 }
 
@@ -67,8 +71,10 @@ export class Scatter {
       const [vb2, ib2] = await Promise.all([litter.bytes('vb'), litter.bytes('ib')]), nv = vb.byteLength / 20, ni = ib.byteLength / 4, V2 = new Uint8Array(vb.byteLength + vb2.byteLength), I2 = new Uint32Array(ni + ib2.byteLength / 4); V2.set(vb); V2.set(vb2, vb.byteLength); I2.set(new Uint32Array(ib.buffer, ib.byteOffset, ni)); new Uint32Array(ib2.buffer, ib2.byteOffset, ib2.byteLength / 4).forEach((x, i) => { I2[ni + i] = x + nv; });
       vb = V2; ib = new Uint8Array(I2.buffer); for (const [k, m] of Object.entries(litter.meta.variants)) shapes[k] = { ...m, lods: m.lods.map(l => ({ ...l, parts: l.parts.map(p => ({ ...p, first: p.first + ni })) })) };
     }
-    // the vertices of bark and stone carry the number of their texture where leaves have their translucency
-    const iu = new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength / 4); for (const m of Object.values(shapes)) { await breathe(); for (const l of m.lods) for (const p of l.parts) if (p.mat !== 'leaf' && p.tex2 === undefined) for (let i = p.first; i < p.first + p.count; i++) vb[iu[i] * 20 + 11] = p.tex ?? 255; } await breathe();
+    // the vertices of bark and stone carry the number of their texture where leaves have their translucency; leaves have no picture, so their place in it is free (weather/leaves.ts)
+    const tags = async (vb: Uint8Array, iu: Uint32Array, all: VariantMeta[]) => { for (const m of all) { await breathe(); for (const l of m.lods) for (const p of l.parts) if (p.mat === 'leaf') for (let i = p.first; i < p.first + p.count; i++) vb.fill(0, iu[i] * 20 + 16, iu[i] * 20 + 20); else if (p.tex2 === undefined) for (let i = p.first; i < p.first + p.count; i++) vb[iu[i] * 20 + 11] = p.tex ?? 255; } await breathe(); };
+    await tags(vb, new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength / 4), Object.values(shapes));
+    this.leaves = async () => { const again = await loader.pack<VegMeta>('veg/veg.pack'), [v, i] = await Promise.all([again.bytes('vb'), again.bytes('ib')]), iu = new Uint32Array(i.buffer, i.byteOffset, i.byteLength / 4), all = Object.values(again.meta.variants); await tags(v, iu, all); await stalks(v, iu, all, breathe); for (let at = 0; at < v.byteLength; at += 4e6) { d.queue.writeBuffer(this.vb, at, v as BufferSource, at, Math.min(4e6, v.byteLength - at)); await breathe(); } };
     this.vb = bufferOf(d, vb, V.VERTEX, 'veg vertices'); await breathe(); this.ib = bufferOf(d, ib, V.INDEX, 'veg indices');
     const cm = await this.gpu.flow.alone(() => shader(d, this.shared + cullCode, 'scatter cull')); this.module ??= await this.gpu.flow.alone(() => shader(d, this.code(), 'scatter')); const pl = d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.cullLayout] }), pipe = (entryPoint: string) => d.createComputePipelineAsync({ label: entryPoint, layout: pl, compute: { module: cm, entryPoint } }); [this.cullPipe, this.finishPipe] = await Promise.all([pipe('cull'), pipe('finish'), surfaces, near, ...this.views.flatMap(v => KINDS.map(k => this.pipes.ahead(...this.plan(k, v.o))))]);
   }
@@ -87,7 +93,7 @@ export class Scatter {
     const tables = (): Tables & { vf: Float32Array } => {
     const vf = new Float32Array(names.length * STRIDE), vu = new Uint32Array(vf.buffer), buckets: Bucket[] = [], metas = names.map(k => this.nearby.shape(k) ?? shapes[k] ?? null); let base = 0, missing = 0; names.forEach((name, v) => {
       const m = metas[v], o = v * STRIDE; if (!m) { missing++; vf[o + 21] = 0; return; } const more = sc.meta.longer?.[sc.meta.classes[cls[v]].name] ?? 1, u = m.lods.map((l, k) => k > 0 ? l.until * more : l.until), last = m.lods.length - 1, tree = m.impostor != null, far = this.maxDist[sc.meta.classes[cls[v]].name] ?? m.far ?? u[last] ?? 100, tone = m.vary ?? VARY;
-      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, sc.meta.far?.[sc.meta.classes[cls[v]].name] ?? 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, m.thin ?? 0, ...tone.tint1, 0, ...tone.bright, 0, 0], o + 20);
+      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, sc.meta.far?.[sc.meta.classes[cls[v]].name] ?? 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, m.thin ?? 0, ...tone.tint1, GIVE[m.kind] ?? 0, ...tone.bright, 0, 0], o + 20);
       for (let l = 0; l < 4; l++) {
         if (l < 3 && l > last) { vu[o + 12 + l] = vu[o + 12 + last]; vu[o + 16 + l] = vu[o + 16 + last]; for (let k = 0; k < vu[o + 16 + last]; k++) buckets[vu[o + 12 + last] + k].lods.push(l); continue; }
         const parts = l < 3 ? m.lods[l].parts : tree ? [{ mat: 'impostor' as Mat, zlo: 0, zhi: m.height, first: 0, count: 6 }] : m.lods[3]?.parts ?? []; vu[o + 12 + l] = buckets.length; vu[o + 16 + l] = parts.length;
@@ -124,7 +130,7 @@ export class Scatter {
 
   /** The lists of a view are as long as the stage needs them. */
   private setup(v: ScatterView) {
-    const d = this.gpu.device, U = GPUBufferUsage, P = this.now; if (!P) return; v.args?.destroy(); v.list?.destroy(); v.ranges?.destroy(); v.bundle = null; v.args = d.createBuffer({ size: P.argsInit.byteLength, usage: U.STORAGE | U.INDIRECT | U.COPY_DST | U.COPY_SRC, label: v.o.name + ' args' }); v.list = d.createBuffer({ size: Math.max(16, P.listSize * 4), usage: U.STORAGE, label: v.o.name + ' list' }); v.ranges = d.createBuffer({ size: v.rangeData.byteLength, usage: U.UNIFORM | U.COPY_DST });
+    const d = this.gpu.device, U = GPUBufferUsage, P = this.now; if (!P) return; v.args?.destroy(); v.list?.destroy(); v.ranges?.destroy(); v.bundle = v.moved = null; v.args = d.createBuffer({ size: P.argsInit.byteLength, usage: U.STORAGE | U.INDIRECT | U.COPY_DST | U.COPY_SRC, label: v.o.name + ' args' }); v.list = d.createBuffer({ size: Math.max(16, P.listSize * 4), usage: U.STORAGE, label: v.o.name + ' list' }); v.ranges = d.createBuffer({ size: v.rangeData.byteLength, usage: U.UNIFORM | U.COPY_DST });
     v.draw = d.createBindGroup({ layout: this.drawLayout, entries: [P.inst, v.list, P.variantBuf, P.sd].map((buffer, binding) => ({ binding, resource: { buffer } })) }); this.setMask(v, v.maskTexture);
   }
   /** Picture of the windows for the cockpit: 1 = open. */
@@ -145,19 +151,23 @@ export class Scatter {
     pass.setBindGroup(1, v.cull!, [0]); pass.setPipeline(this.finishPipe); pass.dispatchWorkgroups(Math.ceil(P.buckets.length / 64));
   }
 
-  private code() { return this.shared + vegCode + shadeCode + skinCode + nearCode; }
-  private plan(kind: Kind, o: ViewOptions): [string, () => GPURenderPipelineDescriptor] { const name = `${kind} ${o.formats} ${o.frontFace} ${o.depthOnly}`; return [name, () => this.descriptor(name, kind, o)]; }
+  /** The programs that also write down how far everything has moved. They are built when the new wind blows for the first time, and every leaf learns then where its stalk is (.7 s, beside the game); true = all is there. */
+  get movers(): boolean { if (this.moving === undefined) { this.moving = false; Promise.all([this.leaves?.().catch(e => console.warn('the leaves stay still:', String(e))), ...this.views.filter(v => v.o.name === 'main').flatMap(v => KINDS.map(k => this.pipes.ahead(...this.plan(k, this.twice(v.o)))))]).then(() => { this.moving = true; }, e => console.warn('the new wind will smear:', String(e))); } return this.moving; }
+  private moving?: boolean; private leaves?: () => Promise<void>; private twice = (o: ViewOptions): ViewOptions => ({ ...o, formats: [...o.formats, HDR], moved: true });
+
+  private code() { return this.shared + bendCode + vegCode + shadeCode + skinCode + nearCode; }
+  private plan(kind: Kind, o: ViewOptions): [string, () => GPURenderPipelineDescriptor] { const name = `${kind} ${o.formats} ${o.frontFace} ${o.depthOnly}${o.moved ? ' moved' : ''}`; return [name, () => this.descriptor(name, kind, o)]; }
   private descriptor(label: string, kind: Kind, o: ViewOptions): GPURenderPipelineDescriptor {
     const d = this.gpu.device; this.module ??= shader(d, this.code(), 'scatter'); const targets = o.formats.map(format => ({ format }));
     const near = isNear(kind), buffers: GPUVertexBufferLayout[] = near ? [NEAR_VERTEX] : [{ arrayStride: 20, attributes: [{ shaderLocation: 0, offset: 0, format: 'unorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x2' }, { shaderLocation: 2, offset: 10, format: 'unorm8x2' }, { shaderLocation: 3, offset: 12, format: 'unorm8x4' }, { shaderLocation: 4, offset: 16, format: 'float16x2' }] }];
-    const name = kind === 'impostor' ? 'imp' : kind, vs = name + '_vertex', fs = !o.depthOnly ? name + '_fragment' : kind === 'impostor' || kind === 'card' ? name + '_depth' : '';
+    const name = kind === 'impostor' ? 'imp' : kind, vs = name + '_vertex', fs = !o.depthOnly ? name + (o.moved ? '_moved' : '_fragment') : kind === 'impostor' || kind === 'card' ? name + '_depth' : '';
     return { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.drawLayout, near ? this.nearLayout : this.matLayout] }), vertex: { module: this.module, entryPoint: vs, buffers: kind === 'impostor' ? [] : buffers }, ...(fs ? { fragment: { module: this.module, entryPoint: fs, targets: o.depthOnly ? [] : targets } } : {}), primitive: { topology: 'triangle-list', cullMode: kind === 'solid' || kind === 'scan' ? 'back' : 'none', frontFace: o.frontFace ?? 'ccw' }, depthStencil: depthState() };
   }
   private module?: GPUShaderModule;
 
   /** Record the draws of a view once; the numbers of instances come from the graphics card. */
-  bundle(v: ScatterView, frame: GPUBindGroup, offsets: number[]): GPURenderBundle {
-    const o = v.o, e = this.gpu.device.createRenderBundleEncoder({ colorFormats: o.formats, depthStencilFormat: DEPTH, label: o.name }); e.setBindGroup(0, frame, offsets); e.setBindGroup(1, v.draw); const N = this.nearby;
+  bundle(v: ScatterView, frame: GPUBindGroup, offsets: number[], moved = false): GPURenderBundle {
+    const o = moved ? this.twice(v.o) : v.o, e = this.gpu.device.createRenderBundleEncoder({ colorFormats: o.formats, depthStencilFormat: DEPTH, label: o.name }); e.setBindGroup(0, frame, offsets); e.setBindGroup(1, v.draw); const N = this.nearby;
     for (const kind of KINDS) { let set = false; const near = isNear(kind); if (near && !this.nearMaterial) continue; this.now!.buckets.forEach((b, i) => {
       if (kindOf(b.part.mat) !== kind || !b.lods.some(l => l >= Math.min(o.lodMin, 2) && Math.min(l, 3) <= o.lodMax)) return; if (!set) { e.setPipeline(this.pipes.get(...this.plan(kind, o))); e.setBindGroup(2, near ? this.nearMaterial! : N.models.bark && this.material2 ? this.material2 : this.material); if (kind !== 'impostor') { e.setVertexBuffer(0, near ? N.vb! : this.vb); e.setIndexBuffer(near ? N.ib! : this.ib, 'uint32'); } set = true; }
       if (kind === 'impostor') e.drawIndirect(v.args, i * 20); else e.drawIndexedIndirect(v.args, i * 20);

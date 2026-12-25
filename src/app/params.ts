@@ -15,6 +15,8 @@
  *   ?race=ABC234                    the room of an online race; without a code a new room
  *   ?race=ABC234&contact=off        can the cars touch each other in a new room: on, off
  *   …&lights=1                      the lamps of the own car are on (0 = off); without it as the light of the stage wants it
+ *   …&wind=now                      the wind that the game has always had, whatever F10 says; new = the new one; 8 = the new one with 8 m/s
+ *   …&downpour=now                  the rain that the game has always had, whatever F10 says; new = the new one; 50 = the new one with 50 mm an hour. How much of it falls on this stage says rain=0 … 1
  *   …&dof=1                         depth of field in every picture (0 = never)
  *   ?s=300&dmg=front:12,left:6:.3   the car that stands there has just been hit (blows: Damage.strike in src/damage/model.ts)
  */
@@ -23,6 +25,7 @@ import { lightId, type LightId } from '../world/lights.ts';
 import { cleanCode } from '../net/code.ts';
 import { contactOf, type Contact } from '../net/contact.ts';
 import { STAGES, type StageId } from '../world/stages.ts';
+import { rainOf, windOf, type Rain, type Wind } from '../render/weather/tuned.ts';
 
 export interface Params {
   /** frame of the film, 1 …, or null = game */
@@ -39,7 +42,7 @@ export interface Params {
   /** another car than the one that players have */
   drive: Driving | null;
   /** strength of the sun, rain, fog, motion blur, coarseness of the plants instead of the values of the stage */
-  sun: number | null; rain: number | null; fog: number | null; mb: number | null; lod: number | null; grain: number | null; /** strengths of contact shadows and ambient occlusion */ shadows: number | null; ao: number | null; /** the lamps of the own car */ lights: boolean | null; /** first or second models of stones, logs, leaves, ferns, whatever F10 says */ models: 'old' | 'new' | null; /** depth of field: 1 = always, 0 = never, else as in the game */ dof: number | null;
+  sun: number | null; rain: number | null; fog: number | null; mb: number | null; lod: number | null; grain: number | null; /** strengths of contact shadows and ambient occlusion */ shadows: number | null; ao: number | null; /** the lamps of the own car */ lights: boolean | null; /** first or second models of stones, logs, leaves, ferns, whatever F10 says */ models: 'old' | 'new' | null; /** the wind and the rain, whatever F10 says */ wind: Partial<Wind> | null; downpour: Partial<Rain> | null; /** depth of field: 1 = always, 0 = never, else as in the game */ dof: number | null;
   /** pictures until window.__ready; in the film mode the last picture stays */
   frames: number; live: boolean;
   /** every picture advances the time by 1 / step seconds, however long it takes */
@@ -75,6 +78,6 @@ export function readParams(search = location.search): Params {
   const film = num('film') ?? (q.has('shot') ? num('f') ?? 1 : null), still = film !== null, drives = on('auto', false) || q.has('keys') || q.has('s');
   return {
     film, shot: q.get('shot') ?? 'hero', stage: pick('stage', Object.keys(STAGES)), light: lightId(q.get('light')), s: num('s'), auto: on('auto', false), keys: q.get('keys'), cam: pick('cam', CAMS), ui: on('ui', !still), stats: on('stats', false), audio: on('audio', !still), w: num('w'), h: num('h'), scale: num('scale') ?? (still ? 1 : null), quality: pick('quality', QUALITIES), drive: pick('drive', DRIVINGS),
-    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), shadows: num('shadows'), ao: num('ao'), lights: q.has('lights') ? on('lights', true) : null, models: pick('models', ['old', 'new'] as const), dof: num('dof'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), race: q.has('race') ? cleanCode(q.get('race')) : null, contact: contactOf(q.get('contact')), car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), store: on('store', !still && !on('test', false)), test: still || drives || q.has('step') || on('test', false),
+    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), shadows: num('shadows'), ao: num('ao'), lights: q.has('lights') ? on('lights', true) : null, models: pick('models', ['old', 'new'] as const), wind: windOf(q.get('wind')), downpour: rainOf(q.get('downpour')), dof: num('dof'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), race: q.has('race') ? cleanCode(q.get('race')) : null, contact: contactOf(q.get('contact')), car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), store: on('store', !still && !on('test', false)), test: still || drives || q.has('step') || on('test', false),
   };
 }

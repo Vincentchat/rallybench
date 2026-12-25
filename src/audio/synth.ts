@@ -59,7 +59,7 @@ export class Synth {
 
   /** Runs everything once before it is heard, so that the first seconds are not computed by unprepared code. */
   private warm() {
-    const row = new Float32Array(C.size), l = new Float32Array(BLOCK), r = new Float32Array(BLOCK); row[C.master] = row[C.engine] = row[C.effects] = 1; row[C.ly] = -6; row[C.rx] = 1; row[C.lz] = 2; row[C.gear] = 3; row[C.boost] = .9; row[C.rain] = .8; row[C.wiper] = .5; for (let i = 0; i < 4; i++) { row[C.load + i] = row[C.touch + i] = 1; row[C.shake + i] = .2; row[C.dirt + i] = .3; row[C.pool + i] = .4; }
+    const row = new Float32Array(C.size), l = new Float32Array(BLOCK), r = new Float32Array(BLOCK); row[C.master] = row[C.engine] = row[C.effects] = 1; row[C.ly] = -6; row[C.rx] = 1; row[C.lz] = 2; row[C.gear] = 3; row[C.boost] = .9; row[C.rain] = .8; row[C.pour] = .4; row[C.wiper] = .5; for (let i = 0; i < 4; i++) { row[C.load + i] = row[C.touch + i] = 1; row[C.shake + i] = .2; row[C.dirt + i] = .3; row[C.pool + i] = .4; }
     for (let k = 0; k < 120; k++) { row[C.rpm] = 3000 + 40 * k; row[C.speed] = 10 + .1 * k; row[C.throttle] = k % 40 < 25 ? 1 : 0; row[C.inside] = k % 30 < 15 ? 1 : 0; this.post(row, k % 10 ? [] : [EV.knock, .6, 0, k & 3, EV.splash, .5, 0, 1], k / 60); for (let b = 0; b < 6; b++) this.render(l, r); }
     // the crash by itself: nothing of it may be left in the filters of the others
     for (let k = 0; k < 160; k++) { if (k % 40 === 0) for (const [type, what] of [[EV.crunch, MADE.tree], [EV.scrape, MADE.stone], [EV.shatter, ID.doorL], [EV.torn, ID.bumperF]]) this.crash.event(type, .8, 0, what); this.crash.frame(this.x); }

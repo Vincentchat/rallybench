@@ -31,9 +31,9 @@ export class Sound {
   rest() { this.stopped = true; this.phase = ''; this.audio?.setPaused(true); }
 
   /** Once per picture, after the game. held = the replay stands still. */
-  update(g: Heard, hud: HudState, dt: number, held: boolean, wiperPhase?: number, others: readonly Opponent[] = []) {
+  update(g: Heard, hud: HudState, dt: number, held: boolean, wiperPhase?: number, others: readonly Opponent[] = [], wind = 0, pour?: number) {
     const A = this.audio, old = this.phase, ph = hud.phase; if (!A) return; if (ph !== old) { this.phase = ph; this.volume(); } const stop = ph === 'pause' || held; if (stop !== this.stopped) { this.stopped = stop; A.setPaused(stop || this.hidden); } if (stop) return;
-    const v = g.view, mode = v.mode === 'trackside' && v.shot === 'cabin' ? 'cockpit' : v.mode; if (v.cut) this.ears.look(mode, v.matrix, g.car, 0); A.setSolids(g.track?.solids ?? null); A.setRoad(g.track && !g.track.stage.film ? g.track : null); A.update(g.car, g.events, g.weather, this.ears.look(mode, v.matrix, g.car, dt, wiperPhase), dt, g.damage);
+    const v = g.view, mode = v.mode === 'trackside' && v.shot === 'cabin' ? 'cockpit' : v.mode; if (v.cut) this.ears.look(mode, v.matrix, g.car, 0); A.setSolids(g.track?.solids ?? null); A.setRoad(g.track && !g.track.stage.film ? g.track : null); A.update(g.car, g.events, g.weather, this.ears.look(mode, v.matrix, g.car, dt, wiperPhase, wind, pour), dt, g.damage);
     A.others(others.filter(o => !o.quiet).map(o => { const ears = this.far[o.id] ??= new Ears(); if (v.cut) ears.look('free', v.matrix, o.car, 0); return { id: o.id, car: o.car, events: o.events, damage: o.damage, view: ears.look('free', v.matrix, o.car, dt, 0) }; }), dt, v.cut);
     // ---- the clock: five seconds, go, splits, finish
     if (ph === 'countdown') { const n = Math.max(0, Math.ceil(hud.countdown)); if (old === 'countdown' && n !== this.count) A.beep(n ? 'count' : 'go'); else if (old !== 'countdown' && old !== 'pause') A.beep('count'); this.count = n; }

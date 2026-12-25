@@ -1,6 +1,6 @@
 # The land beside the road: what to do
 
-Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**.
+Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs, and the new wind of step 6, which waits for Vincent's yes. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**.
 
 **Start here:** on the other computer [what it needs and how we work](#for-the-other-computer), then wind and rain in [weather.md](weather.md), with a [prompt to start with](weather.md#prompt-to-start-with).
 

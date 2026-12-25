@@ -14,7 +14,7 @@ export interface PanelHooks {
   cover(on: boolean): void;
   settings(): Settings; /** keep = like on the settings page, else only for this visit */ change(s: Settings, keep?: boolean): void;
   /** what makes the pictures; draw them again, the game may stand still */
-  frame(): FrameBuilder; renderer(): Renderer; redraw(): void;
+  frame(): FrameBuilder; renderer(): Renderer; redraw(): void; /** wind and rain go on although the game stands still */ breathe(on: boolean): void;
   /** the free camera is out: the game stands still anyway */
   flying(): boolean;
 }
@@ -25,6 +25,8 @@ export interface Page {
   open(): void; close(): void; paint(): void;
   /** where the cursor begins */
   first(): HTMLElement;
+  /** F9 is pressed (true) or let go: the old state for a moment, to compare with */
+  hold?(on: boolean): void;
 }
 /** What the menu does for its pages. */
 export interface Frame { hide(): void; /** the menu has stopped a drive */ paused(): boolean }

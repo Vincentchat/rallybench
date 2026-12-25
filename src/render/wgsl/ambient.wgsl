@@ -119,6 +119,7 @@ fn sky_color(dir: vec3f) -> vec3f {
     c = (textureSampleLevel(skyMap, linearRepeat, uv, 0.0).rgb + sun_glow(dir)) * closed_gain();
   }
   if (w > 0.0) { c = mix(c, evening_sky(dir), w); }
+  if (F.veil.z > 0) { return rain_sky(c * F.sky, dir); }                                            // behind the new rain
   return c * F.sky;
 }
 /** The sky as the camera sees it. */
@@ -182,7 +183,9 @@ struct Fog { amount: f32, sky: vec3f, sun: vec3f }
 fn fog_between(eye: vec3f, p: vec3f) -> Fog {
   let w = evening(); let v = p - eye; let len = max(length(v), 1e-4); let dir = v / len; let l = min(len, 900.0); let a = p - dir * l;
   let e0 = exp(p.z * -.2); let e1 = exp(a.z * -.2); var depth = (.0006 + .0009 * (e0 + e1 + 4.0 * sqrt(e0 * e1)) / 6.0) * l; if (w > 0.0) { depth *= mix(1.0, A.air.w, w); if (A.airSun.w > 0) { depth += ground_mist(p, dir, l) * (w * (1.0 - A.s.w) * A.airSun.w); } }
-  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); f.sky = mix(vec3f(.62, .665, .70), A.air.rgb, w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
+  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); var open = o * sqrt(sqrt(o)) * .93 + .035; var wet = 0.0;
+  if (F.veil.x > 0) { let r = rain_depth(eye, dir, len); f.amount = 1.0 - exp(-depth * F.fog - r.x); wet = r.x / (depth * F.fog + r.x + 1e-5); open = mix(open, sqrt(open) * .37 * (1.3 - .45 * F.pour.y) * r.y, wet); }       // the new rain lets less light through, and is lit by the sky above it
+  f.sky = mix(vec3f(.62, .665, .70), A.air.rgb, w) * (open * F.sky); if (wet > 0) { f.sky *= vec3f(1 - .02 * wet, 1, 1 + .05 * wet); }
   let c = max(dot(dir, F.sunDir), 0.0); let c2 = c * c; let c4 = c2 * c2; let c8 = c4 * c4; f.sun = (sun_tint() * haze() + A.airSun.rgb * w) * (pow(o, .8) * (c8 * c8 * c8 * c2 * 2.6 + c4 * c * .55 + .06)); return f;
 }
 
