@@ -1,6 +1,6 @@
 # The land beside the road: what to do
 
-Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). Nothing in here is built yet. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**.
+Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**.
 
 **Start here:** on the other computer [what to take along](#for-the-other-computer), then wind and rain in [weather.md](weather.md).
 
@@ -26,7 +26,7 @@ Both work on `scatter.ts` and the plant shaders: 5 adds a material (`scatter_sha
 
 | # | Step | Needs | Done when |
 | --- | --- | --- | --- |
-| 5 | **Four repairs** in today's look: stones, logs, leaves, ferns | scans from Fab or CC0, a leaf material with textures | each of the four holds beside a photo in the free camera; nothing else has changed |
+| 5 | **Four repairs** in today's look: stones, logs, leaves, ferns. **Built**, see [below](#what-was-built) | free scans (CC0), a leaf material with textures | each of the four holds beside a photo in the free camera; nothing else has changed |
 | 6 | **Wind**, and the page *Weather* in F10 | shader | [weather.md](weather.md#6-wind) |
 | 7 | **Rain**, up to pouring | shader, one small simulation in Blender | [weather.md](weather.md#7-rain) |
 | 8 | **A second theme: summer** | | |
@@ -43,6 +43,35 @@ Both work on `scatter.ts` and the plant shaders: 5 adds a material (`scatter_sha
 * Every step ends as always: a sheet of the fixed cameras by day **and** evening, new times, its rows on the settings page.
 
 ## 5. Four repairs
+
+### What was built
+
+Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or stones, wood, leaves and ferns one by one. New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
+
+| | Made of |
+| --- | --- |
+| Stones at the edge | nine shapes by formula, rounded and bitten, with four pictures of hewn granite projected on them, moss at the foot. When one is knocked over, soil shows on the part that was in the ground |
+| Boulders, small stones | the seven rocks of one scan, brought into the box of the old model; from near they get the grain of a second scan |
+| Logs, stumps, sticks | five scans; moss grows on them in patches |
+| Leaves on the ground | photos of leaves on curled cards of 48, 8 and 2 triangles, front and back |
+| Ferns, bracken | drawn fronds (green, yellow, brown) on bent cards; light shines through |
+
+* **Files:** `public/assets/veg/near.pack`, `near_base.avif`, `near_nrm.avif`, 16 MB together. Seven layers of 2048 x 2048: rocks, posts, trunks, stumps, green, moss, grain.
+* **Making them again:** `node pipeline/veg/fetch.mjs` (scans, once), then `node pipeline/veg/near.mjs`, about a minute and a half. `near.mjs green` makes only the leaves and ferns again. The drawn pictures lie in `pipeline/veg/fronds` and `pipeline/veg/faces`.
+* **In the program:** `nearby.ts` loads them, `scatter.ts` and `stones.ts` draw them; `near_skin.wgsl` (rock, wood, moss), `scatter_near.wgsl` (leaves, ferns), `stones.wgsl`. Not to be mixed up with `near.ts` and `near.wgsl`, the contact shadows.
+* **Looking at them:** `node tools/closeup.mjs all pair=1 light=evening` takes every one from near, old and new. `node tools/cameras.mjs both "off=&models=old"` compares whole pictures. `node test/stones.test.ts`: the new stones stand where the old ones stood, as large as they were.
+
+**Cost** on the graphics card, old and new in turns, Granlia by day at 1920 x 1080 on an RTX 2070:
+
+| | Low | High | Ultra |
+| --- | --- | --- | --- |
+| From behind, bracken on the bank | 7.4 → 8.2 ms | 10.1 → 10.1 | 23.9 → 24.0 |
+| Among ferns | 5.8 → 6.3 | 8.5 → 9.0 | 22.4 → 23.0 |
+| From behind, row of stones | 6.7 → 6.8 | 9.2 → 9.6 | 21.8 → 22.1 |
+
+**What is not perfect:** the moss repeats every 45 cm. The trees next to them still have plain leaves, and beside the new ferns one sees it more than before. The boulders have no picture for the distance; their last level has 16 to 28 triangles instead.
+
+### What was planned
 
 **Rule:** same names, same places, same sizes. Then trunks, stones and logs stop the car where they did, best times stay, and no stage needs a new bake.
 
@@ -74,18 +103,19 @@ Both work on `scatter.ts` and the plant shaders: 5 adds a material (`scatter_sha
 
 ### What is real PBR today
 
-The light is physically based almost everywhere: GGX, Fresnel and split sum in `brdf.wgsl`. The surfaces are not all as good as that. Read from the code on 25 December 2026.
+The light is physically based almost everywhere: GGX, Fresnel and split sum in `brdf.wgsl`. The surfaces are not all as good as that. Read from the code on 25 December 2026, with the new models of step 5.
 
 | | Colour | Normal | Roughness | What is missing |
 | --- | --- | --- | --- | --- |
 | Car, cabin, driver | picture | picture | picture, metal too | nothing |
 | Signs, posts, poles, timber | picture | picture | picture, metal and occlusion too | mirrors only a very coarse surrounding, so metal looks dull |
-| Stones at the edge | that of concrete | that of concrete | that of concrete | granite |
+| Stones at the edge | picture of granite | baked from the shape | picture | nothing |
 | Road | picture | picture | worked out per pixel: water, dirt, repairs | nothing important |
 | Forest floor, verge | scan | from the height of the scan | noise | roughness of the scans |
-| Bark, boulders, logs | picture | from the height of the scan | one number per corner | roughness; one single rock for all boulders |
-| Leaves, grass, ferns, berries | **one colour per corner** | none | one number per corner | everything: this is what the leaf material is for |
-| Leaves on the ground | **one colour per corner** | none | one number | the same |
+| Boulders, logs, stumps, sticks, moss | picture | picture | picture | nothing |
+| Bark of the trees | picture | from the height of the scan | one number per corner | roughness |
+| Ferns, leaves on the ground | picture | picture | picture, and how much light passes through | nothing |
+| Leaves of the trees, grass, berries | **one colour per corner** | none | one number per corner | everything: the leaf material is there now, step 8 uses it |
 | Trees far away | picture | picture | picture | shine of the sun |
 
 * **Roughness of the scans is cheap.** The Poly Haven scans of ground and bark come with it, our packs leave it out (`pipeline/road/textures.py`, `pipeline/veg/bark.py`). The normal picture of the ground has a free channel. Do it together with the boulders of step 5; it changes the shine of the ground a little, so compare in F10 or with the fixed cameras first.
@@ -354,6 +384,6 @@ The last one makes the pictures that every later step is compared with. Times fr
 
 * His description of the grass is short. How many cards per m² he draws, and what they cost, he has not said; he has announced more videos.
 * The formula of 8b and the filling of 8c are ideas that fit our code. Neither has been tried.
-* No model was downloaded yet. Those of Poly Haven and ambientCG I have seen as small pictures, those of Fab partly by name only.
+* Nothing from Fab was downloaded yet, and I know some of it by name only. Step 5 did without it.
 * Whether the tree packs load in Unreal 5.9 has not been tried.
 * DreamP's times come from its own notes and were not measured again.

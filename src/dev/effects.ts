@@ -4,7 +4,7 @@ import { h } from '../ui/dom';
 import { LEVELS, ROWS, valueOf, withLevel, withSwitch, withValue, type Row } from '../ui/settings';
 import { addCube, parseCube } from '../render/post/cube';
 import type { FilmLook } from '../render/post/looks';
-import { BARE, CURVES, HOOD, LENS, NEUTRAL, SAVED, TUNED, keep, placeOf, putBack, sameGrade, unsaved, write, type Curve, type Focus, type Grade, type Zone } from '../render/post/tuned';
+import { BARE, CURVES, HOOD, LENS, NEUTRAL, SAVED, SECOND, TUNED, keep, placeOf, putBack, sameGrade, unsaved, write, type Curve, type Focus, type Grade, type Models, type Zone } from '../render/post/tuned';
 import { button, choice, copy, flip, sheet, slider, tabs, textBox, type Dial, type Page, type Paint, type PanelHooks } from './kit';
 
 /** tools/looks_server.ts; only the dev server has it. */
@@ -23,8 +23,9 @@ const CURVE: Record<Curve, string> = { film: 'Film', agx: 'AgX', punchy: 'AgX pu
 const ZONES = [['all', 'All'], ['dark', 'Shadows'], ['mid', 'Midtones'], ['bright', 'Highlights']] as const;
 type ZoneKey = typeof ZONES[number][0];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-/** What a page changes: the look of one light and view, the shadows of a light, the lens, or only settings. */
-type Scope = 'place' | 'light' | 'lens' | 'player';
+/** What a page changes: the look of one light and view, the shadows of a light, the lens, what stands in the world, or only settings. */
+type Scope = 'place' | 'light' | 'lens' | 'world' | 'player';
+const MODELS: readonly (readonly [keyof Models, string, string])[] = [['stones', 'Stones', 'At the edge of the road, boulders and small ones.'], ['logs', 'Wood', 'Logs, stumps and sticks.'], ['leaves', 'Leaves', 'On the ground and on the road.'], ['ferns', 'Ferns', 'Bracken too.']];
 
 /** Colour wheel. The nearer to its middle, the finer: the way out is the root of the strength. */
 function wheel(paint: Paint, title: string, get: () => Zone, set: (z: Partial<Zone>) => void): HTMLElement {
@@ -118,6 +119,11 @@ export function effectsPage(on: PanelHooks): Page {
   const sunny = () => F().input.sun > 0, isOn = (key: 'contacts' | 'occlusion') => { const r = ROWS.find(q => q.key === key) as Extract<Row, { kind: 'level' }>; return r.shown!(on.settings()); };
   const shade = (p: Paint, k: 'contact' | 'ao', title: string, max: number) => { const base = () => F().plain[k], by = () => TUNED.shade[F().set]?.[k] ?? 0; return slider(p, { title, min: 0, max, step: .02 }, { get: () => Math.min(max, Math.max(0, base() + by())), set: x => { const d = x - base(); setShade(k, Math.abs(d) < .01 ? 0 : d); }, changed: () => !!by(), reset: () => setShade(k, 0) }); };
   page('Shadows', 'light', '', p => [head('Contact shadows'), ...only(p, () => !isOn('contacts') ? 'Switched off below.' : sunny() ? '' : 'No sun at this place, so there are none, here and in the game. Weather Clear has them everywhere.', shade(p, 'contact', 'Strength', 1)), setting(p, 'contacts'), head('Ambient occlusion'), ...only(p, () => isOn('occlusion') ? '' : 'Switched off below.', shade(p, 'ao', 'Strength', 2)), setting(p, 'occlusion'), head('Others'), setting(p, 'shadows'), setting(p, 'beams')], [], { reset: () => { setShade('contact', 0); setShade('ao', 0); }, changed: () => !!TUNED.shade[F().set] });
+  const kinds = Object.keys(SECOND) as (keyof Models)[], setModels = (q: Partial<Models>) => { TUNED.models = { ...TUNED.models, ...q }; touch(); }, every = (v: boolean) => setModels(Object.fromEntries(kinds.map(k => [k, v]))), models = () => { const n = kinds.filter(k => TUNED.models[k]).length; return n === kinds.length ? 'new' : n ? '' : 'old'; };
+  page('Models', 'world', 'Old and new stand at the same places in the same sizes. Only the picture changes.', p => [
+    choice<string>(p, 'All of them', [['old', 'Old'], ['new', 'New']], { get: models, set: v => every(v === 'new'), changed: () => models() !== 'new' }), head('One by one'),
+    ...MODELS.map(([k, title, help]) => choice(p, title, [[false, 'Old'], [true, 'New']] as const, { get: () => TUNED.models[k], set: v => setModels({ [k]: v }), changed: () => TUNED.models[k] !== SECOND[k] }, help)),
+  ], [], { reset: () => setModels(SECOND), changed: () => kinds.some(k => TUNED.models[k] !== SECOND[k]) });
   page('Quality', 'player', 'The same as Settings, Graphics. Kept on this computer.', p => [setting(p, 'quality'), setting(p, 'maxPixels'), setting(p, 'renderScale'), setting(p, 'fps'), ...ROWS.filter(r => r.group === 'Quality' && r.key !== 'shadows' && r.key !== 'contacts' && r.key !== 'occlusion' && r.key !== 'beams').map(r => setting(p, r.key))]);
 
   // ---- around them
@@ -137,7 +143,7 @@ export function effectsPage(on: PanelHooks): Page {
   const seen = () => `${F().place} ${F().hood} ${sunny()} ${soft()}`;
   function paint() {
     const s = sheets[tab], dirty = unsaved(), m = moved(), g = TUNED.grade[F().place], to = other(); for (const f of s.paint) f(); json.hidden = true; shown = seen();
-    line.hidden = s.scope === 'player'; where.textContent = s.scope === 'lens' ? F().hood ? 'Hood view' : 'Every view but the hood' : `${cap(F().set)} light, ${s.scope === 'light' ? 'every view' : inside() ? 'in the car' : 'from outside'}`; both.hidden = s.scope !== 'place'; both.textContent = inside() ? 'Same outside' : 'Same in the car'; both.disabled = JSON.stringify([m, g]) === JSON.stringify([TUNED.look[to], TUNED.grade[to]]);
+    line.hidden = s.scope === 'player'; where.textContent = s.scope === 'world' ? 'Every light, every view' : s.scope === 'lens' ? F().hood ? 'Hood view' : 'Every view but the hood' : `${cap(F().set)} light, ${s.scope === 'light' ? 'every view' : inside() ? 'in the car' : 'from outside'}`; both.hidden = s.scope !== 'place'; both.textContent = inside() ? 'Same outside' : 'Same in the car'; both.disabled = JSON.stringify([m, g]) === JSON.stringify([TUNED.look[to], TUNED.grade[to]]);
     state.textContent = note || (dirty ? 'Not saved yet. A reload forgets it.' : 'As it is saved in the game.'); state.classList.toggle('on', dirty || !!note); hold.textContent = dirty ? 'Hold: as saved' : 'Hold: untouched'; hold.disabled = !dirty && JSON.stringify(write(SAVED)) === '{}';
     resetPage.textContent = 'Reset ' + s.name; resetPage.hidden = s.scope === 'player'; resetPage.disabled = !s.changed(); back.disabled = save.disabled = !dirty; save.classList.toggle('main', dirty); sheets.forEach((q, i) => bar.all[i].classList.toggle('changed', q.changed()));
   }

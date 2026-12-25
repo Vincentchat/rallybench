@@ -67,6 +67,9 @@ One *set* = one `.pack` + its atlas pictures. Sets: `cabin`, `driver`, `wheel`, 
   Trees are cut into slices of 2–3 m height (`zlo`, `zhi`), because from the cockpit only the lowest part of near trees is in the picture. `until` = suggested distance in metres at which the next LOD takes over.
 * `veg/bark_base.avif`, `veg/bark_nrm.avif`: square tiles stacked vertically (one tile per layer), `meta.bark = [{name, uvTile}]`.
 
+**`veg/near.pack`**: second models of stones, logs, leaves and ferns ([nature.md](nature.md#what-was-built)). Like `veg.pack`, with these differences: byte 11 = layer (low 3 bits) and moss or light that comes through (5 bits); bytes 12–15 = tint (sRGB 188 = as in the picture) and roughness (128 = as in the picture); bytes 16–19 = unorm16x2, place in the layer. `meta.variants[name].group` = `stones | logs | leaves | ferns | posts`; names are those of `veg.pack`, `posts` are the nine stones at the edge of the road. `meta.layers` = names of the layers.
+`veg/near_base.avif`: colour, A = height or cover. `veg/near_nrm.avif`: normal xy, B = roughness, A = hollows or light that comes through. Layers of 2048 x 2048, stacked vertically.
+
 **Impostors** for distances from about 45 m: `veg/imp_base.avif` … as pages, `meta.impostors[id] = {page, x, y, w, h, views, azimuth0, lo:[3], size:[3], center:[3], radius}`.
 `views` = 8 pictures from the side (elevation 0°, every 45°, orthographic), next to each other in a 4 × 2 grid. Channels: `imp_base` RGB = base colour sRGB (dilated), A = coverage. `imp_nrm` RGB = normal in the space of the view (x right, y up, z to the viewer) · .5 + .5,
 A = depth 0…1 over the diameter (1 = nearest). `imp_ao` R = sky visibility, G = translucency, B = roughness.

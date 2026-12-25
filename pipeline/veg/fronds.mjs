@@ -1,0 +1,12 @@
+// Pictures of single fern fronds, drawn by the image tool of Codex (its command line has to be installed and signed in). Briefs: fronds/briefs.json; pictures: fronds/NAME.png.
+//   node pipeline/veg/fronds.mjs             all that are missing
+//   node pipeline/veg/fronds.mjs fern_green  only this one, also again; the picture before is kept in build/fronds
+import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
+const HERE = path.join(import.meta.dirname, 'fronds'), WORK = path.resolve('build/fronds'), B = JSON.parse(fs.readFileSync(path.join(HERE, 'briefs.json'), 'utf8')), asked = process.argv.slice(2), list = asked.length ? asked : Object.keys(B.fronds).filter(n => !fs.existsSync(path.join(HERE, n + '.png'))); let bad = 0;
+const make = name => new Promise(done => {
+  const out = path.join(WORK, name), file = path.join(out, name + '.png'), t0 = Date.now(); fs.mkdirSync(out, { recursive: true }); if (fs.existsSync(file)) fs.renameSync(file, path.join(out, `${name}_${Math.round(fs.statSync(file).mtimeMs / 1000)}.png`)); if (!B.fronds[name]) throw new Error('no brief: ' + name);
+  const prompt = `Use your built-in image generation tool to create ONE image with a transparent background, portrait 2:3, at the largest size and highest quality the tool supports. Pass the following brief to the tool completely and unchanged.\n\n${B.style}\n\n${B.fronds[name]}\n\nAfterwards copy the generated file, not re-encoded and not resized, with its alpha channel, as ${name}.png into the current directory. Do nothing else. Reply only with the pixel size.`;
+  const p = spawn('codex', ['exec', '--skip-git-repo-check', '-s', 'workspace-write', '-c', 'model_reasoning_effort=low', '-C', `"${out}"`], { shell: true, cwd: out }); let log = ''; p.stdout.on('data', d => log += d); p.stderr.on('data', d => log += d); p.stdin.end(prompt); const stop = setTimeout(() => p.kill(), 9 * 60e3);
+  p.on('close', code => { clearTimeout(stop); fs.writeFileSync(path.join(out, 'log.txt'), log); const ok = !code && fs.existsSync(file); if (ok) fs.copyFileSync(file, path.join(HERE, name + '.png')); else bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(16)} ${((Date.now() - t0) / 1000).toFixed(0)} s${ok ? '' : '\n' + log.trim().split('\n').slice(-6).join('\n')}`); done(); });
+});
+await Promise.all(list.map(make)); process.exit(bad ? 1 : 0);

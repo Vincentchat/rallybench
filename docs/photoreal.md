@@ -46,10 +46,10 @@ By day, on Granlia. The evening and the rain look more real than a clear day.
 
 | What | Why | Step |
 | --- | --- | --- |
-| Leaves are single-coloured polygons, spruce needles look like blades | colour and light are per vertex, there are no leaf textures | 5, 8 |
+| Leaves of trees and bushes are single-coloured polygons, spruce needles look like blades | colour and light are per vertex. Ferns and fallen leaves have textures since step 5 | 8 |
 | Pale, blurry ground between single tufts | the bank has little relief and little litter | 5, 8 |
 | Grass too bright and too yellow-green | colours of the day set | 6, 7 |
-| Granite posts look like plaster, and all the same | material; there are nine models, but one recipe of shape and one piece of texture for all | 5 |
+| ~~Granite posts look like plaster, and all the same~~ | repaired in step 5 | done |
 | Driver and cabin blue behind the windscreen | not examined yet | 8e |
 | Plain sky | a formula, no photo | 8e |
 
@@ -57,7 +57,7 @@ By day, on Granlia. The evening and the rain look more real than a clear day.
 
 | # | Step | Done when |
 | --- | --- | --- |
-| 5 | **Four repairs** in today's look: stones, logs, leaves on the ground, ferns | each holds beside a photo, nothing else has changed |
+| 5 | **Four repairs** in today's look: stones, logs, leaves on the ground, ferns. **Built**: [what and how](nature.md#what-was-built), old and new in F10, *Models* | each holds beside a photo, nothing else has changed |
 | 6 | **Wind**, natural and adjustable in F10 | no beat to be seen, today's wind still the default |
 | 7 | **Rain** up to pouring, adjustable in F10 | drizzle, rain and pouring differ in a still picture, today's rain still the default |
 | 8 | **A second theme, summer**: new plants, dense meadow, sky from a photo; with a reference in Cycles | 50 m of Granlia hold beside a photo at 1920 x 1080 |

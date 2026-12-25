@@ -5,7 +5,7 @@
 **Trollvei 84** was made with Claude, the AI model of Anthropic: first a film in Blender, then this game from the film. Code, shapes, textures, light, physics, sound and letters are its work, unless they stand below.
 All brands, names, number plates and places are invented; if one of them exists, that is chance.
 
-## Scans and sky: Poly Haven
+## Scans and sky: Poly Haven, ambientCG
 
 From [Poly Haven](https://polyhaven.com), public domain ([CC0](https://polyhaven.com/license)). Every page names the people who made the scan. Thank you!
 
@@ -14,6 +14,10 @@ From [Poly Haven](https://polyhaven.com), public domain ([CC0](https://polyhaven
 | Sky (`public/assets/sky`) | [mud_road_puresky](https://polyhaven.com/a/mud_road_puresky) |
 | Verge, ditch and forest floor (`public/assets/stage/tex`) | [leaves_forest_ground](https://polyhaven.com/a/leaves_forest_ground), [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01), [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02), [brown_mud_rocks_01](https://polyhaven.com/a/brown_mud_rocks_01), [rocky_gravel](https://polyhaven.com/a/rocky_gravel) |
 | Bark, timber, stones (`public/assets/veg`) | [pine_bark](https://polyhaven.com/a/pine_bark), [knotted_pine_bark](https://polyhaven.com/a/knotted_pine_bark), [bark_brown_02](https://polyhaven.com/a/bark_brown_02), [mossy_rock](https://polyhaven.com/a/mossy_rock) |
+
+| Boulders, logs, stumps, sticks (`public/assets/veg/near*`) | [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02), [dead_tree_trunk](https://polyhaven.com/a/dead_tree_trunk), [dead_tree_trunk_02](https://polyhaven.com/a/dead_tree_trunk_02), [tree_stump_01](https://polyhaven.com/a/tree_stump_01), [tree_stump_02](https://polyhaven.com/a/tree_stump_02), [dry_branches_medium_01](https://polyhaven.com/a/dry_branches_medium_01) |
+
+From [ambientCG](https://ambientcg.com), public domain ([CC0](https://docs.ambientcg.com/license/)), in the same files: fallen leaves [LeafSet007](https://ambientcg.com/a/LeafSet007), [LeafSet008](https://ambientcg.com/a/LeafSet008), [LeafSet015](https://ambientcg.com/a/LeafSet015), and the grain of the boulders, [Rock046S](https://ambientcg.com/a/Rock046S). Thank you!
 
 They were cropped, mixed, tinted and packed anew. The tarmac, the paint, the mud on the car, the cloth of the suit and everything else were computed.
 
@@ -29,9 +33,9 @@ Crashes and backfires sound from recordings by people on [Freesound](https://fre
 * Lettering on car, suit and cabin came into the textures as pictures, set with typefaces of macOS. No typeface file is included.
 * The simple icons of the menus are [Material Icons](https://github.com/google/material-design-icons) by Google, Apache License 2.0.
 
-## Menu pictures
+## Generated pictures
 
-The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself.
+The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. So were the fronds of the ferns, the granite of the stones at the edge of the road, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
 
 ## Code
 

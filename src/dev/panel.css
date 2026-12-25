@@ -24,9 +24,10 @@
 #dev-handling .dev-kinds { display: flex; flex-wrap: wrap; gap: 4px; }
 #dev-handling .dev-kinds button { flex: 1 1 auto; }
 #dev-handling .dev-kinds [aria-pressed=true] { color: var(--ink); background: var(--bone); border-color: var(--bone); font-weight: 700; }
-#dev-handling .dev-tabs { display: flex; gap: 4px; }
+#dev-handling .dev-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 #dev-handling .dev-kinds ~ .dev-tabs { padding-top: 14px; border-top: 1px solid var(--faint); }
 #dev-handling .dev-tabs button { flex: 1 1 auto; padding: 8px 4px; }
+#dev-handling .dev-tabs:has(:nth-child(7)) button { padding: 8px 2px; font-size: 14px; }
 #dev-handling .dev-tabs .changed::after { content: ' •'; color: var(--sign); }
 #dev-handling .dev-tabs [aria-selected=true] { color: var(--ink); background: var(--sign); border-color: var(--sign); font-weight: 700; }
 #dev-handling .dev-tabs [aria-selected=true].changed::after { color: inherit; }

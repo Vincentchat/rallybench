@@ -2,7 +2,7 @@ Open Rally
 ==========
 Grew out of Trollvei 84 (RallyBench) by Matthew Abides, https://github.com/matthewthedude/rallybench, and was changed since.
 Code: MIT. Models, textures, sound data, pictures: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
-Scans of bark, stone, forest floor and the sky: Poly Haven, https://polyhaven.com, CC0. Thank you!
+Scans of bark, stone, dead wood, forest floor and the sky: Poly Haven, https://polyhaven.com, CC0. Leaves, grain of rock: ambientCG, https://ambientcg.com, CC0. Thank you!
 All sources: CREDITS.md in the source of the game.
 
 This program contains meshoptimizer, https://github.com/zeux/meshoptimizer

@@ -19,6 +19,9 @@ const again = read(JSON.parse(JSON.stringify(out))); check('read gives everythin
 keep(); check('saved', !unsaved()); TUNED.look[place] = { ev: 1 }; putBack(); check('back to saved', TUNED.look[place].ev === .1235, TUNED.look); TUNED.look[place].ev = 2; check('the saved numbers are a copy', SAVED.look[place].ev === .1235);
 Object.assign(TUNED, read(was)); keep(); check('nothing to compare with stays empty', same(write(BARE), {}));
 
+// ---- old and new models
+const old = read({ models: { ferns: false } }); check('the second models are the usual ones', Object.values(read({}).models).every(Boolean) && same(write(read({})), {})); check('only what is old is written, and the server takes it', same(write(old), { models: { ferns: false } }) && old.models.stones && goodNumbers(write(old)), write(old));
+
 // ---- the view over the hood has a lens of its own
 const lone = read({ focus: { stop: 8 } }), own = read({ hood: { sharp: true, always: false } }); check('the lens of the other views does not touch it', same(lone.hood, HOOD) && lone.focus.stop === 8); check('nor the other way round', same(own.focus, LENS) && own.hood.sharp && own.hood.stop === HOOD.stop); check('it is written alone', same(write(own), { hood: { always: false, sharp: true } }), write(own)); check('the server takes it', goodNumbers(write(own)));
 

@@ -1,0 +1,32 @@
+// Close pictures of single plants, stones and logs beside the road, old and new models from the same place.
+//   node tools/closeup.mjs boulder_c,log_a,fern_a          one picture each, "roadstone" = a granite stone of the edge
+//   node tools/closeup.mjs all pair=1 light=evening        old left, new right (F10 → Models has the same switch)
+// stage= light= quality= w= h= near=1.6 (distance in sizes of the thing) up=.5 (height of the camera in distances) from=0 (degrees round it) nth=0 (another specimen) frames=26 out=shots/closeup profile=cameras (two runs at once need two profiles and two folders)
+import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { openBrowser, openPage, options } from './page.mjs'; import { install } from './studio.mjs';
+const o = options(), SETS = { stones: 'roadstone boulder_a boulder_c boulder_e stone_c', logs: 'log_a log_b log_c stump_a stump_c stick_b', leaves: 'leaves_a leaves_d leaf_00 leaf_back_05', ferns: 'fern_a fern_b fern_c bracken_a bracken_c' }; SETS.all = Object.values(SETS).join(' ');
+const names = (o._[0] ?? 'all').split(',').flatMap(n => (SETS[n] ?? n).split(' ')), stage = o.stage ?? 'granlia', light = o.light ?? 'day', W = +(o.w ?? 960), H = +(o.h ?? 640), out = path.resolve(o.out ?? 'shots/closeup'); fs.mkdirSync(out, { recursive: true });
+const B = await openBrowser({ w: W, h: H, copy: false, flags: ['--user-data-dir=' + path.join(os.tmpdir(), 'rally-' + (o.profile ?? 'cameras'))] }); try {
+  const { page, log } = await openPage(B.browser, `/?stage=${stage}&light=${light}&s=200&cam=chase&quality=${o.quality ?? 'ultra'}&scale=1&w=${W}&h=${H}&ui=0&audio=0&frames=3&sun=1`, { w: W, h: H, quiet: true }); await page.evaluate(install);
+  await page.evaluate(async dir => {
+    const L = window.__look, A = window.__app, base = L.view; L.view = (g, v) => { if (!v.startsWith('at:')) return base(g, v); const n = v.slice(3).split(':').map(Number), p = n.slice(0, 3), f = [n[3] - p[0], n[4] - p[1], n[5] - p[2]], l = Math.hypot(...f); f.forEach((_, k) => { f[k] /= l; }); const a = Math.atan2(f[0], f[1]), r = [Math.cos(a), -Math.sin(a), 0], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]; return { car: g.car, events: g.events, weather: g.weather, view: { mode: 'free', matrix: new Float64Array([...r, 0, ...u, 0, -f[0], -f[1], -f[2], 0, ...p, 1]), fov: n[6], inCar: null, car: g.view.car, cut: false } }; };
+    const { parsePack } = await import('/src/core/pack.ts'), q = parsePack(new Uint8Array(await (await fetch(`/assets/${dir}scatter.pack`)).arrayBuffer())), i = await q.bytes('inst'); L.inst = { f: new Float32Array(i.buffer, i.byteOffset, i.byteLength / 4), w: new Uint32Array(i.buffer, i.byteOffset, i.byteLength / 4), names: q.meta.variants };
+  }, stage === 'stage' ? 'stage/' : stage + '/');
+  const strips = [];
+  for (const name of names) {
+    const near = +(o.near ?? 1.6), spot = await page.evaluate((name, nth, near, from) => {
+      const A = window.__app, L = window.__look, T = A.track, R = A.scene.R; if (name === 'roadstone') { const P = R.parts.find(p => p.name === 'props').pieces.filter(p => p.type === 'stone'), p = P[Math.min(P.length - 1, 40 + nth * 7)], q = T.project(p.x, p.y, NaN, {}); return { x: p.x, y: p.y, z: p.z, r: .42, h: p.height, s: q.s, d: q.d }; }
+      const { f, w, names } = L.inst, v = names.indexOf(name), S = R.scatter.shapeOf(name), all = []; if (v < 0) return null; for (let i = 0; i < w.length / 4; i++) if (w[i * 4 + 3] >>> 24 === v) { const sc = (w[i * 4 + 3] >>> 8 & 255) / 100; if (sc < .85 || sc > 1.25) continue; const q = T.project(f[i * 4], f[i * 4 + 1], NaN, {}); if (q.s > 60 && q.s < T.length - 90) all.push({ x: f[i * 4], y: f[i * 4 + 1], z: f[i * 4 + 2], r: S.radius * sc, h: S.height * sc, s: q.s, d: q.d }); if (all.length > 900) break; }
+      // the ones near the road that nothing hides: how much stands between them and the camera
+      const list = all.sort((a, b) => Math.abs(a.d) - Math.abs(b.d)).slice(0, 80), tall = names.map(n => { const q = R.scatter.shapeOf(n); return q ? [q.height, q.radius] : [0, 0]; }), D = p => Math.max(p.r, p.h * .7) * near * 1.6 + .12; for (const p of list) { const a = T.toWorld(p.s, 0), h = Math.atan2(a.x - p.x, a.y - p.y) + from * Math.PI / 180, l = D(p), cx = p.x + Math.sin(h) * l, cy = p.y + Math.cos(h) * l, q = T.project(cx, cy, NaN, {}); p.bad = Math.max(0, T.height(q.s, q.d) - p.z - p.h * .7) * 40 + Math.abs(p.d) * .15; p.mx = (p.x + cx) / 2; p.my = (p.y + cy) / 2; p.l = l; }
+      for (let i = 0; i < w.length / 4; i++) { const x = f[i * 4], y = f[i * 4 + 1], q = w[i * 4 + 3], [th, tr] = tall[q >>> 24], sc = (q >>> 8 & 255) / 100; if (th * sc < .22) continue; for (const p of list) { const e = Math.hypot(x - p.mx, y - p.my); if (e < p.l * .5 + tr * sc && Math.hypot(x - p.x, y - p.y) > .05) p.bad += Math.min(3, th * sc / p.h) * (1 - e / (p.l * .5 + tr * sc + .01)); } }
+      return list.sort((a, b) => a.bad - b.bad)[nth] ?? null;
+    }, name, +(o.nth ?? 0), near, +(o.from ?? 0)); if (!spot) { console.log(name, 'not on this stage'); continue; }
+    const D = Math.max(spot.r, spot.h * .7) * near * 1.6 + .12;
+    const shots = await page.evaluate(async (p, D, up, from, pair, frames, quality) => {
+      const A = window.__app, L = window.__look, T = A.track, a = T.toWorld(p.s, 0), h = Math.atan2(a.x - p.x, a.y - p.y) + from * Math.PI / 180, x = p.x + Math.sin(h) * D, y = p.y + Math.cos(h) * D, q = T.project(x, y, NaN, {}), z = Math.max(p.z + D * up, T.height(q.s, q.d) + .12), view = `at:${x}:${y}:${z}:${p.x}:${p.y}:${p.z + p.h * .4}:46`, out = [], S = A.scene.R; L.set(Math.max(11, p.s - 30), 'chase', false);
+      for (const m of pair ? [0, 1] : [null]) { if (m !== null) S.models?.({ stones: m, logs: m, leaves: m, ferns: m }); L.cut = true; for (let i = 0; i < frames; i++) { L.draw(view, 1 / 60, true); if (i % 6 === 5) await L.done(); } out.push((await L.read(quality)).jpg); } return out;
+    }, spot, D, +(o.up ?? .5), +(o.from ?? 0), !!+(o.pair ?? 0), +(o.frames ?? 26), .92);
+    shots.forEach((s, i) => { const f = path.join(out, `${name}_${light}${shots.length > 1 ? (i ? '_new' : '_old') : o.tag ? '_' + o.tag : ''}.jpg`); fs.writeFileSync(f, Buffer.from(s, 'base64')); strips.push(f); }); console.log(name, `s ${spot.s.toFixed(0)} d ${spot.d.toFixed(1)} from ${D.toFixed(2)} m`);
+  }
+  if (log.length) console.log(log.slice(0, 8).join('\n')); fs.writeFileSync(path.join(out, 'last.json'), JSON.stringify(strips));
+} finally { await B.close(); }

@@ -95,6 +95,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `w= h= scale= quality=` | fixed size, fixed scale (up to 2), `low medium high very ultra` |
 | `sun= rain= fog= lod= grain=` | instead of the values of the stage |
 | `shadows= ao=` | strength of contact shadows and ambient occlusion, 0 … 1, instead of that of the light ([near.md](near.md)) |
+| `models=old` | first models of stones, logs, leaves and ferns, `new` = the second ones, whatever F10 says ([nature.md](nature.md#what-was-built)) |
 | `lights=1` | lamps of the own car on (0 = off); without it as the light of the stage wants it, frames of the film always with lamps |
 | `ui=0 audio=0 stats=1` | without interface, without sound, small table of times |
 | `frames= live=1 step=60 hz=60` | pictures until ready; goes on afterwards; fixed time per picture; refresh rate of a display that does not exist |
@@ -110,13 +111,14 @@ Unless it says otherwise, they need the development server (or `BASE=` address o
 
 * `node tools/bench.mjs [on=local] [hz=60] [s=10] [w= h= dpr=] [quality=] [scale=1]`: the computer drives, prints rate, 1 % low, late and longest pictures with their place, time of every pass. `hz=0` = as fast as possible. Times are only worth something when nobody else uses the graphics card. On Apple the passes overlap, there only `(gpu)` counts.
 * `node tools/cameras.mjs NAME [against=OTHER]`: eight fixed cameras by day and in the evening, with the time of every pass; two runs side by side on a sheet. The yardstick for every change of the picture.
+* `node tools/closeup.mjs all|stones|logs|leaves|ferns|NAME [pair=1] [light=evening]`: single plants, stones and logs from near, with `pair=1` old and new from the same place.
 * `node tools/sets.mjs car,grass ["sets=NAME:key=value,…|…"]`: one place with several settings, pictures and times. Without `sets` the five levels.
 * `node tools/steady.mjs behind,cockpit levels=low,high,ultra`: how whole the picture is while driving, how calm while standing. For the anti-aliasing.
 * `node test/pace.test.ts` (no server, no browser): the speed control with a pretended graphics card, heavy places and other programs that take their share.
 * `node tools/drive.mjs [stage keys sizes tabs pad panel pages memory]`: a robot with real key events plays from the menu to the finish and back, tries wild keys, sizes of the window, other tabs, a gamepad that is pulled out, other cars in the F10 menu, missing WebGPU, missing files, a lost driver, five restarts. Pictures in `shots/app/`, exit code 1 when a check fails. `skip=1250` shortens the stage; `slow=6 "more=&step=40"` for a computer that draws only a few pictures a second. `node tools/drive.mjs release base=http://localhost:8484/` looks at a finished release, see below.
 * `node tools/check_stages.mjs [address]`: chooses all stages of `src/world/stages.ts` one after the other like a player. Right stage everywhere, nothing in the console, no part missing, no late shader program, the same memory on the graphics card as the first time, a download that fails. A new stage needs no change here.
 * `node tools/check_store.mjs [address]`: three visits; the second one must find every unpacked picture, the third one repairs two damaged files.
-* `node test/tuned.test.ts` (no server, no browser): what the F10 menu saves, `.cube` files, the lens of the depth of field.
+* `node test/tuned.test.ts` (no server, no browser): what the F10 menu saves, `.cube` files, the lens of the depth of field. `node test/stones.test.ts`: old and new stones at the edge of the road stand at the same places in the same sizes.
 * `node test/stages.test.ts`, `node test/flow.test.ts` (no server, no browser): data and files of all stages, changes of mind, the portions for the graphics card.
 * `BUILD_DIR=… python tools/compare.py world 150 270`: film | game | difference with the same exposure and numbers per region.
 * `node tools/crash.mjs out=shots/crash what=cut,side net=100 look=own,chase`: accidents of two cars as contact sheets, `node tools/duel.mjs`: a whole race between two pages, see [race.md](race.md#tests).
@@ -155,7 +157,7 @@ Something new that players must not see goes behind `if (!import.meta.env.RELEAS
 Everything that can be turned while the game runs (`src/dev/panel.ts`). It stops a drive and lets it go on from the same place. Beside the free camera it leaves the picture alone: drag to look, letters to fly. F8 in the menu brings the free camera, too.
 
 * **Driving** (`driving.ts`): which car, and its numbers ([handling.md](handling.md#turning-them-while-driving-f10)).
-* **Post effects** (`effects.ts`): Film, Colour, Lens, Focus, Shadows, Quality ([film.md](film.md#tuning-it-by-eye)). Sliders belong to the look and are kept by *Save to game*. Switches and levels are those of the settings page and are kept on this computer, like there.
+* **Post effects** (`effects.ts`): Film, Colour, Lens, Focus, Shadows, Models, Quality ([film.md](film.md#tuning-it-by-eye)). *Models*: old and new stones, wood, leaves and ferns ([nature.md](nature.md#what-was-built)). Sliders belong to the look and are kept by *Save to game*. Switches and levels are those of the settings page and are kept on this computer, like there.
   * The page never changes the picture by itself: what F10 and F8 show is what the game shows. Rows that do nothing at this place are grey and say why (no depth of field while driving, no contact shadows without sun).
   * *Hold: as saved* shows the picture without what was changed since the last save; with nothing changed, without any tuning.
   * *Undo to saved* takes everything back, *Reset …* only this page for this light and view. ↺ puts one slider back.

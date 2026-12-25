@@ -37,7 +37,9 @@ export interface Focus {
 }
 /** By how much contact shadows and ambient occlusion differ from the light set. */
 export interface ShadeMoved { readonly contact?: number; readonly ao?: number }
-export interface Tuned { look: Record<string, Partial<FilmLook>>; grade: Record<string, Grade>; shade: Record<string, ShadeMoved>; /** every view but the one over the hood */ focus: Focus; /** the view over the hood */ hood: Focus }
+/** Which model a kind of thing beside the road is drawn with: true = the second one (nearby.ts), false = the first one. */
+export interface Models { readonly stones: boolean; readonly logs: boolean; readonly leaves: boolean; readonly ferns: boolean }
+export interface Tuned { look: Record<string, Partial<FilmLook>>; grade: Record<string, Grade>; shade: Record<string, ShadeMoved>; /** every view but the one over the hood */ focus: Focus; /** the view over the hood */ hood: Focus; models: Models }
 
 export const PLAIN: Zone = { x: 0, y: 0, light: 0, contrast: 1, sat: 1 };
 export const NEUTRAL: Grade = { curve: 'film', all: PLAIN, dark: PLAIN, mid: PLAIN, bright: PLAIN, darkTo: -1, brightFrom: 1, black: 0, white: 1, lut: '', lutMix: 1 };
@@ -45,18 +47,20 @@ export const LENS: Focus = { stop: 2, aim: 'auto', at: 8, pull: .35, most: 6, bl
 /** The view over the hood has a lens of its own, also while somebody drives. */
 export const HOOD: Focus = { ...LENS, stop: 3.2, aim: 'hand', at: 5, always: true };
 
+export const SECOND: Models = { stones: true, logs: true, leaves: true, ferns: true }, FIRST: Models = { stones: false, logs: false, leaves: false, ferns: false };
+
 /** Whose picture it is: the light set, and from where. */
 export const placeOf = (light: string | null | undefined, inside: boolean) => `${light ?? 'evening'} ${inside ? 'cockpit' : 'outside'}`;
 
-type Saved = { look?: Tuned['look']; grade?: Record<string, Partial<Grade>>; shade?: Tuned['shade']; focus?: Partial<Focus>; hood?: Partial<Focus> };
+type Saved = { look?: Tuned['look']; grade?: Record<string, Partial<Grade>>; shade?: Tuned['shade']; focus?: Partial<Focus>; hood?: Partial<Focus>; models?: Partial<Models> };
 const zone = (z?: Partial<Zone>): Zone => z ? { ...PLAIN, ...z } : PLAIN;
-export const read = (q: Saved): Tuned => ({ look: structuredClone(q.look ?? {}), shade: structuredClone(q.shade ?? {}), focus: { ...LENS, ...q.focus }, hood: { ...HOOD, ...q.hood }, grade: Object.fromEntries(Object.entries(q.grade ?? {}).map(([k, g]) => [k, { ...NEUTRAL, ...g, all: zone(g.all), dark: zone(g.dark), mid: zone(g.mid), bright: zone(g.bright) }])) });
+export const read = (q: Saved): Tuned => ({ look: structuredClone(q.look ?? {}), shade: structuredClone(q.shade ?? {}), focus: { ...LENS, ...q.focus }, hood: { ...HOOD, ...q.hood }, models: { ...SECOND, ...q.models }, grade: Object.fromEntries(Object.entries(q.grade ?? {}).map(([k, g]) => [k, { ...NEUTRAL, ...g, all: zone(g.all), dark: zone(g.dark), mid: zone(g.mid), bright: zone(g.bright) }])) });
 
 /** Only what differs from `base`, numbers short. */
 const less = (o: any, base: any): any => { const out: any = {}; for (const k in o) { const v = o[k], b = base?.[k]; if (v && typeof v === 'object') { const q = less(v, b); if (Object.keys(q).length) out[k] = q; } else if (v !== b) out[k] = typeof v === 'number' ? Number(v.toFixed(4)) : v; } return out; };
 /** As it goes into the file. */
 export function write(t: Tuned): Saved {
-  const each = (o: Record<string, any>, base: any) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, less(v, base)]).filter(([, v]) => Object.keys(v).length).sort(([a], [b]) => a < b ? -1 : 1)), out: any = { look: each(t.look, null), grade: each(t.grade, NEUTRAL), shade: each(t.shade, null), focus: less(t.focus, LENS), hood: less(t.hood, HOOD) };
+  const each = (o: Record<string, any>, base: any) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, less(v, base)]).filter(([, v]) => Object.keys(v).length).sort(([a], [b]) => a < b ? -1 : 1)), out: any = { look: each(t.look, null), grade: each(t.grade, NEUTRAL), shade: each(t.shade, null), focus: less(t.focus, LENS), hood: less(t.hood, HOOD), models: less(t.models, SECOND) };
   for (const k in out) if (!Object.keys(out[k]).length) delete out[k]; return out;
 }
 /** What is shown now has been written into the file. */
