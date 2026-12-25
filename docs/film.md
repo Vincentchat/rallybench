@@ -16,6 +16,10 @@ film.cut();                                                      // at every cut
 | `light.wgsl` | small picture, exposure meter, local contrast, pyramid for the glare |
 | `flare.wgsl` | star, streak, glow and mirror pictures of light spots |
 | `picture.wgsl` | the two passes in full size: negative and print |
+| `tuned.ts`, `tuned.json` | what was tuned by eye in the F10 menu, for each light and view, and the lens |
+| `grade.wgsl` | makes the colour table of the picture out of that of the film, when a number changes |
+| `cube.ts` | reads `.cube` tables of other programs |
+| `focus.ts`, `focus.wgsl`, `focus_math.ts` | depth of field, before all of this |
 | `public/assets/grade/film.pack` | 2.95 MB: film table, star, window mask, grain, looks |
 
 ## Steps
@@ -30,6 +34,34 @@ film.cut();                                                      // at every cut
 The table has 64³ nodes over log₂ exposure, unevenly spaced and fitted by least squares. Contrast and coupling stay in the shader, so one table serves all looks.
 
 The exposure lives on the graphics card. It follows the metered light like the camera man of the film: `auto` stops per stop, `close` times as much towards bright light, at most `exposureRange` stops.
+
+## Tuning it by eye
+
+F10, *Post effects* ([app.md](app.md#the-f10-menu)) turns everything while the game stands still, also beside the free camera. *Save to game* writes `src/render/post/tuned.json`: a file of the project, so it stays after a reload and a restart, and from the next build on every player sees it so. What is not saved is gone with the next reload. An empty file, `{}`, is the film untouched.
+
+* **Four places:** day and evening, each from outside and in the car. One button gives both views the same.
+* **Numbers of the looks** are kept as differences. `looks.ts` and `lights.ts` stay as they are, and a warmer evening is warmer in the rain and against the low sun too.
+* **Colour** has a wheel, light, contrast and saturation for the whole picture, and again for shadows, midtones and highlights. *Shadows end* and *Highlights begin* say where, in stops from middle grey; they fade in over three stops. It works on the exposure of the three film layers, like on a negative, so nothing clips on the way.
+* **Tone curves:** *Film* is ours. AgX, AgX punchy, Khronos Neutral, GT (Uchimura's of Gran Turismo) and ACES are there to compare with. Middle grey is as bright with all of them (`GAIN` in `grade.wgsl`, measured from the tables).
+* **A table of another program** (`.cube`, 3D, sRGB in and out) comes last. *Load …* copies it to `public/assets/grade/luts/`.
+
+All of it is baked into the 64³ table once, when something changes. A picture costs the same as before, and with nothing tuned the table is a copy of the film's.
+
+## Depth of field
+
+A thin lens on 36 mm film: how soft something is follows from its distance, the focus, the f-number and how long the lens is. So the long lenses beside the road have a soft background by themselves, and the wide one in the car hardly has any at f/2 beyond the bonnet.
+
+It runs in replays, at the finish and behind the menu. While somebody drives only the view over the hood has it, with a lens of its own (`HOOD` in `tuned.ts`: f/3.2, focused at 5 m; `hood` in `tuned.json`). The other views have none then, unless *Enabled* is on in F10, *Focus* (off by default). That page always tunes the lens of the view that one sees. *Make hood sharp* there leaves the own car out of the blur. **F10 and the free camera show what the game shows at that moment**, so they have it only when the game has it. Outside it is focused on the side of the car that faces the camera; in the cockpit, and when the free camera turns away from the car, on what is in the middle, with a short pull. A cut focuses at once.
+
+Compute passes at half size: distance (steadied over time, or twigs flicker), two coarser levels, tiles that know how far something near spreads, 36 to 126 places in the opening of the lens, a small filter for the gaps. Near and far are apart. The far layer never takes light from something sharp in front of it. The near one covers only as much as there really is: grass before the lens veils the car and does not smear it. Behind it stands what was seen beside it.
+
+| | Low, Medium | High | Very high | Ultra |
+| --- | --- | --- | --- | --- |
+| places in the opening | 36 | 60 | 90 | 126 |
+
+At High it takes .7 to 1 ms at 1920 x 1080 on this PC. Switched off it uses no memory.
+
+**Known:** glass has one depth, that of what is seen through it; only letters on the windows of the own car belong to the car. Rain and spray are as soft as what is behind them.
 
 ## How close it is
 

@@ -7,7 +7,7 @@ const KEY = 'trollvei84.settings';
 let own = false;
 export const chosen = () => own;
 /** Parts of the picture that follow the level until somebody wants one otherwise, and the two effects that a level can leave out. */
-const PARTS = ['forest', 'shadows', 'reflections', 'beams', 'contacts', 'occlusion', 'smoothing', 'spray', 'lens', 'contactsOn', 'occlusionOn'] as const;
+const PARTS = ['forest', 'shadows', 'reflections', 'beams', 'contacts', 'occlusion', 'smoothing', 'spray', 'lens', 'focus', 'contactsOn', 'occlusionOn'] as const;
 /** What the measurement chooses, and what goes with it. */
 const MEASURED: readonly (keyof Settings)[] = ['quality', 'maxPixels', 'renderScale', ...PARTS];
 
@@ -29,7 +29,7 @@ interface Base { key: keyof Settings; /** null = it is chosen somewhere else */ 
 export type Row = Base & ({ kind: 'choice'; options: Choices | ((s: Settings) => Choices) } | { kind: 'level'; on?: Switch; shown?(s: Settings): boolean } | { kind: 'scale'; min: number; max: number; step: number; text(v: number): string } | { kind: 'switch' });
 
 type Choices = [value: any, label: string][];
-type Switch = 'contactsOn' | 'occlusionOn' | 'beamsOn';
+type Switch = 'contactsOn' | 'occlusionOn' | 'beamsOn' | 'focusOn';
 const keysOf = (r: Row): (keyof Settings)[] => r.kind === 'level' && r.on ? [r.key, r.on] : [r.key];
 
 type Place = [tab: Tab | null, group: string];
@@ -43,7 +43,7 @@ export const LEVELS: [Quality, string][] = [['low', 'Low'], ['medium', 'Medium']
 /** A part of the picture that is as fine as the graphics level says until somebody wants it otherwise. on = the key of a switch, for what can be left out. */
 const part = (key: Exclude<typeof PARTS[number], Switch>, label: string, help: string, on?: Switch): Row => ({ kind: 'level', key, on, tab: 'graphics', group: 'Quality', label, help, valid: v => v === null || LEVELS.some(o => o[0] === v), get: s => s[key] ?? s.quality, set: (s, v) => ({ ...s, [key]: v === s.quality ? null : v }), ...(on && { shown: (s: Settings) => s[on] ?? s.quality !== 'low' }) });
 /** The switch in front of a level. Where the graphics level has an opinion of its own, agreeing with it is no choice. */
-export const withSwitch = (r: Row, s: Settings, v: boolean): Settings => r.kind !== 'level' || !r.on ? s : { ...s, [r.on]: r.on !== 'beamsOn' && v === (s.quality !== 'low') ? null : v };
+export const withSwitch = (r: Row, s: Settings, v: boolean): Settings => r.kind !== 'level' || !r.on ? s : { ...s, [r.on]: (r.on === 'contactsOn' || r.on === 'occlusionOn') && v === (s.quality !== 'low') ? null : v };
 /** Everything as the level says. */
 export const withLevel = (s: Settings, quality: Quality): Settings => ({ ...s, quality, ...Object.fromEntries(PARTS.map(k => [k, null])) });
 
@@ -72,6 +72,7 @@ export const ROWS: Row[] = [
   part('occlusion', 'Ambient occlusion', 'Less light from the sky between things that stand close together. Enter switches it on and off.', 'occlusionOn'),
   part('reflections', 'Reflections', 'The picture in the wet road.'),
   part('beams', 'Light beams', 'Sun between the trees. Enter switches them on and off.', 'beamsOn'),
+  part('focus', 'Depth of field', 'Soft where the lens is not focused: in replays, at the finish and in the view over the hood. Enter switches it on and off.', 'focusOn'),
   part('smoothing', 'Anti-aliasing', 'Smooth edges, and thin stems that stay whole.'),
   part('spray', 'Rain and spray', 'How many drops there are, and how many rivals throw some.'),
   part('lens', 'Lens and film', 'Low is a simple version for weak graphics cards. All others are the same.'),

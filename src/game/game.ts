@@ -18,7 +18,7 @@ import { DT, G, SIM } from '../physics/params.ts';
 import { Cameras, reach, lowest, GRID, LINE, PAIR, POSTER, ROOM, STOP, stopFor, stopOf, type Shot, type View } from './cameras.ts';
 import { Director } from './director.ts';
 import { Input } from './input.ts';
-import { newWeather, paceNotes, SKIES, weatherAt, type Note, type Sky } from './stage.ts';
+import { newWeather, paceNotes, weatherUnder, type Note, type Sky } from './stage.ts';
 import type { Stage } from '../world/stages.ts';
 import { carOf, fingerprint, NITRO, Recorder, round, type Recorded } from './record.ts';
 import { Ghost, loadBest, saveBest, Tape, TAPE_HZ, type Best } from './tape.ts';
@@ -71,7 +71,7 @@ export class Game {
   /** what is bent and broken since the start, and the moment of it that belongs to this picture; only to be looked at, the car drives as before */
   readonly damage: DamageNow; private readonly hurt: Damage;
   /** camera that the player has chosen; camera behind the menu; both may be set */
-  camera: CameraMode = 'cockpit'; menuCamera: CameraMode = 'trackside';
+  camera: CameraMode = 'bonnet'; menuCamera: CameraMode = 'trackside';
   /** the simulation behind `car`, all of it part of `me` */
   readonly body: Car; readonly driver: Driver; readonly ai: Ai;
   private now: Phase = 'menu';
@@ -175,7 +175,7 @@ export class Game {
   update(realDt: number) {
     const dt = clamp(realDt, 0, .1), I = this.input; this.events.length = 0; this.events.push(...this.struck.splice(0)); if (realDt > 0) this.fps += (1 / Math.max(realDt, 1e-3) - this.fps) * .05; const G = this.car; I.moving = this.phase !== 'countdown' && Math.hypot(G.vx, G.vy) > 1.6; I.reach = reach(this.view.mode); I.low = lowest(this.view.mode, this.cams.open); I.manual = this.settings.gearbox === 'manual'; const sim = this.driving === 'simulation'; I.firm = sim ? SIM.firm : 1; I.travel = !this.auto && !this.mode.ultra && !this.mode.arcade && (this.phase === 'drive' || this.phase === 'countdown') ? this.driver.travel(sim) : null; I.poll(dt); this.commands();
     if (this.phase === 'replay') this.play(dt); else if (this.phase !== 'pause') this.simulate(dt);
-    const c = this.car; weatherAt(c.s, this.weather, this.stage); if (SKIES[this.sky].is) Object.assign(this.weather, SKIES[this.sky].is); const ph = this.phase, film = ph === 'replay', line = this.intro && ph === 'countdown' && this.me.count > COUNT - 2, watch = film ? this.watch : ph === 'menu' ? this.menuCamera : line || (ph === 'finish' && this.me.endT > 1.6) ? 'trackside' : this.camera, V = this.cams; V.shot = ph === 'menu' ? (this.mate ? PAIR : POSTER) : line ? (this.mate ? GRID[this.mate.lane < 0 ? 0 : 1] : this.field ? GRID[c.d < 0 ? 0 : 1] : LINE) : film ? this.director.at(this.playT).shot : ph === 'finish' && c.s > stopOf(this.stage).from ? this.last : this.director.shotAt(c.s); V.side = ph === 'menu' ? (this.mate ? ROOM.side : -.3) : ph === 'finish' ? -.14 : 0; V.outside = ph === 'menu'; I.keep = watch === 'free'; V.jerks = this.hurt.jerks; V.now = film ? this.playT : this.me.tick / 480;
+    const c = this.car; weatherUnder(this.sky, c.s, this.weather, this.stage); const ph = this.phase, film = ph === 'replay', line = this.intro && ph === 'countdown' && this.me.count > COUNT - 2, watch = film ? this.watch : ph === 'menu' ? this.menuCamera : line || (ph === 'finish' && this.me.endT > 1.6) ? 'trackside' : this.camera, V = this.cams; V.shot = ph === 'menu' ? (this.mate ? PAIR : POSTER) : line ? (this.mate ? GRID[this.mate.lane < 0 ? 0 : 1] : this.field ? GRID[c.d < 0 ? 0 : 1] : LINE) : film ? this.director.at(this.playT).shot : ph === 'finish' && c.s > stopOf(this.stage).from ? this.last : this.director.shotAt(c.s); V.side = ph === 'menu' ? (this.mate ? ROOM.side : -.3) : ph === 'finish' ? -.14 : 0; V.outside = ph === 'menu'; I.keep = watch === 'free'; V.jerks = this.hurt.jerks; V.now = film ? this.playT : this.me.tick / 480;
     if (this.phase !== 'pause' || realDt === 0) this.cams.update(c, watch, this.settings, I.look, dt, this.phase === 'pause', film ? this.playRate : 1); this.show(); if (this.phase === 'drive' || this.phase === 'countdown') this.shake(dt);
   }
 

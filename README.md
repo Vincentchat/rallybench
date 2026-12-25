@@ -16,7 +16,7 @@ npm run dev        # http://localhost:5199
 npm run release    # -> dist/, the game as players get it: plain files for any web server, also in a sub-folder
 ```
 
-`npm run dev` and `npm run build` contain the tools as well: the F10 menu with the other cars, the free camera on F8, and addresses for tests. `"release": true` in `build-settings.json` switches them off everywhere, and `npm run release` always does. More in [docs/app.md](docs/app.md#release).
+`npm run dev` and `npm run build` contain the tools as well: the F10 menu with the other cars and with sliders for the picture, the free camera on F8, and addresses for tests. `"release": true` in `build-settings.json` switches them off everywhere, and `npm run release` always does. More in [docs/app.md](docs/app.md#release).
 
 Node 22.18 or newer. The finished data lie in `public/assets`, so neither Blender nor the film is needed. The server has two parts, the [board of times](docs/scores.md) (`functions/`) and the rooms of the [race for two](docs/race.md) (`tools/rooms.ts`), and without them the game runs just the same. `npm run dev` brings both along, on your computer only. How to put it online: [docs/hosting.md](docs/hosting.md).
 

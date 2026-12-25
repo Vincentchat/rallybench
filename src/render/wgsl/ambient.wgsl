@@ -169,7 +169,7 @@ fn mist_bank(xy: vec2f) -> f32 { return textureSampleLevel(openMap, linearClamp,
 fn mist_level(z: f32) -> f32 { return exp(min((5.0 - z) / 2.6, .9)); }
 /** Optical depth of the ground mist of the evening on the last l metres before the point p; dir = direction of the ray away from the viewer (ext_b_air.mist). */
 fn ground_mist(p: vec3f, dir: vec3f, l: f32) -> f32 {
-  let dz = -dir.z * l; let a = mist_level(p.z); var mean = a; if (abs(dz) >= .05) { mean = max((a - mist_level(p.z + dz)) * 2.6 / dz, 0.0); }
+  let dz = -dir.z * l; let a = mist_level(p.z); var mean = a; if (abs(dz) >= .05) { mean = max((a - mist_level(p.z + dz)) * 2.6 / dz, 0.0); } else if (p.z < 2.66) { mean = 0.0; }   // below 2.66 m mist_level is even and the difference gives none: a level ray must say the same, or a bright line stands at the horizon
   let r = dir.xy * min(l, 6.24 / max(abs(dir.z), 1e-3)); return mean * l * .00325 * (mist_bank(p.xy - r * .06) + mist_bank(p.xy - r * .30) + mist_bank(p.xy - r * .56) + mist_bank(p.xy - r * .84));
 }
 

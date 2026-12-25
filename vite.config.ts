@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import fs from 'fs';
 import path from 'path';
+import { looks } from './tools/looks_server.ts';
 import { scores } from './tools/scores_server.ts';
 import settings from './build-settings.json' with { type: 'json' };
 
@@ -31,7 +32,7 @@ export class ErrorOverlay extends HTMLElement {}`;
 export default defineConfig(({ mode }) => ({
   define: { 'import.meta.env.RELEASE': JSON.stringify(settings.release || mode === 'release') },
   base: './',
-  plugins: [quiet(), assets(), scores()],
+  plugins: [quiet(), assets(), scores(), looks()],
   server: { port: 5199, strictPort: true, hmr: false, ws: false, watch: { ignored: ['**/public/assets/**', '**/shots/**', '**/pipeline/**', '**/ref/**', '**/docs/**'] } },
   build: { target: 'es2023', chunkSizeWarningLimit: 4000, assetsDir: 'code' },
 }));

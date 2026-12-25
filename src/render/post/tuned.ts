@@ -1,0 +1,76 @@
+/** What was tuned by eye in the F10 menu (src/dev/effects.ts): the picture of every light set, from outside and at the wheel, and the lens. "Save" writes it into tuned.json beside this file, and from then on every player sees it so.
+ *
+ *  The numbers of the looks (looks.ts, lights.ts) stay what they are; here stands only by how much they were moved. So a change of the evening goes with it in the rain and against the low sun too. Plain TypeScript, no DOM. */
+import type { FilmLook } from './looks.ts';
+import saved from './tuned.json' with { type: 'json' };
+
+/** film = the table that was fitted to the film; the others are there to compare with. */
+export type Curve = 'film' | 'agx' | 'punchy' | 'neutral' | 'uchimura' | 'aces';
+export const CURVES: readonly Curve[] = ['film', 'agx', 'punchy', 'neutral', 'uchimura', 'aces'];
+/** Colour of a part of the brightness: place on the colour wheel (x to the right, y up, length up to 1; red is up, green down to the right, blue down to the left), light in stops, contrast, saturation. */
+export interface Zone { readonly x: number; readonly y: number; readonly light: number; readonly contrast: number; readonly sat: number }
+export interface Grade {
+  readonly curve: Curve;
+  readonly all: Zone; readonly dark: Zone; readonly mid: Zone; readonly bright: Zone;
+  /** in stops from middle grey: where the shadows end and where the highlights begin */
+  readonly darkTo: number; readonly brightFrom: number;
+  /** what black and white become on the screen, 0 … 1 */
+  readonly black: number; readonly white: number;
+  /** a table of another program (cube.ts): its file in assets/grade/luts, '' = none, and how much of it */
+  readonly lut: string; readonly lutMix: number;
+}
+export interface Focus {
+  /** f-number of the lens: the smaller, the softer is what is out of focus */
+  readonly stop: number;
+  /** auto = the car, and what is in the middle at the wheel or when the free camera turns away from the car; middle = always the middle; hand = `at` metres */
+  readonly aim: 'auto' | 'middle' | 'hand'; readonly at: number;
+  /** seconds until the focus is where it should be; only for the middle */
+  readonly pull: number;
+  /** widest blur in percent of the picture height */
+  readonly most: number;
+  /** shape of the discs of light: blades of the iris (below 5 = round), how much the corners cut them, how much taller than wide */
+  readonly blades: number; readonly cat: number; readonly oval: number;
+  /** "Enabled" in the F10 menu: also while somebody drives; else only in replays, at the finish and in the menu. F8 and F10 show what the game shows at that moment */
+  readonly always: boolean;
+  /** the own car is always sharp, whatever the lens is focused on; F10 offers it for the hood view */
+  readonly sharp: boolean;
+}
+/** By how much contact shadows and ambient occlusion differ from the light set. */
+export interface ShadeMoved { readonly contact?: number; readonly ao?: number }
+export interface Tuned { look: Record<string, Partial<FilmLook>>; grade: Record<string, Grade>; shade: Record<string, ShadeMoved>; /** every view but the one over the hood */ focus: Focus; /** the view over the hood */ hood: Focus }
+
+export const PLAIN: Zone = { x: 0, y: 0, light: 0, contrast: 1, sat: 1 };
+export const NEUTRAL: Grade = { curve: 'film', all: PLAIN, dark: PLAIN, mid: PLAIN, bright: PLAIN, darkTo: -1, brightFrom: 1, black: 0, white: 1, lut: '', lutMix: 1 };
+export const LENS: Focus = { stop: 2, aim: 'auto', at: 8, pull: .35, most: 6, blades: 0, cat: .5, oval: 1, always: false, sharp: false };
+/** The view over the hood has a lens of its own, also while somebody drives. */
+export const HOOD: Focus = { ...LENS, stop: 3.2, aim: 'hand', at: 5, always: true };
+
+/** Whose picture it is: the light set, and from where. */
+export const placeOf = (light: string | null | undefined, inside: boolean) => `${light ?? 'evening'} ${inside ? 'cockpit' : 'outside'}`;
+
+type Saved = { look?: Tuned['look']; grade?: Record<string, Partial<Grade>>; shade?: Tuned['shade']; focus?: Partial<Focus>; hood?: Partial<Focus> };
+const zone = (z?: Partial<Zone>): Zone => z ? { ...PLAIN, ...z } : PLAIN;
+export const read = (q: Saved): Tuned => ({ look: structuredClone(q.look ?? {}), shade: structuredClone(q.shade ?? {}), focus: { ...LENS, ...q.focus }, hood: { ...HOOD, ...q.hood }, grade: Object.fromEntries(Object.entries(q.grade ?? {}).map(([k, g]) => [k, { ...NEUTRAL, ...g, all: zone(g.all), dark: zone(g.dark), mid: zone(g.mid), bright: zone(g.bright) }])) });
+
+/** Only what differs from `base`, numbers short. */
+const less = (o: any, base: any): any => { const out: any = {}; for (const k in o) { const v = o[k], b = base?.[k]; if (v && typeof v === 'object') { const q = less(v, b); if (Object.keys(q).length) out[k] = q; } else if (v !== b) out[k] = typeof v === 'number' ? Number(v.toFixed(4)) : v; } return out; };
+/** As it goes into the file. */
+export function write(t: Tuned): Saved {
+  const each = (o: Record<string, any>, base: any) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, less(v, base)]).filter(([, v]) => Object.keys(v).length).sort(([a], [b]) => a < b ? -1 : 1)), out: any = { look: each(t.look, null), grade: each(t.grade, NEUTRAL), shade: each(t.shade, null), focus: less(t.focus, LENS), hood: less(t.hood, HOOD) };
+  for (const k in out) if (!Object.keys(out[k]).length) delete out[k]; return out;
+}
+/** What is shown now has been written into the file. */
+export function keep() { Object.assign(SAVED, read(structuredClone(write(TUNED)))); }
+/** Everything as it was saved last. */
+export function putBack() { Object.assign(TUNED, read(structuredClone(write(SAVED)))); }
+export const unsaved = () => JSON.stringify(write(TUNED)) !== JSON.stringify(write(SAVED));
+export const sameGrade = (a: Grade, b: Grade) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** What the game shows now. The menu changes it. */
+export const TUNED: Tuned = read(saved as Saved);
+export const SAVED: Readonly<Tuned> = read(saved as Saved);
+/** Nothing tuned at all, to compare with. */
+export const BARE: Readonly<Tuned> = read({});
+
+/** Place on the wheel and light of a zone as stops for red, green, blue. */
+export function tintOf(z: Zone): [number, number, number] { const g = Math.sqrt(3) / 2; return [z.light + z.y, z.light - z.y / 2 + g * z.x, z.light - z.y / 2 - g * z.x]; }

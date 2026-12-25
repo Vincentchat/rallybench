@@ -12,6 +12,7 @@ export interface FlyHost {
   refuse(): string | null;
   /** the game stops or goes on */
   hold(on: boolean): void; lights(): void; fullscreen(): void;
+  /** the F10 menu while it is open beside the picture */ beside(): HTMLElement | null;
 }
 
 /** To the right, ahead, up. */
@@ -25,24 +26,28 @@ const STYLE = `#dev-fly { position: fixed; left: 24px; bottom: 22px; display: gr
 
 export class Fly {
   on = false;
-  readonly view = { mode: 'free' as CameraMode, matrix: mat4.create(), fov: 66, inCar: null, car: mat4.create() as ArrayLike<number>, cut: true, /** place on the road that is nearest to the camera, m */ s: 0 };
-  private x = 0; private y = 0; private z = 0; private yaw = 0; private pitch = 0; private v = [0, 0, 0]; private keys = new Set<string>(); private home = [0, 0, 0, 0, 0, 66]; private before = 0; private locked = false; private quiet = 0; private guide = true; private save = false; private at = { s: 0, d: 0 };
+  readonly view = { mode: 'free' as CameraMode, matrix: mat4.create(), fov: 66, inCar: null, car: mat4.create() as ArrayLike<number>, cut: true, /** the view that it left */ from: 'cockpit' as CameraMode, /** place on the road that is nearest to the camera, m */ s: 0 };
+  private x = 0; private y = 0; private z = 0; private yaw = 0; private pitch = 0; private v = [0, 0, 0]; private keys = new Set<string>(); private home = [0, 0, 0, 0, 0, 66]; private before = 0; private locked = false; private quiet = 0; private guide = true; private save = false; /** the mouse button went down on the picture */ private drag = false; private at = { s: 0, d: 0 };
   private where = h('p'); private text = h('h2', '', 'Free camera'); private box = h('div', '', this.text); private timer = 0;
 
   constructor(private host: FlyHost) {
     const css = h('style'), k = (...c: string[]) => c.map(keyName).join(' '); css.textContent = STYLE; document.head.append(css); this.box.id = 'dev-fly'; this.box.hidden = true; document.body.append(this.box);
-    for (const [key, what] of [['Mouse', 'look, wheel: zoom'], [k('KeyW', 'KeyA', 'KeyS', 'KeyD'), 'move'], [k('KeyQ', 'KeyE'), 'down, up'], ['Shift, Space', 'faster, slower'], [k('KeyT'), 'from above and back'], [k('KeyL'), 'lights of the car'], [k('KeyP'), 'save a picture'], ['Home', 'where it began'], [k('KeyH'), 'hide this'], ['F8, Esc', 'back to the game']]) this.box.append(h('b', '', key), h('span', '', what)); this.box.append(this.where);
+    for (const [key, what] of [['Mouse', 'look, wheel: zoom'], [k('KeyW', 'KeyA', 'KeyS', 'KeyD'), 'move'], [k('KeyQ', 'KeyE'), 'down, up'], ['Shift, Space', 'faster, slower'], [k('KeyT'), 'from above and back'], [k('KeyL'), 'lights of the car'], [k('KeyP'), 'save a picture'], ['Home', 'where it began'], ['F10', 'tune the picture'], [k('KeyH'), 'hide this'], ['F8, Esc', 'back to the game']]) this.box.append(h('b', '', key), h('span', '', what)); this.box.append(this.where);
     addEventListener('keydown', this.key, true); addEventListener('keyup', e => { this.keys.delete(e.code); }, true); addEventListener('blur', () => { this.keys.clear(); });
-    addEventListener('pointermove', e => { if (!this.on || !(this.locked || e.buttons)) return; const k = TURN * this.view.fov / 66, far = (q: number) => Math.max(-250, Math.min(250, q)) * k; this.yaw += far(e.movementX); this.pitch = Math.max(-STEEP, Math.min(STEEP, this.pitch - far(e.movementY))); });
-    addEventListener('pointerdown', () => { if (this.on && !this.locked) this.grab(); }); addEventListener('wheel', e => { if (this.on) this.view.fov = Math.max(LONG, Math.min(WIDE, this.view.fov * Math.exp(Math.sign(e.deltaY) * .103))); }, { passive: true });
+    addEventListener('pointermove', e => { if (!this.on || !(this.locked || e.buttons && this.drag)) return; const k = TURN * this.view.fov / 66, far = (q: number) => Math.max(-250, Math.min(250, q)) * k; this.yaw += far(e.movementX); this.pitch = Math.max(-STEEP, Math.min(STEEP, this.pitch - far(e.movementY))); });
+    addEventListener('pointerdown', e => { if (!this.on) return; const P = host.beside(); this.drag = !P?.contains(e.target as Node); if (P && this.drag) (document.activeElement as HTMLElement | null)?.blur?.(); else if (!P && !this.locked) this.grab(); }); addEventListener('wheel', e => { if (this.on && !host.beside()?.contains(e.target as Node)) this.view.fov = Math.max(LONG, Math.min(WIDE, this.view.fov * Math.exp(Math.sign(e.deltaY) * .103))); }, { passive: true });
     // Esc takes the mouse out of the page, and mostly nobody hears of the key: that is the way back too. Another window that comes to the front, and full screen, take it as well
     document.addEventListener('pointerlockchange', () => { const had = this.locked; this.locked = document.pointerLockElement === host.canvas; if (had && !this.locked && this.on) setTimeout(() => { if (this.on && !this.locked && document.hasFocus() && performance.now() > this.quiet) this.leave(); }, 80); });
   }
+  /** The mouse goes back to the page, and the camera stays out. */
+  release() { if (!this.on || !this.locked) return; this.quiet = performance.now() + 1500; document.exitPointerLock(); }
   private grab() { try { (this.host.canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => { /* then by dragging */ }); } catch { /* the same */ } }
 
   private key = (e: KeyboardEvent) => {
     if (e.code === 'F8' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { if (this.on) this.leave(); else this.enter(); } return; }
-    if (!this.on || e.ctrlKey || e.metaKey || /^F\d+$/.test(e.code) && e.code !== 'F10') return; e.preventDefault(); e.stopImmediatePropagation(); this.keys.add(e.code); if (e.repeat) return;
+    if (!this.on || e.ctrlKey || e.metaKey || /^F\d+$/.test(e.code)) return;
+    // beside the menu: what is typed there stays there, and so do the arrows; the letters still fly
+    const P = this.host.beside(), t = e.target as HTMLInputElement; if (P && (e.code === 'Escape' || P.contains(t) && (!/^(Key|Shift)/.test(e.code) || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range'))) return; e.preventDefault(); e.stopImmediatePropagation(); this.keys.add(e.code); if (e.repeat) return;
     if (e.code === 'Escape') this.leave(); else if (e.code === 'KeyH') { this.guide = !this.guide; this.box.hidden = !this.guide; } else if (e.code === 'KeyL') this.host.lights(); else if (e.code === 'KeyP') this.save = true;
     else if (e.code === 'KeyT') { if (this.pitch <= -STEEP) this.pitch = this.before; else { this.before = this.pitch; this.pitch = -STEEP; } } else if (e.code === 'Home') { this.put(this.home); this.view.cut = true; } else if (e.code === 'KeyF') { this.quiet = performance.now() + 1500; this.host.fullscreen(); }
   };
@@ -51,7 +56,7 @@ export class Fly {
     const no = this.host.refuse(); if (no === null) return; if (no) { this.say(no); return; } const v = this.host.game().view, m = v.matrix, c = v.car; let p = [m[12], m[13], m[14]], f = [-m[8], -m[9], -m[10]];
     // the cabin is only made to be seen from the seat: from there the camera steps out behind the car
     if (v.mode === 'cockpit' || v.shot === 'cabin') { p = [c[12] - c[4] * 6.4, c[13] - c[5] * 6.4, c[14] + 1.9]; f = [c[12] - p[0], c[13] - p[1], c[14] + .8 - p[2]]; }
-    const l = Math.hypot(f[0], f[1], f[2]) || 1; this.home = [p[0], p[1], p[2], Math.atan2(f[0], f[1]), Math.asin(f[2] / l), v.fov]; this.put(this.home); this.view.car = c; this.view.cut = true; this.view.s = this.host.game().car.s; this.keys.clear(); this.on = true; clearTimeout(this.timer); this.say(''); this.box.hidden = !this.guide; this.host.hold(true); this.host.canvas.style.cursor = 'grab'; this.grab();
+    const l = Math.hypot(f[0], f[1], f[2]) || 1; this.home = [p[0], p[1], p[2], Math.atan2(f[0], f[1]), Math.asin(f[2] / l), v.fov]; this.put(this.home); this.view.car = c; this.view.from = v.mode; this.view.cut = true; this.view.s = this.host.game().car.s; this.keys.clear(); this.on = true; clearTimeout(this.timer); this.say(''); this.box.hidden = !this.guide; this.host.hold(true); this.host.canvas.style.cursor = 'grab'; if (!this.host.beside()) this.grab();
   }
   leave() { if (!this.on) return; this.on = false; this.box.hidden = true; this.host.canvas.style.cursor = ''; if (document.pointerLockElement) document.exitPointerLock(); this.host.hold(false); }
   private put(q: number[]) { [this.x, this.y, this.z, this.yaw, this.pitch] = q; this.view.fov = q[5]; this.v = [0, 0, 0]; }

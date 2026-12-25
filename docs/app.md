@@ -82,6 +82,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `race=CODE&contact=off` | whoever opens a new room says whether the cars can hit each other: `on` (as without this word) or `off` |
 | `film=1…560` | frame of the main shot: camera and car of the film, time stands still, 40 pictures, then `window.__ready` |
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
+| `dof=1` | depth of field in every picture (0 = never) |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |
 | `stage=climb` | another stage, by the name of its file in `stages/` ([stages.md](stages.md)); without it the one chosen in the menu, for tests and the film always the first. A choice in the menu changes the address, not the page |
 | `light=day` | with `stage=`: the stage in a light set, if it has it ([light.md](light.md)) |
@@ -115,6 +116,7 @@ Unless it says otherwise, they need the development server (or `BASE=` address o
 * `node tools/drive.mjs [stage keys sizes tabs pad panel pages memory]`: a robot with real key events plays from the menu to the finish and back, tries wild keys, sizes of the window, other tabs, a gamepad that is pulled out, other cars in the F10 menu, missing WebGPU, missing files, a lost driver, five restarts. Pictures in `shots/app/`, exit code 1 when a check fails. `skip=1250` shortens the stage; `slow=6 "more=&step=40"` for a computer that draws only a few pictures a second. `node tools/drive.mjs release base=http://localhost:8484/` looks at a finished release, see below.
 * `node tools/check_stages.mjs [address]`: chooses all stages of `src/world/stages.ts` one after the other like a player. Right stage everywhere, nothing in the console, no part missing, no late shader program, the same memory on the graphics card as the first time, a download that fails. A new stage needs no change here.
 * `node tools/check_store.mjs [address]`: three visits; the second one must find every unpacked picture, the third one repairs two damaged files.
+* `node test/tuned.test.ts` (no server, no browser): what the F10 menu saves, `.cube` files, the lens of the depth of field.
 * `node test/stages.test.ts`, `node test/flow.test.ts` (no server, no browser): data and files of all stages, changes of mind, the portions for the graphics card.
 * `BUILD_DIR=… python tools/compare.py world 150 270`: film | game | difference with the same exposure and numbers per region.
 * `node tools/crash.mjs out=shots/crash what=cut,side net=100 look=own,chase`: accidents of two cars as contact sheets, `node tools/duel.mjs`: a whole race between two pages, see [race.md](race.md#tests).
@@ -132,7 +134,7 @@ One browser with WebGPU runs at a time on a computer, whoever comes later waits 
 
 | | `npm run dev`, `npm run build` | `npm run release`, or `"release": true` |
 |---|---|---|
-| F10 menu (`src/dev`): other cars, numbers of the car, steering help | yes | not even in the files |
+| [F10 menu](#the-f10-menu) (`src/dev`): other cars, numbers of the car, steering help, tuning of the picture | yes | not even in the files. What was saved with it counts |
 | F8, the [free camera](#the-free-camera) (`src/dev/fly.ts`) | yes | not even in the files |
 | parameters in the address | all | `?race=` with a valid code, `?stage=` and `&light=`, which the menu itself writes, and `?pc=1` |
 | `__app`, `__stats` … for tests and tools | yes | no |
@@ -148,13 +150,26 @@ node tools/drive.mjs release base=http://localhost:8484/
 
 Something new that players must not see goes behind `if (!import.meta.env.RELEASE)`, in files that only run in a browser: the tests in Node do not know `import.meta.env`. A larger piece belongs into `src/dev` and comes with `import()` behind that line; then a release does not contain it.
 
+## The F10 menu
+
+Everything that can be turned while the game runs (`src/dev/panel.ts`). It stops a drive and lets it go on from the same place. Beside the free camera it leaves the picture alone: drag to look, letters to fly. F8 in the menu brings the free camera, too.
+
+* **Driving** (`driving.ts`): which car, and its numbers ([handling.md](handling.md#turning-them-while-driving-f10)).
+* **Post effects** (`effects.ts`): Film, Colour, Lens, Focus, Shadows, Quality ([film.md](film.md#tuning-it-by-eye)). Sliders belong to the look and are kept by *Save to game*. Switches and levels are those of the settings page and are kept on this computer, like there.
+  * The page never changes the picture by itself: what F10 and F8 show is what the game shows. Rows that do nothing at this place are grey and say why (no depth of field while driving, no contact shadows without sun).
+  * *Hold: as saved* shows the picture without what was changed since the last save; with nothing changed, without any tuning.
+  * *Undo to saved* takes everything back, *Reset …* only this page for this light and view. ↺ puts one slider back.
+  * Saving needs the dev server (`tools/looks_server.ts`); a server that was started before this file existed has to be started again. Without it *Copy JSON* gives the text for `src/render/post/tuned.json`.
+
+A new page is one more call of `page(…)` in `effects.ts`; a new setting with a line in `ROWS` appears in *Quality* by itself.
+
 ## The free camera
 
 F8 takes the camera out of the car, at any moment: menu, drive, pause, results, replay. Only an online race does not wait, so there it is refused. The game stands still and goes on exactly where it was with F8 or Esc.
 
 * Mouse to look, W A S D or the arrows to fly, Q and E down and up, Shift faster (39 m/s), Space slower (1.2 m/s), wheel to zoom. T looks down from above, Home goes back to the beginning, L switches the lamps, P saves the picture as a PNG without the guide, H hides the guide.
 * The guide shows the place on the road, *Granlia s 267.1 d 2.1*. That is enough to tell somebody where something is wrong: `?stage=granlia&s=267` puts the car there.
-* No time passes in the world (`dt` = 0), so rain and spray hang in the air. Only the exposure goes on (`FrameInput.eye`), because the camera comes into other light. The plane of the mirror in the road follows the camera (`view.s`), not the car.
+* No time passes in the world (`dt` = 0), so rain and spray hang in the air and there is no motion blur. Only the exposure goes on (`FrameInput.eye`), because the camera comes into other light. The plane of the mirror in the road follows the camera (`view.s`), not the car.
 
 ## Good to know
 

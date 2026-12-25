@@ -25,6 +25,7 @@ import { Files } from './files';
 import { FilmMoment } from './film';
 import type { Moment, Opponent } from './frame';
 import type { Fly } from '../dev/fly';
+import type { Panel } from '../dev/panel';
 import { nextFrame } from '../core/flow';
 import { output } from '../core/size';
 import { LIVERIES } from '../game/liveries';
@@ -50,7 +51,7 @@ const SETTLE = 24;
 
 export class App {
   settings: Settings; readonly pace = new Pace(); readonly sound = new Sound(); ui: UI | null = null; gpu!: Gpu; scene!: Scene; /** of the stage that is shown */ track!: Track; stats!: Stats; /** every stage has its own */ game: Game | null = null; /** this page sits in the room of an online race */ room: Room | null = null; readonly input = new Input(); readonly stages = new Stager(q => this.bring(q), s => this.put(s)); /** pictures that were unpacked on an earlier visit */ store: Ready | null = null; film: FilmMoment | null = null; times: Record<string, number> = {}; readonly files = new Files('assets/');
-  /** the stage that was chosen last */ private wish: Stage; /** graphics card and list of files are there */ private opened = false; /** the stage can be seen and driven; false while one is on its way */ private live = false; private fresh = true; /** the interface knows its road */ private introduced: Track | null = null; private shared: Promise<unknown> = Promise.resolve(); private loading!: Loading; private panel: { follow(): void } | null = null; /** the free camera */ private fly: Fly | null = null;
+  /** the stage that was chosen last */ private wish: Stage; /** graphics card and list of files are there */ private opened = false; /** the stage can be seen and driven; false while one is on its way */ private live = false; private fresh = true; /** the interface knows its road */ private introduced: Track | null = null; private shared: Promise<unknown> = Promise.resolve(); private loading!: Loading; private panel: Panel | null = null; /** F8 was pressed in the F10 menu: it comes back beside the picture */ private again = false; /** the free camera */ private fly: Fly | null = null;
   private robot: Robot | null = null; private raf = 0; private last = 0; private lastDraw = 0; private time = 0; private since = 0; private pictures = 0; private settle = SETTLE; private dead = false; private faults = 0; private phase: Phase | '' = ''; private idleMouse = 0; private wake: WakeLockSentinel | null = null; private outside = mat4.create(); /** the look of the damaged car has arrived */ private damaged: Promise<void> = Promise.resolve();
 
   /** What a room may ask for. */
@@ -140,7 +141,7 @@ export class App {
   private async warmUp(first: boolean, tell: (done: number) => void) {
     const G = this.game!, S = this.scene, st = this.settings, w = this.track.stage.warm; if (first) await this.settleSize(); const size = first ? this.first : this.pace.size, places: [number, Settings['quality'] | null, typeof G.camera][] = this.p.test ? [[Math.max(this.p.s ?? w[0], this.track.stage.start + 1), null, 'cockpit']] : [[w[0], null, 'cockpit'], [w[1], null, 'cockpit'], [w[2], null, 'chase'], [w[3], null, 'trackside'], [w[4], null, 'cockpit'], [w[4], null, 'trackside'], [w[5], null, 'trackside']];
     let n = 0; const steps = places.length + 4; for (const [s, , cam] of places) { tell(n++ / steps); G.demo(s); G.camera = cam; for (let k = 0; k < 3; k++) { G.update(1 / 60); this.time += 1 / 60; this.pretend(G.car, k ? 1 : .5); S.fit(st.maxPixels, size, this.pace.scale, performance.now()); S.draw(this.moment(G), G.hud, st, this.time, 1 / 60); await S.done(); await nextFrame(); if (this.dead) return; } }
-    this.pretended = []; if (first) { await this.calibrate(() => tell(n++ / steps)); if (this.dead) return; this.finest(); this.preset(); } G.camera = this.p.cam ?? 'cockpit'; G.toMenu(); S.restart(G);
+    this.pretended = []; if (first) { await this.calibrate(() => tell(n++ / steps)); if (this.dead) return; this.finest(); this.preset(); } G.camera = this.p.cam ?? 'bonnet'; G.toMenu(); S.restart(G);
     // the pictures in the size that was chosen
     for (let k = 0; k < 3; k++) { G.update(1 / 60); this.time += 1 / 60; S.fit(st.maxPixels, this.pace.size, this.pace.scale, performance.now()); S.draw(G, G.hud, this.settings, this.time, 1 / 60); await S.done(); }
   }
@@ -199,17 +200,17 @@ export class App {
     const s = this.store; if (!s || this.dead) return; await s.save(() => this.live && !this.dead && (this.phase === 'menu' || this.phase === 'pause' || this.phase === 'finish')); if (!s.waiting) { s.rest(); if (!this.tidied) { this.tidied = true; void s.tidy(this.files.known); } }
   }
   private tidied = false;
-  /** Not in a release. F10: which car is driven, and its numbers while it drives. F8: the camera leaves the car. */
+  /** Not in a release. F10: which car is driven and its numbers, and everything of the picture, while the game runs. F8: the camera leaves the car. */
   private async tools(ui: UI) {
     if (import.meta.env.RELEASE) return;                                                                // here, so that a release does not even contain the file
     const [{ createPanel }, { Fly }] = await Promise.all([import('../dev/panel'), import('../dev/fly')]);
-    this.fly = new Fly({ canvas: this.canvas, game: () => this.game!, refuse: () => !this.live || this.dead || this.film || ui.covered ? null : this.room ? 'No free camera in an online race' : '', hold: on => this.hold(ui, on), lights: () => this.lights(), fullscreen: () => this.fullscreen() });
-    this.panel = createPanel({ game: () => this.game!, allowed: () => this.live && !this.dead && !this.fly?.on, cover: on => { ui.covered = on; if (!on) this.canvas.focus?.(); }, settings: () => this.settings, change: s => { this.use(s); ui.setSettings(s); } });
+    this.fly = new Fly({ canvas: this.canvas, game: () => this.game!, refuse: () => { const P = this.panel; this.again = !!P?.isOpen; if (this.again) P!.hide(); return !this.live || this.dead || this.film || ui.covered ? null : this.room ? 'No free camera in an online race' : ''; }, beside: () => this.panel?.isOpen ? this.panel.el : null, hold: on => this.hold(ui, on), lights: () => this.lights(), fullscreen: () => this.fullscreen() });
+    this.panel = createPanel({ game: () => this.game!, allowed: () => this.live && !this.dead, flying: () => !!this.fly?.on, cover: on => { ui.covered = on || !!this.fly?.on; if (on) this.fly?.release(); else this.canvas.focus?.(); }, settings: () => this.settings, change: (s, keep) => { const before = this.settings; this.use(s); ui.setSettings(s); if (keep && !this.p.test) saveSettings(s, before); }, frame: () => this.scene.frame, renderer: () => this.scene.R, redraw: () => { this.settle = SETTLE * 3; } });
   }
   /** The game stands still for the free camera, or goes on where it was. */
   private hold(ui: UI, on: boolean) {
-    const S = this.scene, I = this.game!.input; ui.covered = on; ui.el.style.display = on ? 'none' : ''; I.clear(); I.enabled = !on; if (on) { this.sound.rest(); if (this.hidden) { this.hidden = false; S.restart(this.game!); } }
-    else { S.frame.eye = null; S.frame.jump = true; this.settle = SETTLE; this.last = 0; this.canvas.focus?.(); } this.lastDraw = 0; this.pace.fresh();
+    const S = this.scene, I = this.game!.input; if (!on) this.panel?.hide(); ui.covered = on; ui.el.style.display = on ? 'none' : ''; I.clear(); I.enabled = !on; if (on) { this.sound.rest(); if (this.hidden) { this.hidden = false; S.restart(this.game!); } }
+    else { S.frame.eye = null; S.frame.jump = true; this.settle = SETTLE; this.last = 0; this.canvas.focus?.(); } this.lastDraw = 0; this.pace.fresh(); if (on && this.again) this.panel?.open(); this.again = false;
   }
   /** The lamps of the own car, on and off. */
   private lights() { const F = this.scene.frame; F.lit = !(F.lit ?? F.dark); this.settle = SETTLE; }
@@ -233,7 +234,7 @@ export class App {
     if (this.ui?.opaque) { this.hidden = true; this.lastDraw = 0; if (++this.pictures === p.frames) this.ready(); return; } if (this.hidden) { this.hidden = false; S.restart(G); this.pace.fresh(); this.settle = SETTLE; }
     const sized = S.fit(this.settings.maxPixels, this.pace.size, this.pace.scale, now); if (sized) this.settle = SETTLE;
     // in the pause the picture stays as it is; it is drawn again only when something has changed
-    const paused = h.phase === 'pause'; if (paused && this.settle <= 0) { this.lastDraw = 0; if (p.stats) this.stats.show(now); return; } if (paused) this.settle--; const step = paused ? 0 : dt * G.flow; this.time += step; S.frame.flow = G.flow;
+    const paused = h.phase === 'pause'; if (paused && this.settle <= 0) { this.lastDraw = 0; if (p.stats) this.stats.show(now); return; } if (paused) this.settle--; const step = paused ? 0 : dt * G.flow; this.time += step; S.frame.flow = G.flow; S.frame.eye = paused && this.panel?.isOpen ? dt : null; /* exposure and focus go on while somebody turns them */
     G.open = S.draw(this.moment(G), h, this.settings, this.time, step).tanY; this.sent(); const cpu = performance.now() - t0, ms = this.lastDraw ? now - this.lastDraw : real; this.lastDraw = now; const T = S.R.timer.ms, gpu = T['(gpu)'] ?? 0; this.stats.add(ms, cpu, gpu, G.car.s);
     if (!paused) { this.pace.step(gpu, ms, now, h.phase === 'menu' || h.phase === 'finish' || h.phase === 'countdown' || G.view.cut, h.phase === 'replay' ? 'replay' : G.view.mode === 'cockpit' ? 'seat' : 'outside'); if (this.pace.relearn()) this.finer(); this.slow(ms); } if (p.stats) this.stats.show(now, `${h.phase} s ${G.car.s.toFixed(1)}  d ${G.car.d.toFixed(2)}  ${(G.car.speed * 3.6).toFixed(0)} km/h`); if (++this.pictures === p.frames) this.ready();
   }
@@ -258,7 +259,7 @@ export class App {
   }
   /** ?out=200&dist=6&up=1.6: another camera, degrees around the car (0 = in front of it); view = that of the free camera: nothing happens to the car then */
   private moment(g: Moment, view: Moment['view'] | null = null): Moment {
-    const p = this.p, rivals = this.opponents(); if (!view && p.out === null && !rivals.length && !this.parked) return g; const m: Moment = { car: g.car, events: view ? [] : g.events, weather: g.weather, damage: g.damage, tape: g.tape, ghost: this.parked ?? g.ghost, ghostShow: this.parked ? 1 : g.ghostShow, rivals, view: view ?? g.view }; if (view || p.out === null) return m;
+    const p = this.p, rivals = this.opponents(); if (!view && p.out === null && !rivals.length && !this.parked) return g; const m: Moment = { car: g.car, events: view ? [] : g.events, weather: g.weather, damage: g.damage, tape: g.tape, ghost: this.parked ?? g.ghost, ghostShow: this.parked ? 1 : g.ghostShow, rivals, view: view ?? g.view, phase: g.phase }; if (view || p.out === null) return m;
     const c = g.car, a = p.out * Math.PI / 180 + c.yaw, x = c.x + Math.sin(a) * p.dist, y = c.y + Math.cos(a) * p.dist, z = c.z + p.up; mat4.lookAlong(this.outside, [x, y, z], [c.x - x, c.y - y, c.z + .6 - z], [0, 0, 1]); m.view = { mode: 'free', matrix: this.outside, fov: g.view.fov, inCar: null, car: g.view.car, cut: g.view.cut }; return m;
   }
 

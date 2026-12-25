@@ -55,7 +55,7 @@ Passes in order:
 | `envcube` | 2 faces per frame of a 128² cube around the car with the simplest LODs: live reflections on helmet, visor, paint, bonnet, drops; its mean radiance in 24 lobes lights the cabin |
 | `mirror` | the world from the camera reflected at the road plane, half size, blurred mips: reflections in the wet road |
 | `shadow` | sun only: one map around car and cabin, cascades for the forest |
-| `world` | occluder, road, land, plants, trees, props, sky; colour + velocity |
+| `world` | props, car or occluder, plants, trees, then road and land (their pixels are expensive and the plants hide many of them), sky; colour + velocity |
 | `contact shadows`, `ambient occlusion` (compute) | from the depth of the finished world picture; `fog` takes the light of sun and sky away where they say so ([near.md](near.md)) |
 | `fog` | height fog of the film with the "openness" map, sun scattering with shadow shafts (froxels) |
 | `worldTAA`, `motionBlur` | [film.md](film.md#anti-aliasing-of-the-world) |

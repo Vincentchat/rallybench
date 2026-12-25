@@ -23,7 +23,7 @@ Working title. RallyBench is the base; we bring in only what we need, in small p
 | --- | --- | --- | --- |
 | 1 | **Stage builder** | one file and one command make a stage | done |
 | 2 | **Settings and menu** | the layout below, five graphics levels | done |
-| 3 | **Light sets** | a race can pick clear day, overcast, dusk or night | clear day works on one stage |
+| 3 | **Light sets** | a race can pick clear day, overcast, dusk or night | clear day works on Granlia and Elgring |
 | 4 | **Open Rally identity** | new name, Matthew in the credits, arcade by default | done, the final name is still open |
 | 5 | **Modes and bots** | time attack, single race, cup; bots in levels | done: up to seven bots on the road, with contact, in Single race and in the cup, and a rallycross circuit ([night log](docs/night-log.md)); open: how they feel to a person |
 | 6 | **Cars as mods** | a second car, made with a documented path | |
@@ -75,7 +75,7 @@ Main menu            Settings
   Credits
 ```
 
-The picture itself has a plan of its own, with contact shadows, 200 % render scale and five levels for every part already built: [docs/photoreal.md](docs/photoreal.md).
+The picture itself has a plan of its own, with contact shadows, 200 % render scale and five levels for every part already built: [docs/photoreal.md](docs/photoreal.md). What comes next: [docs/nature.md](docs/nature.md) (repairs, a summer theme, licences of models) and [docs/weather.md](docs/weather.md) (wind, rain, storm).
 
 The help for the steering moved to F10 together with the normal car, the only one that has it.
 
@@ -85,7 +85,7 @@ How: `src/ui/settings.ts` already describes every row as data. Rows get a tab an
 
 A set is a sky, a sun and the light they bake into a stage. Every stage has two that are used together: closed sky and evening. A set takes the place of the evening, so every weather goes with it ([docs/light.md](docs/light.md)).
 
-**Clear day: done on Granlia.** The sun script now takes a sun of any height. In Single race the box Time offers Evening and Day there. It costs 8.1 MB per stage and a minute and a half of baking; a set is one entry in `src/world/lights.ts` and one word in the recipe.
+**Clear day: done on Granlia and Elgring.** The sun script now takes a sun of any height. In Single race the box Time offers Evening and Day there. A storm is planned as a weather, not as a light set. It costs 8.1 MB per stage and a minute and a half of baking; a set is one entry in `src/world/lights.ts` and one word in the recipe.
 
 **Open:** clear day on the other stages. The first stage comes from the film and not from the builder, so it needs a way of its own. Night: headlights already light the road and the trees; they throw no tree shadows yet.
 
@@ -93,7 +93,7 @@ Borrowed from Afterlight, as an idea only: every bake carries a fingerprint of w
 
 ### 4. Open Rally identity
 
-Name, title sign, icons, texts. The code is MIT and the assets are CC BY 4.0: the credits page and `CREDITS.md` keep "Trollvei 84 by @matthewabides", the link and a note of what we changed.
+Name, title sign, icons, texts. Decided on 25 December 2026: the game becomes closed source ([what that needs](docs/nature.md#megascans)). What comes from Trollvei 84 stays MIT (code) and CC BY 4.0 (assets) all the same: the credits page and `CREDITS.md` keep "Trollvei 84 by @matthewabides", the link and a note of what we changed.
 
 **Built:** everybody drives Arcade. The other four cars (Arcade with exit boost, Ultra arcade, Normal, Simulation) moved out of the garage into the F10 menu, for trying things out.
 

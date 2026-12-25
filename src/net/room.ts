@@ -1,7 +1,7 @@
 /** What is agreed upon in the room of an online race before the start: what the host has chosen for everybody, and who sits there. The same rules in the browser and on the server; nothing that comes from outside is believed.
  *  The messages of the race itself are another matter (src/net/referee.ts). */
 import { LEVELS, type Level } from '../game/race.ts';
-import { SKIES, type Sky } from '../game/stage.ts';
+import { SKIES, skyOn, type Sky } from '../game/stage.ts';
 import { lightId, type LightId } from '../world/lights.ts';
 import { STAGES, forRace, inLight, stageOf, type Stage, type StageId } from '../world/stages.ts';
 import { contactOf, type Contact } from './contact.ts';
@@ -11,8 +11,8 @@ export interface Choice { stage: StageId; /** null = evening */ light: LightId |
 export const FIRST_CHOICE: Readonly<Choice> = { stage: Object.keys(STAGES)[0], light: null, sky: 'stage', contact: 'on', bots: 0, level: 'medium' };
 /** What came from outside; whatever is missing or makes no sense stays as it was. */
 export function choiceOf(x: any, was: Readonly<Choice> = FIRST_CHOICE): Choice {
-  const o = typeof x === 'object' && x ? x : {}, has = (all: object, k: unknown) => typeof k === 'string' && Object.hasOwn(all, k), stage = has(STAGES, o.stage) ? o.stage as StageId : was.stage, light = o.light === undefined ? was.light : lightId(o.light);
-  return { stage, light: inLight(stageOf(stage), light).light ?? null, sky: has(SKIES, o.sky) ? o.sky as Sky : was.sky, contact: o.contact === undefined ? was.contact : contactOf(o.contact), bots: Number.isInteger(o.bots) && o.bots >= 0 && o.bots <= 7 ? o.bots : was.bots, level: has(LEVELS, o.level) ? o.level as Level : was.level };
+  const o = typeof x === 'object' && x ? x : {}, has = (all: object, k: unknown) => typeof k === 'string' && Object.hasOwn(all, k), stage = has(STAGES, o.stage) ? o.stage as StageId : was.stage, light = o.light === undefined ? was.light : lightId(o.light), road = inLight(stageOf(stage), light);
+  return { stage, light: road.light ?? null, sky: skyOn(has(SKIES, o.sky) ? o.sky as Sky : was.sky, road), contact: o.contact === undefined ? was.contact : contactOf(o.contact), bots: Number.isInteger(o.bots) && o.bots >= 0 && o.bots <= 7 ? o.bots : was.bots, level: has(LEVELS, o.level) ? o.level as Level : was.level };
 }
 /** The road that this choice is driven on, always one with room for several cars. */
 export const roadOf = (c: Readonly<Choice>): Stage => forRace(inLight(stageOf(c.stage), c.light));

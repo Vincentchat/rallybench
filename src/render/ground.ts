@@ -55,7 +55,7 @@ const BUFFERS: Record<Kind, GPUVertexBufferLayout> = {
 interface Laid { group: GPUBindGroup; vb: Record<Kind, GPUBuffer>; ib: Record<Kind, GPUBuffer>; roadMeta: RoadMeta; landMeta: LandMeta; landChunks: Float32Array; roads: Ball[]; lands: Box[]; waters: Ball[] }
 
 export class Ground implements WorldPart, Piece {
-  readonly name = 'ground'; readonly layout: GPUBindGroupLayout; readonly module: GPUShaderModule; private now: Laid | null = null; /** samplers and textures: the first bindings of the group */ private surfaces: GPUBindingResource[] = [];
+  readonly name = 'ground'; readonly atEnd = true; readonly layout: GPUBindGroupLayout; readonly module: GPUShaderModule; private now: Laid | null = null; /** samplers and textures: the first bindings of the group */ private surfaces: GPUBindingResource[] = [];
   private lists = new Map<WorldView, Lists>(); private pipes: Pipes;
   /** for tests: which parts are drawn */
   show: Record<Kind, boolean> = { road: true, land: true, water: true };

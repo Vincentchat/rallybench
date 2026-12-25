@@ -9,7 +9,10 @@ import common from './common.wgsl?raw';
 import light from './light.wgsl?raw';
 import flare from './flare.wgsl?raw';
 import picture from './picture.wgsl?raw';
+import bake from './grade.wgsl?raw';
 import { type FilmLook, type FilmParams, whiteBalance } from './looks';
+import { cubeOf } from './cube';
+import { CURVES, NEUTRAL, sameGrade, tintOf, type Grade } from './tuned';
 
 export { HERO, OUTSIDE, FINAL, mixLooks, whiteBalance, type FilmLook, type FilmParams } from './looks';
 
@@ -41,17 +44,17 @@ export class FilmPost {
 
   private u = new Float32Array(UNIFORM / 4); private ui = new Uint32Array(this.u.buffer);
   private ubo: GPUBuffer; private iris: GPUBuffer; private list: GPUBuffer; private todo: GPUBuffer; private lin: GPUSampler; private none: GPUTexture;
-  private table!: GPUTexture; private spark!: GPUTexture; private window!: GPUTexture; private pattern: GPUTexture | null = null; private patternWidth = 0;
+  /** the table of the film, and the one that the picture is developed with: the same, or what a grade has made of it */ private stock!: GPUTexture; private table!: GPUTexture; private baker!: GPUComputePipeline; private gradeBuf: GPUBuffer; private graded: Readonly<Grade> = NEUTRAL; /** the table of another program that is in it */ private inked: object | null = null; private spark!: GPUTexture; private window!: GPUTexture; private pattern: GPUTexture | null = null; private patternWidth = 0;
   private pipes!: Record<string, GPUComputePipeline>; private sprite!: GPURenderPipeline; private negative!: GPURenderPipeline; private printer!: GPURenderPipeline; private quick!: GPURenderPipeline; private module!: GPUShaderModule;
   private size = { w: 0, h: 0, W: 0, H: 0 }; private owned: { destroy(): void }[] = []; private grid = { w: 0, h: 0, bx: 0, by: 0, gw: 0, gh: 0, W: 0, H: 0 };
   private pre: Step[] = []; private guide: Step[] = []; private post: Step[] = []; private hot: Step[] = []; private reduceTo!: GPUTexture; private glare!: GPUTextureView; private guideMap!: GPUTexture; private layers: GPUTextureView | null = null;
   private weights: GPUBuffer[] = []; private weightKey = ''; private spriteGroup!: GPUBindGroup; private printGroup: GPUBindGroup | null = null; private perView = new WeakMap<GPUTextureView, { reduce: Step; full: GPUBindGroup }>();
   private jump = true; private back: { buf: GPUBuffer; busy: boolean } | null = null; private query: { set: GPUQuerySet; resolve: GPUBuffer } | null = null;
 
-  private constructor(readonly device: GPUDevice, readonly outFormat: GPUTextureFormat, readonly meta: FilmMeta, private arrays: Record<string, Uint8Array>, readonly quality: FilmQuality, timestamps: boolean) {
+  private constructor(readonly device: GPUDevice, readonly outFormat: GPUTextureFormat, readonly meta: FilmMeta, private arrays: Record<string, Uint8Array>, readonly quality: FilmQuality, timestamps: boolean, private base: string) {
     const b = (size: number, usage: number, label: string) => device.createBuffer({ size, usage, label: `film ${label}` });
     this.ubo = b(UNIFORM, UBO | COPY_DST, 'numbers'); this.iris = b(32, STORAGE | COPY_SRC | COPY_DST, 'iris'); this.list = b((6 * 256 + 8) * 32, STORAGE, 'sparks'); this.todo = b(64, STORAGE | INDIRECT | COPY_DST, 'draw');
-    this.lin = device.createSampler({ minFilter: 'linear', magFilter: 'linear' }); this.none = this.texture(1, 1, 'rgba8unorm', TEXTURE_BINDING | TEX_DST, 'no guide'); device.queue.writeTexture({ texture: this.none }, new Uint8Array([255, 0, 0, 0]), { bytesPerRow: 4 }, [1, 1]);          // the brightness of the pixel itself
+    this.gradeBuf = b(208, UBO | COPY_DST, 'grade'); this.lin = device.createSampler({ minFilter: 'linear', magFilter: 'linear' }); this.none = this.texture(1, 1, 'rgba8unorm', TEXTURE_BINDING | TEX_DST, 'no guide'); device.queue.writeTexture({ texture: this.none }, new Uint8Array([255, 0, 0, 0]), { bytesPerRow: 4 }, [1, 1]);          // the brightness of the pixel itself
     if (timestamps && device.features.has('timestamp-query')) this.query = { set: device.createQuerySet({ type: 'timestamp', count: 2 * PASSES.length }), resolve: b(16 * PASSES.length, QUERY_RESOLVE | COPY_SRC, 'times') };
     this.back = { buf: b(32 + 16 * PASSES.length, MAP_READ | COPY_DST, 'read back'), busy: false };
   }
@@ -60,16 +63,16 @@ export class FilmPost {
   static async create(device: GPUDevice, base: string, outFormat: GPUTextureFormat, options: FilmOptions = {}): Promise<FilmPost> {
     const pack = await loadPack<FilmMeta>(`${base.replace(/\/$/, '')}/grade/film.pack`), names = ['lut', 'spark', 'window', ...pack.meta.grain.widths.map(w => `grain_${w}`)], arrays: Record<string, Uint8Array> = {};
     await Promise.all(names.map(async n => { arrays[n] = await pack.bytes(n); }));
-    const film = new FilmPost(device, outFormat, pack.meta, arrays, options.quality ?? 1, options.timestamps ?? false); await film.build(); return film;
+    const film = new FilmPost(device, outFormat, pack.meta, arrays, options.quality ?? 1, options.timestamps ?? false, base); await film.build(); return film;
   }
 
   /** The same film in the other quality. Has no size yet. */
-  async other(quality: FilmQuality): Promise<FilmPost> { const f = new FilmPost(this.device, this.outFormat, this.meta, this.arrays, quality, !!this.query); await f.build(); return f; }
+  async other(quality: FilmQuality): Promise<FilmPost> { const f = new FilmPost(this.device, this.outFormat, this.meta, this.arrays, quality, !!this.query, this.base); await f.build(); return f; }
 
   /** The next picture starts with the right exposure at once: call it at every cut to another camera or place. */
   cut() { this.jump = true; }
 
-  destroy() { for (const x of [...this.owned, ...this.weights, this.ubo, this.iris, this.list, this.todo, this.none, this.table, this.spark, this.window, this.pattern, this.back?.buf, this.query?.set, this.query?.resolve]) x?.destroy(); }
+  destroy() { for (const x of [...this.owned, ...this.weights, this.ubo, this.iris, this.list, this.todo, this.none, this.table, this.stock, this.gradeBuf, this.spark, this.window, this.pattern, this.back?.buf, this.query?.set, this.query?.resolve]) x?.destroy(); }
 
   // ---------------------------------------------------------------- made once
   private texture(w: number, h: number, format: GPUTextureFormat, usage: number, label: string) { return this.device.createTexture({ size: [w, h], format, usage, label: `film ${label}` }); }
@@ -78,9 +81,9 @@ export class FilmPost {
     const d = this.device, m = (code: string, label: string) => d.createShaderModule({ code: common + code, label: `film ${label}` }), L = m(light, 'light'), S = m(flare, 'flare'), P = this.module = m(picture, 'picture');
     const compute = (module: GPUShaderModule, entryPoint: string) => d.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint }, label: `film ${entryPoint}` });
     const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, names: [GPUShaderModule, string][] = [...['reduce', 'see', 'turn', 'guide_1', 'guide_2', 'guide_3', 'guide_4', 'expose', 'down', 'far', 'up'].map(n => [L, n] as [GPUShaderModule, string]), [S, 'gather'], [S, 'choose']];
-    const [list, sprite] = await Promise.all([Promise.all(names.map(([x, n]) => compute(x, n))), d.createRenderPipelineAsync({ layout: 'auto', label: 'film sprites', vertex: { module: S, entryPoint: 'throw_sprite' }, fragment: { module: S, entryPoint: 'spark_light', targets: [{ format: HDR, blend: { color: add, alpha: add } }] } })]);
+    const baking = d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: bake, label: 'film grade' }), entryPoint: 'bake' }, label: 'film grade' }); const [list, sprite] = await Promise.all([Promise.all(names.map(([x, n]) => compute(x, n))), d.createRenderPipelineAsync({ layout: 'auto', label: 'film sprites', vertex: { module: S, entryPoint: 'throw_sprite' }, fragment: { module: S, entryPoint: 'spark_light', targets: [{ format: HDR, blend: { color: add, alpha: add } }] } })]);
     this.pipes = Object.fromEntries(names.map(([, n], i) => [n, list[i]])); this.sprite = sprite; const [a, b, c] = await Promise.all([...this.passes(true), ...(this.quality ? [this.passes(false)[0]] : [])].map(q => d.createRenderPipelineAsync(q))); if (this.quality) { this.negatives = [c, a]; this.negative = a; this.printer = b; } else this.quick = a;
-    const n = this.meta.lut.size; this.table = d.createTexture({ size: [n, n, n], dimension: '3d', format: HDR, usage: TEXTURE_BINDING | TEX_DST, label: 'film table' }); d.queue.writeTexture({ texture: this.table }, this.arrays.lut as BufferSource, { bytesPerRow: n * 8, rowsPerImage: n }, [n, n, n]);
+    const n = this.meta.lut.size; [this.stock, this.table] = ['film table', 'film table, graded'].map(label => { const t = d.createTexture({ size: [n, n, n], dimension: '3d', format: HDR, usage: TEXTURE_BINDING | TEX_DST | GPUTextureUsage.COPY_SRC | STORAGE_BINDING, label }); d.queue.writeTexture({ texture: t }, this.arrays.lut as BufferSource, { bytesPerRow: n * 8, rowsPerImage: n }, [n, n, n]); return t; }); this.baker = await baking;
     this.spark = d.createTexture({ size: [256, 256, 5], format: 'rg16float', usage: TEXTURE_BINDING | TEX_DST, label: 'film spark' }); d.queue.writeTexture({ texture: this.spark }, this.arrays.spark as BufferSource, { bytesPerRow: 256 * 4, rowsPerImage: 256 }, [256, 256, 5]);
     this.window = this.texture(320, 180, 'r8unorm', TEXTURE_BINDING | TEX_DST, 'window'); d.queue.writeTexture({ texture: this.window }, this.arrays.window as BufferSource, { bytesPerRow: 320 }, [320, 180]);
   }
@@ -153,10 +156,21 @@ export class FilmPost {
     const key = `${p.bloom} ${p.veil}`; if (key !== this.weightKey) { this.weightKey = key; for (let k = 0; k < P.levels; k++) { const x = p.bloom * P.core[k] + p.veil * P.veil[k]; this.device.queue.writeBuffer(this.weights[k], 0, new Float32Array([x, x, x, P.halo[k]])); } this.device.queue.writeBuffer(this.weights[P.levels], 0, new Float32Array([p.bloom, p.veil, 0, 0])); }
   }
 
+  /** The colour table for this grade, only when it is another one than in the last picture. */
+  private develop(enc: GPUCommandEncoder, g: Readonly<Grade>) {
+    const cube = g.lut ? cubeOf(g.lut, this.base) : null; if (sameGrade(g, this.graded) && cube === this.inked) { this.graded = g; return; } this.graded = g; this.inked = cube; const d = this.device, T = this.meta.lut, n = T.size;
+    if (sameGrade(g, NEUTRAL)) { enc.copyTextureToTexture({ texture: this.stock }, { texture: this.table }, [n, n, n]); return; }
+    const other = d.createTexture({ size: cube ? [cube.size, cube.size, cube.size] : [1, 1, 1], dimension: '3d', format: HDR, usage: TEXTURE_BINDING | TEX_DST, label: 'colour table' }); if (cube) d.queue.writeTexture({ texture: other }, cube.data as BufferSource, { bytesPerRow: cube.size * 8, rowsPerImage: cube.size }, [cube.size, cube.size, cube.size]);
+    const zones = [g.all, g.dark, g.mid, g.bright], [a, b, c] = T.layers, x = (p: number[], q: number[]) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], cols = [x(b, c), x(c, a), x(a, b)], det = a.reduce((s, v, i) => s + v * cols[0][i], 0), back = [0, 1, 2].map(i => cols.map(k => k[i] / det));
+    d.queue.writeBuffer(this.gradeBuf, 0, new Float32Array([T.zero, T.below, T.above, n, T.a, T.b, 1 + .6 * T.contrast, CURVES.indexOf(g.curve), ...zones.flatMap(z => [...tintOf(z), z.contrast]), ...zones.map(z => z.sat), g.darkTo, g.brightFrom, g.black, g.white, cube?.size ?? 0, g.lutMix, 0, 0, ...T.weights, 0, ...back.flatMap(r => [...r, 0])]));
+    const p = enc.beginComputePass({ label: 'film grade' }); p.setPipeline(this.baker); p.setBindGroup(0, d.createBindGroup({ layout: this.baker.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.gradeBuf } }, { binding: 1, resource: this.stock.createView() }, { binding: 2, resource: other.createView() }, { binding: 3, resource: this.lin }, { binding: 4, resource: this.table.createView() }] })); p.dispatchWorkgroups(n / 4, n / 4, n / 4); p.end();
+    void d.queue.onSubmittedWorkDone().then(() => d.queue.onSubmittedWorkDone()).then(() => other.destroy());
+  }
+
   /** Records all passes. hdr: rgba16float, linear Rec.709 in the units of the film, already anti-aliased. */
   render(enc: GPUCommandEncoder, hdr: GPUTextureView, out: GPUTextureView, p: FilmParams) {
     if (!this.size.w) throw new Error('FilmPost: call resize() first');
-    this.collect(); this.fill(p); const v = this.forView(hdr), q = this.query, time = (i: number) => q ? { timestampWrites: { querySet: q.set, beginningOfPassWriteIndex: 2 * i, endOfPassWriteIndex: 2 * i + 1 } } : {}, flares = p.flare > 0, local = this.quality && (p.open > 0 || p.clarity > 0);
+    this.collect(); this.fill(p); this.develop(enc, p.grade ?? NEUTRAL); const v = this.forView(hdr), q = this.query, time = (i: number) => q ? { timestampWrites: { querySet: q.set, beginningOfPassWriteIndex: 2 * i, endOfPassWriteIndex: 2 * i + 1 } } : {}, flares = p.flare > 0, local = this.quality && (p.open > 0 || p.clarity > 0);
     const c = enc.beginComputePass({ label: 'film small', ...time(0) }), run = (s: Step) => { c.setPipeline(s.pipe); c.setBindGroup(0, s.group); c.dispatchWorkgroups(s.x, s.y); };
     run(v.reduce); this.pre.forEach(run); if (local) this.guide.forEach(run); run(this.post[0]); if (flares) this.hot.forEach(run); for (let k = 1; k < this.post.length; k++) run(this.post[k]); c.end();
     const draw = (label: string, view: GPUTextureView, loadOp: GPULoadOp, i: number, pipe: GPURenderPipeline, group: GPUBindGroup, indirect = false) => { const r = enc.beginRenderPass({ label: `film ${label}`, colorAttachments: [{ view, loadOp, storeOp: 'store' }], ...time(i) }); r.setPipeline(pipe); r.setBindGroup(0, group); if (indirect) r.drawIndirect(this.todo, 0); else r.draw(3); r.end(); };

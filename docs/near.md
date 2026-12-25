@@ -59,7 +59,7 @@ The strengths belong to the light, not to the level: `shade: { contact, ao }` in
 | Evening | .8 | .4 | the low sun draws long shadows; what lies in the shade is nearly black already |
 | Closed sky | 0 | .6 | no sun |
 
-`shadeOf()` goes from one to the other while clouds come and go.
+`shadeOf()` goes from one to the other while clouds come and go. F10, *Shadows*, turns the strengths for the light that is shown. Without sun the slider for contact shadows is grey: it shows the strength for the sun, and there are none at this place.
 
 ## Trying things out
 

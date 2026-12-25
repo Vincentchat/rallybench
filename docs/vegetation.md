@@ -46,3 +46,4 @@ One plant takes 5 ... 60 s on one core. `make` takes names or kinds: `build.py m
 * `test/veg.html`: the same with the game's own renderer, an open place under the closed sky (`?set=trees&lod=all`, `?proof=fern_a`; the Cycles pictures for it: `truth.py export`). Measured there for short grass, fern, birch, shrub at every distance: covered area .94 ... 1.12 of the film, light .94 ... 1.17; boulders .81 ... 1.09, as impostors 1.10 ... 1.47 (too bright).
 * Known: from 6 m on short grass has visibly broader blades than the film when it stands alone; heather is closer to the film when levels 1 and 2 are cards too (`far[0]` in `floor_recipe`).
 * `node tools/plants.mjs "/?film=270"`: triangles per level in a frame of the game.
+* What is planned for stones, leaves, ferns, meadows and a summer theme: [nature.md](nature.md); for the wind: [weather.md](weather.md).

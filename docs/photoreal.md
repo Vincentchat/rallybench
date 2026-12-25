@@ -1,6 +1,6 @@
 # Photorealism: plan and hand-over
 
-**Steps 1 to 4 are built** (25 December 2026). Steps 5 to 8 are next and need nothing that is not in this project, apart from [the programs below](#for-the-other-computer).
+**Steps 1 to 4 are built** (25 December 2026). Steps 5 to 11 are next: **[nature.md](nature.md)** (repairs, a second theme, where models come from) and **[weather.md](weather.md)** (wind, rain, storm).
 
 Numbers marked **measured** come from one PC: RTX 2070 8 GB, driver 560.94, 1920 x 1080 at 60 Hz. Everything else names its source.
 
@@ -31,6 +31,7 @@ The small black star-shaped plant on the bank is repaired too.
 | Ultra at 200 % | 58.5 / 55.2 | 64.5 / 64.2 | about 15 come out |
 
 * These are the targets for this PC, and looks come first: Very high and Ultra may be slow here. Fine tuning for speed waits until the effects of the later steps are in.
+* The table is older than two changes: depth of field came in, and the ground is now drawn after the plants, which saves 2 to 4 ms per picture. Measured afterwards on Granlia, on the graphics card alone: cockpit by day 23.9 ms at Ultra and 11.3 at Low, from behind in the evening 23.9 and 7.5.
 * With render scale on Auto, Low to High draw the world a little coarser where a place is heavy, so that 60 holds.
 
 ### What is not as good as planned
@@ -45,25 +46,32 @@ By day, on Granlia. The evening and the rain look more real than a clear day.
 
 | What | Why | Step |
 | --- | --- | --- |
-| Leaves are single-coloured polygons, spruce needles look like blades | colour and light are per vertex, there are no leaf textures | 6 |
-| Pale, blurry ground between single tufts | the bank has little relief and little litter | 6 |
+| Leaves are single-coloured polygons, spruce needles look like blades | colour and light are per vertex, there are no leaf textures | 5, 8 |
+| Pale, blurry ground between single tufts | the bank has little relief and little litter | 5, 8 |
 | Grass too bright and too yellow-green | colours of the day set | 6, 7 |
-| Granite posts look like plaster, and all the same | material; there are nine models, but one recipe of shape and one piece of texture for all | 6 |
-| Driver and cabin blue behind the windscreen | not examined yet | 7 |
-| Plain sky | a formula, no photo | 7 |
+| Granite posts look like plaster, and all the same | material; there are nine models, but one recipe of shape and one piece of texture for all | 5 |
+| Driver and cabin blue behind the windscreen | not examined yet | 8e |
+| Plain sky | a formula, no photo | 8e |
 
 ## Next steps
 
 | # | Step | Done when |
 | --- | --- | --- |
-| 5 | **A reference for one place**: 50 m of Granlia by day, exported to Blender, rendered in Cycles from the same cameras | game, Cycles and difference on one sheet, with numbers |
-| 6 | **Plants and ground of these 50 m**: leaf textures, real needles, litter, relief, granite, calmer green | it holds beside a photo at 1920 x 1080 |
-| 7 | **Daylight**: a real photographed sky, new bake, blue cabin | the day looks as real as the evening |
-| 8 | **Everywhere**: the new plants and ground on all stages, then softer changes of the trees ([below](#trees-far-away-step-8)) | all stages pass their tests and the frame times are known |
+| 5 | **Four repairs** in today's look: stones, logs, leaves on the ground, ferns | each holds beside a photo, nothing else has changed |
+| 6 | **Wind**, natural and adjustable in F10 | no beat to be seen, today's wind still the default |
+| 7 | **Rain** up to pouring, adjustable in F10 | drizzle, rain and pouring differ in a still picture, today's rain still the default |
+| 8 | **A second theme, summer**: new plants, dense meadow, sky from a photo; with a reference in Cycles | 50 m of Granlia hold beside a photo at 1920 x 1080 |
+| 9 | **Storm** | dark sky, lightning and thunder |
+| 10 | **Wide view**: forest on far hills | a stage with an open valley, nothing pops |
+| 11 | **Everywhere**: the theme on all stages, then softer changes of the trees ([below](#trees-far-away-step-11)) | all stages pass their tests and the frame times are known |
 
-Step 6 is by far the largest. Every step ends with its rows on the settings page, a sheet of the fixed cameras by day **and** evening, and new times.
+Order, reasons and done-lists: [nature.md](nature.md#order-of-work). Steps 5 and 8 are done on the first PC, 6 and 7 on the other one: [who does what](nature.md#which-computer-does-what).
 
-### Tuning the final picture (agreed, for later)
+Step 8 is by far the largest. Every step ends with its rows on the settings page, a sheet of the fixed cameras by day **and** evening, and new times.
+
+### Tuning the final picture (done)
+
+Everything below is in F10, *Post effects*, also beside the free camera, and is saved for each light and view: [film.md](film.md#tuning-it-by-eye). The table shows how it was before.
 
 Our picture has no standard tone curve. It has a model of a film: three layers with an exposure of their own, coupled with each other, in a table that was fitted to the film of the first stage ([film.md](film.md)). Every light set can change its numbers. What is missing is a way to turn them while looking at the picture.
 
@@ -76,7 +84,7 @@ Our picture has no standard tone curve. It has a model of a film: three layers w
 | Exposure by itself, and by region | both | both | fixed by hand |
 | Changed while the game runs | no | by code | yes, with zones that fade into each other |
 
-The way to go: keep the film model, add the shadows, middle and highlights of Warcry in front of it, and a panel beside the free camera that saves its numbers for each light. The curves of DreamP come in as a choice to compare with.
+What we did: the film model stays, the shadows, middle and highlights of Warcry work in front of it, and the curves of DreamP are a choice to compare with. The looks themselves are not tuned yet.
 
 ### Workflow
 
@@ -85,9 +93,9 @@ The way to go: keep the film model, add the shadows, middle and highlights of Wa
 * **Video is for motion only:** shake, blur, exposure, spray, dust.
 * **One place first.** What does not convince on 50 m will not convince on 2 km.
 
-`tools/compare.py` compares the game with frames of the film for the first stage. The film project and those frames are not on this PC, and the stages of our builder never had any. Step 5 closes this gap. No tool brings a stage of the builder into Blender yet.
+`tools/compare.py` compares the game with frames of the film for the first stage. The film project and those frames are not on this PC, and the stages of our builder never had any. Step 8 closes this gap. No tool brings a stage of the builder into Blender yet.
 
-### Trees far away (step 8)
+### Trees far away (step 11)
 
 [SmartImposter](https://github.com/SamG-Coder/SmartImposter) draws a forest of millions of trees in Rust and Vulkan. Every tree is traced by the ray tracing units of the card, which WebGPU does not have, so the code cannot run here. Its ideas can. We already do its main trick: choose one stored view per pixel by noise and let the anti-aliasing mix them.
 
@@ -104,7 +112,7 @@ The four files and their licence (MIT) lie in [reference/smartimposter](referenc
 
 1. The project as it is now, with `public/assets` (one plant pack has changed).
 2. Node 22 or newer and Chrome or Edge, as for every other work on the game.
-3. For steps 5 to 7: Blender with Cycles, and Python with NumPy, SciPy and Pillow. Python is **not** installed on the PC where steps 1 to 4 were made.
+3. Blender with Cycles for steps 5, 7 and 8, Python with Pillow for every bake of a stage, NumPy and SciPy for new plants. What is on the first PC, and what else to take along: [nature.md](nature.md#for-the-other-computer).
 4. New sheets to compare with: `node tools/cameras.mjs before` first of all. Times from another graphics card say nothing about this one.
 
 ## Yardsticks
@@ -133,12 +141,13 @@ One rule: **a level says how fine, a checkbox says whether.** *Graphics* sets al
 | Anti-aliasing: positions, memory for thin things | 8, none | 16, half | 16, full | 16, full, sharper | 32, full, sharpest |
 | Rain and spray | 40 % | 65 % | 100 % | 100 %, more rivals | 100 %, more rivals |
 | Lens and film | cheap | full | full | full | full |
+| Depth of field, samples | 36 | 36 | 60 | 90 | 126 |
 
 "off (…)": the level switches the effect off, the value counts for those who switch it on.
 
-* **Checkboxes:** contact shadows, ambient occlusion, light beams, bloom and glare, lens flare, colour fringes, vignette.
+* **Checkboxes:** contact shadows, ambient occlusion, light beams, depth of field, bloom and glare, lens flare, colour fringes, vignette.
 * Motion blur and grain keep their sliders, whose 0 % already says "Off".
-* A row *Ground and plants close by* comes with step 6.
+* A row *Rain* comes with step 7, *Ground and plants close by* with step 8.
 
 ## Where the methods come from
 
@@ -151,4 +160,3 @@ One rule: **a level says how fine, a checkbox says whether.** *Graphics* sets al
 * **Light bounced in screen space:** the bake has the bounce already.
 * **Reflections in screen space:** the wet road has a real mirror.
 * **Ray tracing:** nothing dependable in WebGPU.
-* **Depth of field:** only for replays and photos, if at all.

@@ -97,6 +97,9 @@
 .menu .side { width: 5.92rem; display: flex; flex-direction: column; gap: var(--gap); } .menu .side .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; } .menu .side .panel > * { flex: none; } .menu .side .panel > .table { flex: 1; min-height: 0; display: flex; flex-direction: column; } .menu .table .lines { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; margin: 0 -.28rem; padding: 0 .28rem; }
 .menu .table.sel { box-shadow: inset 0 0 0 .03rem var(--bone); margin: 0 -.28rem; padding: 0 .28rem; } .menu .own:not(:empty) { border-top: max(1px, .01rem) solid var(--line); } .menu .side .panel > .line:last-child { border-top: max(1px, .01rem) solid var(--line); border-bottom: 0; }
 
+/* Time and Weather below each other, above Start */
+.menu.attack .side .bar { flex-direction: column; flex-wrap: nowrap; } .menu.attack .side .box { flex: none; }
+
 /* ---- settings: one block in the middle, 11.8rem wide, further left where the icons need the corner. On the left title, tabs, Reset and Back; beside them the open tab */
 .menu.tabbed .main { left: max(var(--edge), min(50vw - 5.9rem, 100vw - 14.5rem)); right: auto; width: min(11.8rem, 100vw - var(--edge) - 2.7rem); top: .46rem; bottom: 1.02rem; flex-direction: row; gap: .44rem; }
 .menu.tabbed::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(6, 8, 8, .8), rgba(6, 8, 8, .6) 34%, rgba(6, 8, 8, 0) 72%); }

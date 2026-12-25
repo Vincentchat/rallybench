@@ -17,6 +17,8 @@ public/assets/car_dummy/
 /test/road_variants3.json
 # frames of the film with its caption (test/ui.html and test/textures.html look for them)
 /ref/
+# models with a licence of their own (Megascans), until the repository is closed: docs/nature.md
+/private/
 # belongs to one computer or one account
 .browsers.json
 .scores/

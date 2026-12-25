@@ -1,7 +1,9 @@
 /** What the parts of the world have in common, so that each of them can be drawn into every view: the picture itself, the mirror in the wet road, the cube around the car, the shadows of the sun. */
 import type { Mat4, Vec3 } from '../core/math';
 import type { ViewData } from './view';
+import type { FocusNow } from './post/focus';
 import type { FilmLook } from './post/looks';
+import type { Grade } from './post/tuned';
 import type { ScatterView } from './scatter';
 import type { CarEvent, CarState } from '../types';
 import type { DamageNow } from '../damage/types';
@@ -51,7 +53,8 @@ export interface FrameInput {
   /** the camera has jumped: forget the pictures of the past */
   cut?: boolean;
   /** lens, film stock and print (default: HERO in the cockpit, OUTSIDE elsewhere); strength of the grain, 1 = film; how much the exposure follows the light, 1 = film */
-  look?: Readonly<FilmLook>; grain?: number; autoExposure?: number; /** what somebody has switched off of it */ without?: Readonly<Partial<FilmLook>>;
+  look?: Readonly<FilmLook>; grain?: number; autoExposure?: number; /** what somebody has switched off of it */ without?: Readonly<Partial<FilmLook>>; /** the hand of the grader; null = the film as it is */ grade?: Readonly<Grade> | null;
+  /** depth of field; null = everything is sharp */ focus?: FocusNow | null;
 }
 
 /** Another car of the race in one picture. `id` 0 … 6 is its number as long as it drives (others.ts), `livery` the one it wears (src/game/liveries.ts), `sd` the place on the stage as it was baked, `show` how clearly it may be seen 0 … 1, `jumped`: it has been put somewhere else. */
@@ -102,6 +105,8 @@ export interface WorldPart {
   cull?(enc: GPUCommandEncoder, v: WorldView): void;
   /** inside the render pass, group 0 is set by the renderer and must stay */
   draw(pass: GPURenderPassEncoder, v: WorldView): void;
+  /** drawn after all others in the main view: its pixels are expensive, and the plants hide many of them */
+  readonly atEnd?: boolean;
   /** the same after all parts and the sky: things one can look through */
   late?(pass: GPURenderPassEncoder, v: WorldView): void;
 }

@@ -1,6 +1,6 @@
 # Rain on the glass
 
-Water on the windscreen that moves by itself, the wiper that clears it, drops on the other windows and the rings of the drops in puddles; and what is left of the glass after a crash. Everything in the air (spray, smoke, streaks) is not here, see `src/fx`.
+Water on the windscreen that moves by itself, the wiper that clears it, drops on the other windows and the rings of the drops in puddles; and what is left of the glass after a crash. Everything in the air (spray, smoke, streaks) is not here, see `src/fx`. What is planned, up to pouring rain: [weather.md](weather.md#7-rain).
 
 ## Files
 

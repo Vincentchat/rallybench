@@ -13,13 +13,27 @@ export const SPLITS = FIRST.splits;
 // ---------------------------------------------------------------- weather
 const RAD = Math.PI / 180;
 export const newWeather = (): Weather => ({ rain: .8, sun: 0, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, fog: 1, sky: 1 });
-export function weatherAt(s: number, o: Weather, stage: Stage = FIRST) { s = inRound(stage, s); const late = s > stage.late, w = stage.weather, L = lightOf(stage.light); o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (L ? L.azimuth : late ? -76.5 : -41) * RAD; o.sunElevation = (L ? L.elevation : late ? 6.9 : 9) * RAD; }
+export function weatherAt(s: number, o: Weather, stage: Stage = FIRST) { s = inRound(stage, s); const late = s > stage.late, w = stage.weather, L = lightOf(stage.light); o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (L ? L.azimuth : late ? -76.5 : -41) * RAD; o.sunElevation = (L ? L.elevation : late ? 6.9 : 9) * RAD; o.haze = undefined; }
 
 /** Another weather than that of the stage. Only for the eyes and ears: the road is as wet as it was made, and nobody is faster or slower. sun 1 = the whole sun of the light it is shown in: the evening, or a light set (lights.ts). Names for the menu. */
-export type Sky = 'stage' | 'clear' | 'clouds' | 'rain' | 'fog';
-export const SKIES: Readonly<Record<Sky, { name: string; is: Partial<Weather> | null }>> = {
-  stage: { name: 'Changing', is: null }, clear: { name: 'Clear', is: { rain: 0, sun: 1, fog: .85 } }, clouds: { name: 'Clouds', is: { rain: 0, sun: 0, fog: 1 } }, rain: { name: 'Rain', is: { rain: .95, sun: 0, fog: 1.25 } }, fog: { name: 'Fog', is: { rain: .08, sun: 0, fog: 2.6 } },
+export type Sky = 'stage' | 'clear' | 'clear2' | 'clear3' | 'clouds' | 'rain' | 'fog';
+const CLEAR = { rain: 0, sun: 1, fog: .85 };
+/** `only`: the same sun from start to finish, on a stage that has two of them (0 = the first, 1 = the late one). No other stage offers these. */
+export const SKIES: Readonly<Record<Sky, { name: string; is: Partial<Weather> | null; only?: 0 | 1 }>> = {
+  stage: { name: 'Changing', is: null }, clear: { name: 'Clear', is: CLEAR }, clear2: { name: 'Clear v2', is: { ...CLEAR, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, haze: .8 }, only: 0 }, clear3: { name: 'Clear v3', is: { ...CLEAR, sunAzimuth: -76.5 * RAD, sunElevation: 6.9 * RAD }, only: 1 }, clouds: { name: 'Clouds', is: { rain: 0, sun: 0, fog: 1 } }, rain: { name: 'Rain', is: { rain: .95, sun: 0, fog: 1.25 } }, fog: { name: 'Fog', is: { rain: .08, sun: 0, fog: 2.6 } },
 };
+/** The sun changes its place on the way (Stage.late). */
+const twoSuns = (q: Stage) => !q.light && q.late > 0;
+/** The weathers that a stage offers, and what becomes of a choice that it does not offer. */
+export const skyOn = (sky: Sky, stage: Stage): Sky => SKIES[sky].only !== undefined && !twoSuns(stage) ? 'clear' : sky;
+export const skiesOf = (stage: Stage): (readonly [Sky, string])[] => (Object.keys(SKIES) as Sky[]).filter(k => skyOn(k, stage) === k).map(k => [k, SKIES[k].name]);
+/** A cloud hides the sun while it changes its place: metres of the road in full shade on both sides of that point, and metres in which the sun goes and comes back. */
+const CLOUD = { dark: 10, fade: 70 };
+/** The weather at s under the sky that somebody has chosen. */
+export function weatherUnder(sky: Sky, s: number, o: Weather, stage: Stage = FIRST) {
+  weatherAt(s, o, stage); const q = SKIES[skyOn(sky, stage)]; if (!q.is) return; Object.assign(o, q.is);
+  if (q.only === undefined && twoSuns(stage)) { const k = Math.min(Math.max((Math.abs(s - stage.late) - CLOUD.dark) / CLOUD.fade, 0), 1); o.sun *= k * k * (3 - 2 * k); }
+}
 
 // ---------------------------------------------------------------- pace notes
 export interface Note {

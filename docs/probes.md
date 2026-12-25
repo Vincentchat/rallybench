@@ -14,7 +14,7 @@ The wet road lives from what it mirrors, the cabin from the light that falls thr
 ```ts
 const P = new Probes(R); await P.load(loader);   // registers itself in R.before, gives the pictures to road and car
 ```
-`FrameInput.road` = plane of the road in front of the camera (normal up), `cut: true` after a jump. `P.options`: `mirror`, `cube`, `pano` switch parts off, `mirrorScale` = size of the mirrored picture (.5 = half of the screen).
+`FrameInput.road` = plane of the road in front of the camera (normal up), `cut: true` after a jump. `P.options`: `mirror`, `cube`, `pano` switch parts off, `mirrorScale` = size of the mirrored picture (.5 = half of the screen; the settings choose .35 to 1).
 
 ## The mirror in the road
 

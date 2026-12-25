@@ -94,7 +94,7 @@ export class Scene {
   /** How fine everything is that does not belong to the size of the picture. */
   quality(q: Preset) {
     this.lod = q.lod; const p = this.parts.get('probes')?.options, b = this.parts.get('sun')?.beams, w = this.parts.get('fx')?.options, R = this.R, car = R.car.options, near = R.near.options; if (p) { p.mirrorScale = q.mirror; p.lod = q.mirrorLod; } if (b) { b.steps = q.beams || b.steps; b.strength = q.beams ? 1 : 0; } if (w) { w.drops = q.drops; w.others = q.sprays; }
-    car.shadowLod = q.shadowLod; car.sharp = q.sharp; R.car.mapSize(q.shadowSize); near.contact = q.contact; near.ao = q.ao; R.smooth = q.smooth; R.lens(q.film);
+    car.shadowLod = q.shadowLod; car.sharp = q.sharp; R.car.mapSize(q.shadowSize); near.contact = q.contact; near.ao = q.ao; R.smooth = q.smooth; R.focus.rings = q.focus; R.lens(q.film);
   }
   /** The picture follows the size of the window; maxPixels: longest side, 0 = as it is; size and scale: see pace.ts. A scale above 1 means everything, below it only the world (src/core/size.ts). While somebody pulls at the window the old one is stretched. Returns true when the size has changed. */
   fit(maxPixels: number, size: number, scale: number, now: number): boolean {

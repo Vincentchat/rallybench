@@ -8,14 +8,15 @@ import { STAGES, type Stage } from '../../world/stages';
 const KEY = 'openrally.plan', MODS = 'openrally.mods';
 const read = (key: string): any => { try { return JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; } catch { return {}; } }, write = (key: string, o: unknown) => { try { localStorage.setItem(key, JSON.stringify(o)); } catch { /* private window: for this visit */ } };
 
-export interface Plan { /** rivals in a cup */ cup: number; /** rivals in a single race, null = as many as suit the stage */ single: number | null; level: Level; sky: Sky; /** time of the day, null = evening. Stages that do not have it are driven in the evening */ light: LightId | null; /** id of the stage on the pages Single race and Time attack; null = the one that is loaded */ stage: string | null }
+export interface Plan { /** rivals in a cup */ cup: number; /** rivals in a single race, null = as many as suit the stage */ single: number | null; level: Level; sky: Sky; /** time of the day, null = evening. Stages that do not have it are driven in the evening */ light: LightId | null; /** the same two for the time attack, which remembers its own */ attackSky: Sky; attackLight: LightId | null; /** id of the stage on the pages Single race and Time attack; null = the one that is loaded */ stage: string | null }
 /** The choice of rivals: the grid is full, or somebody stands alone in the last row. */
 export const RIVALS = [1, 3, 5, 7];
+const skyOf = (n: unknown): Sky => Object.hasOwn(SKIES, String(n)) ? n as Sky : 'stage';
 const some = (n: unknown) => RIVALS.includes(n as number) ? n as number : null;
 let plan: Plan | null = null;
 export function planned(): Plan {
   if (plan) return plan; const o = read(KEY);
-  return plan = { cup: some(o.cup) ?? 3, single: some(o.single), level: Object.hasOwn(LEVELS, String(o.level)) ? o.level : 'medium', sky: Object.hasOwn(SKIES, String(o.sky)) ? o.sky : 'stage', light: lightId(o.light), stage: typeof o.stage === 'string' ? o.stage : null };
+  return plan = { cup: some(o.cup) ?? 3, single: some(o.single), level: Object.hasOwn(LEVELS, String(o.level)) ? o.level : 'medium', sky: skyOf(o.sky), light: lightId(o.light), attackSky: skyOf(o.attackSky), attackLight: lightId(o.attackLight), stage: typeof o.stage === 'string' ? o.stage : null };
 }
 export function decide(p: Partial<Plan>) { write(KEY, Object.assign(planned(), p)); }
 /** Rivals in a single race on this stage. A road that was built wide has room for all of them. */

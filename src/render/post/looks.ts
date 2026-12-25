@@ -1,5 +1,7 @@
 /** The looks of the film as numbers. They are the presets of the film's grade as the final cut used them (test/post.html compares them with the film's own table in film.pack). */
 
+import type { Grade } from './tuned.ts';
+
 /** One setting of lens, film stock and print. Everything is a number, so two looks can be mixed. */
 export interface FilmLook {
   /** exposure in stops when the light in front of the camera is at the level `key` (metered level in stops above 1.0) */
@@ -37,6 +39,7 @@ export const FINAL: Readonly<FilmLook> = { ...FILM, ev: -.1, key: -1.5, contrast
 const KEYS = Object.keys(FILM) as (keyof FilmLook)[];
 
 /** t = 0: a, t = 1: b, in between every number moves evenly. */
+export const LOOK_KEYS: readonly (keyof FilmLook)[] = KEYS;
 export function mixLooks(a: Readonly<FilmLook>, b: Readonly<FilmLook>, t: number, out: Partial<FilmLook> = {}): FilmLook { for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * t; return out as FilmLook; }
 
 /** Everything the lens and the film need to know about one picture. */
@@ -57,6 +60,8 @@ export interface FilmParams extends FilmLook {
   fov?: number;
   /** 0 = no noise against steps in dark gradients (default 1) */
   dither?: number;
+  /** the hand of the grader on the colour table (grade.wgsl); null = the film as it is */
+  grade?: Readonly<Grade> | null;
 }
 
 /** White balance as light on the set, on cone responses; greys keep their brightness. Rows of a 3 x 3 matrix. */

@@ -23,7 +23,7 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 * After the finish the instruments stand still for 1.6 s, as long as the game shows the car from inside; then the results come, over the running game. Back from the replay they come at once.
 * The second argument of `update()` only names the speed of the replay (`4×`, `Slow motion`, `Held`).
 * `F` (full screen) is handled here, in every phase. The keys for driving are in `src/game/keys.ts` and can be changed under Settings, Controls.
-* `ui.setSettings(s)`: settings that were changed somewhere else. The interface stores its own changes (`localStorage`: `openrally.plan` (rivals, level, weather, stage of the race pages), `openrally.mods` (stages that are switched off), `trollvei84.keys`, `trollvei84.settings`, `trollvei84.times`, `trollvei84.times.sim`, `trollvei84.times.arcade3`, `trollvei84.times.arcade3b` (with the exit boost), `trollvei84.times.arcade` (Ultra arcade), `trollvei84.driver`, `trollvei84.world`) and reports them through `settings(s)`. Graphics and sharpness are stored only after somebody has chosen them; until then they follow from the measurement at the start.
+* `ui.setSettings(s)`: settings that were changed somewhere else. The interface stores its own changes (`localStorage`: `openrally.plan` (rivals, level, time and weather, stage of the race pages; the time attack keeps its own time and weather there, `attackLight` and `attackSky`), `openrally.mods` (stages that are switched off), `trollvei84.keys`, `trollvei84.settings`, `trollvei84.times`, `trollvei84.times.sim`, `trollvei84.times.arcade3`, `trollvei84.times.arcade3b` (with the exit boost), `trollvei84.times.arcade` (Ultra arcade), `trollvei84.driver`, `trollvei84.world`) and reports them through `settings(s)`. Graphics and sharpness are stored only after somebody has chosen them; until then they follow from the measurement at the start.
 * `ui.unsupported(reason)`, `ui.deviceLost(reason)`, `ui.fatal(title, text)` end everything with a page. `ui.slowGpu(name)`: menu and pause say how to give the browser the faster graphics card.
 * `hud: false` hides all instruments, also the start clock; the time at the finish and the results still come. `pedals: false` hides only throttle and brake above the revs. They show what the person presses (`hud.throttle`, `hud.brake`), before the steering help or the gearbox changes anything; after the finish and in a demo what the computer presses.
 * Runs of the computer (`result.driver`) get into no list. With `test: true`, or in a browser that is steered by a program, nobody is asked for a name and nothing is sent. The same goes for sending when *World times* is off (`settings.share`).
@@ -36,7 +36,7 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 
 * Below the clock: the place and the gap to the next car (`place.ts`). On the map every rival is a light dot.
 * The result comes as soon as the own car is there. Rivals who still drive are filled in when they arrive; the list says *on the way* until then.
-* No best time, no ghost, nothing for the world table: these belong to the time attack alone, on the narrow road.
+* No best time, no ghost, nothing for the world table: these belong to the time attack alone, on the narrow road. Its boxes *Time* and *Weather* change only what one sees and hears, so all its times stand in one table.
 * *Again* starts another race with the same rivals. The replay shows all cars.
 
 ## Online races

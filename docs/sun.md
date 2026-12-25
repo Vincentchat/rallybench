@@ -13,8 +13,11 @@ The other stages have files of their own in the same format, made by `pipeline/b
 * Farther than 26 m from the road the ground map only keeps how bright it is, and the file stays small.
 
 The sun shines in two parts of the stage: s = 395 ... 670 (azimuth -41°, 9° high) and from s = 1085 to the finish (-76.5°, 6.9°).
+**Only trees, shrubs, saplings, boulders and props are in the bake of our own stages.** Grass, ferns, berries, stones and stumps throw no shadow there ([nature.md](nature.md#8b-shade-inside-the-grass)).
 Trees and sun stand still, so nobody has to draw the wood a second time from the sun: how much of the sun's disc can be seen from every place is baked with the trees of the film.
 Only the car throws a shadow that is made in every frame (from the depth map that `CarLayer` draws anyway).
+
+The sun changes its place at `late` = 850 m, in one step. In "Changing" it is behind the clouds there. "Clear" would show the jump, so a cloud passes: `CLOUD` and `weatherUnder()` in `src/game/stage.ts`, gone 10 m before and after, 70 m to fade. **Clear v2** and **Clear v3** keep the first or the late sun all the way; only a stage with two suns offers them. Outside its own fine box each sun has only the coarse shadows of the wide volume.
 
 ## What the game loads
 
@@ -50,7 +53,7 @@ Everything lies in a frame that is turned to the sun: `a` = metres towards the s
 
 ## Beams
 
-`shaft.wgsl`, half size: 12 steps through the volume with noise that changes every frame, weighted like the fog and the ground mist of the evening; two blurs that respect the distance; `shaft_at` picks the neighbours at the right distance.
+`shaft.wgsl`, half size: 7 to 36 steps, by the settings (12 at High), through the volume with noise that changes every frame, weighted like the fog and the ground mist of the evening; two blurs that respect the distance; `shaft_at` picks the neighbours at the right distance.
 The film has no shadows in its fog. So a step does not count the light itself but its difference to the mean of the surroundings, and large differences in the picture (open road against dark wood) are weakened: on average the haze stays as bright as in the film, only the beams stand out.
 `sun.beams`: `strength` (0 = off, haze of the film), `steps`, `fine` (contrast of the beams), `wide` (contrast of large areas), `far` (metres), `most` (upper limit).
 

@@ -3,7 +3,7 @@
  * The pages ask the room (RoomDesk) for its state with every picture and write only what has changed.
  */
 import { LEVELS, nth, type Level } from '../../game/race';
-import { SKIES, type Sky } from '../../game/stage';
+import { skiesOf } from '../../game/stage';
 import type { Done } from '../../net/referee';
 import type { Choice, Seat } from '../../net/room';
 import type { WireState } from '../../net/wire';
@@ -47,7 +47,7 @@ export function roomPage(d: Desk, R: RoomDesk, settings: () => void): Page {
   const m = new Menu(d, 'room', { title: 'Online', root: true, cls: 'finish' }), all = drivers(d, R, q => q.bot ? LEVELS[R.choice.level].name : q.state === 'loads' ? `${Math.floor(q.far * 100)} %` : STATE[q.state] || (q.host ? 'Host' : '')), title = h('h2'), yes = go('Ready'), label = yes.querySelector('span')!, copy = button('Copy link', 'copy'), copied = copy.querySelector('span')!; let was = '';
   /** Only the host has something to choose. The others see the same lines, without arrows. */
   const line = <K extends keyof Choice>(name: string, k: K, options: () => (readonly [Choice[K], string])[]) => m.line(name, pick(() => { const a = options(); return R.host && !begun(R) ? a : a.filter(o => o[0] === R.choice[k]); }, () => R.choice[k], v => R.choose({ [k]: v } as Partial<Choice>)));
-  const chosen = h('div', 'lines', line('Stage', 'stage', () => Object.values(STAGES).filter(q => isOn(q) || q.id === R.choice.stage).map(q => [q.id, q.name])), line('Time', 'light', () => times(stageOf(R.choice.stage))), line('Weather', 'sky', () => Object.entries(SKIES).map(([k, v]) => [k as Sky, v.name])), line('Contact', 'contact', () => [['on', 'On'], ['off', 'Off']]), line('Bots', 'bots', () => Array.from({ length: 8 }, (_, n) => [n, n ? String(n) : 'None'] as const)), line('Level', 'level', () => Object.entries(LEVELS).map(([k, v]) => [k as Level, v.name] as const)), m.line('Code', word(() => R.code)));
+  const chosen = h('div', 'lines', line('Stage', 'stage', () => Object.values(STAGES).filter(q => isOn(q) || q.id === R.choice.stage).map(q => [q.id, q.name])), line('Time', 'light', () => times(stageOf(R.choice.stage))), line('Weather', 'sky', () => skiesOf(stageOf(R.choice.stage))), line('Contact', 'contact', () => [['on', 'On'], ['off', 'Off']]), line('Bots', 'bots', () => Array.from({ length: 8 }, (_, n) => [n, n ? String(n) : 'None'] as const)), line('Level', 'level', () => Object.entries(LEVELS).map(([k, v]) => [k as Level, v.name] as const)), m.line('Code', word(() => R.code)));
   const away = () => R.link === 'away', other = () => R.seats.some(q => q.me && q.state === 'other'), alone = () => R.seats.length < 2, can = () => away() || other() || (R.link === 'seated' && R.same && !begun(R) && !alone());
   m.spot(yes, { nav: n => { if (n !== 'left') return false; m.focus(copy); return true; }, ok: () => { if (!can()) return; if (away()) R.back(); else if (other()) location.reload(); else if (R.ready || d.test || d.driver.entered) R.ask(!R.ready); else d.open(new EntryForm(d, true, () => { d.close(); R.ask(true); })); } });
   m.spot(copy, { ok: () => { (navigator.clipboard?.writeText(R.address) ?? Promise.reject()).then(() => put(copied, 'Copied'), () => put(copied, 'Not allowed')); setTimeout(() => put(copied, 'Copy link'), 1600); } });
