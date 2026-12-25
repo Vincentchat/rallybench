@@ -1,6 +1,10 @@
 # Wind, rain, storm: what to do
 
-Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026, nothing in here is built yet. This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)).
+Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026, nothing in here is built yet. This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)). What that computer needs, and how we work: [nature.md](nature.md#for-the-other-computer). The places in the code were checked again the same evening, after step 5.
+
+**Order:** the page *Weather* in F10, then wind. Vincent looks at it. Then rain. Then the thunderstorm, the top level; it gets a sky of its own and does not wait for step 8.
+
+**What it should look like:** wind after [real videos](#videos-of-real-wind), rain after [pictures of our own places in pouring rain](#the-target) and [real videos](#videos-of-real-rain), the storm after [its own pictures](#the-target-of-the-storm). DreamP gives numbers and formulas only; its wind and rain are not the target.
 
 **The rule for all of it:** today's wind and today's rain stay as they are, and they stay the default. The new ones stand beside them, F10 switches between the two. Only when Vincent says so does a new one become the default, and even then the old one stays in F10.
 
@@ -8,16 +12,21 @@ Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December
 
 ## The page *Weather* in F10
 
-It comes first, because everything else is judged with it. A third tab beside *Driving* and *Post effects* (`src/dev/weather.ts`, built from the parts in `kit.ts`). It works while driving, in the free camera (F8) and while the game stands still.
+It comes first, because everything else is judged with it. A third tab beside *Driving* and *Post effects* (`src/dev/weather.ts`, built from the parts in `kit.ts`; one more entry in `pages` of `panel.ts`). F10 stops a drive; beside the free camera (F8) the page has to show wind and rain **moving**, although the game stands still.
 
 | Group | Controls |
 | --- | --- |
-| Ready-made | Now · Breeze · Windy · Drizzle · Rain · Pouring · Storm |
+| Ready-made | Now · Breeze · Windy · Drizzle · Rain · Pouring · Cloudburst · Thunderstorm |
 | Wind | **Style: now / new** · speed 0 to 30 m/s · direction 0 to 360° · strength of gusts · length of gusts 10 to 80 m · pause between gusts · how far grass lies down · swing of trees · branches · flutter of leaves · button *One gust now* |
-| Rain | **Style: now / new** · amount 0 to 100 mm/h · size of drops · near drops · sheets of rain · veil far away · splashes: number, size, life · rings in puddles · water on the road · drips from trees · spray of the cars |
+| Rain | **Style: now / new** · amount 0 to 100 mm/h (50 = pouring, 100 = cloudburst, the strongest there is) · size of drops · near drops · sheets of rain · veil far away · splashes: number, size, life · rings in puddles · water on the road · drips from trees · spray of the cars |
+| Storm | darkness of the sky · speed of the low clouds · shafts of rain · gap at the horizon · flashes a minute · strength of a flash · how many show a bolt · button *One flash now*. Comes with step 9 |
 | Look at one part | every line of the rain can be shown alone |
 | Compare | hold a key: old style, let go: new style, at the same place and moment |
 | Files | *Copy*, *Reset*, *Save to game* → `src/render/weather/tuned.json`, as with the post effects |
+
+* **Copy the way of *Models*** (`effects.ts`, `src/render/post/tuned.ts`): it already has old and new side by side, *Hold: as saved*, *Undo to saved* and a word in the address (`models=old`, `src/app/params.ts`). Weather gets one too, `wind=now|new` and `downpour=now|new`: then `node tools/cameras.mjs wind against=before "more=&wind=new"` puts both on one sheet. `rain=` is taken, it is the amount.
+* **Saving:** `tools/looks_server.ts` writes one file only and refuses every name it does not know (`goodNumbers`). It needs a second address for the weather, with the same checks. Restart the dev server after changing it.
+* **The page never changes the picture by itself.** What does nothing at this place is grey and says why.
 
 **Done when** with everything on *Now* the fixed cameras give the same pictures as before.
 
@@ -25,7 +34,9 @@ It comes first, because everything else is judged with it. A third tab beside *D
 
 ### What we have
 
-One wind for all stages, 1.5 m/s with small gusts (`WIND` in `src/app/frame.ts`). Plants, rain, dust, steam and smoke follow it. Every corner of a plant knows how flexible it is, one number from 0 to 1. It does not know which branch it belongs to. Trees farther than 45 m are pictures and stand perfectly still.
+One wind for all stages, 1.5 m/s with small gusts (`WIND` and `i.wind` in `src/app/frame.ts`; in the still pictures of the film it is 0, and has to stay so). Plants, rain, dust, steam and smoke follow it. Every corner of a plant knows how flexible it is, one number from 0 to 1. It does not know which branch it belongs to. Trees farther than 45 m are pictures and stand perfectly still.
+
+**New since step 5:** ferns and fallen leaves are cards with photos (`scatter_near.wgsl`), stones, logs and stumps are scans. All of them still go through `place()` in `scatter.wgsl`, so one change there moves everything. In `near.pack` the fronds of the ferns can bend, fallen leaves, stones and logs have 0 and lie still. The log stacks (`timber.wgsl`) and the stones at the edge (`stones.wgsl`) do not go through `place()` and never move.
 
 ### Tried out
 
@@ -37,6 +48,7 @@ One wind for all stages, 1.5 m/s with small gusts (`WIND` in `src/app/frame.ts`)
 * **With the trial bend** grass, ferns and bushes lie down, gusts run through them, near and far trees lean. No plant had to be made again.
 * **The rain** slants by itself, it follows the same wind.
 * **It also showed:** fast leaves smear, because the anti-aliasing thinks that plants stand still.
+* **Not tried:** the new ferns and bracken. The trial is older than they are. Bracken is up to 2 m wide: look whether its cards tear or fold when it lies down.
 
 The trial, to go on from. In `scatter.wgsl` it takes the place of the line `p += vec3f(F.wind.xy * .012 * flex + …)`:
 
@@ -61,6 +73,24 @@ if (T.height < 1.6) {                                  // grass, ferns, bushes: 
 
 In `imp_vertex` (`scatter_shade.wgsl`) the far trees get the same lean: `+ Q.xy * sin(lean * .16 * up) * h * scale` on `p.xy`, with `up = h / T.height`.
 
+### Videos of real wind
+
+The first two are from Vincent. I chose the others by title, description and still pictures and have not seen them move: look before you trust one. Only to look at and to measure, nothing of them goes into the game.
+
+| Video | Good for |
+| --- | --- |
+| [Forest on a windy autumn day, light rain](https://www.youtube.com/watch?v=kkB_Vuq8EBM) (Vincent) | **the main one.** One camera that never moves, for an hour: broadleaf trees left and right, spruces in the middle, a branch close to the camera. How different trees answer the same gust |
+| [Pines in the wind, 8 hours](https://www.youtube.com/watch?v=uUPTys5CO8g) (Vincent) | four places that come again and again: tops of pines against the sky (0:00, 0:48), undergrowth between trunks (0:12, 1:00), pines beside a broadleaf tree (0:24, 0:36), an old trunk with grass and leaves near the ground (1:12, 2:12). Hours and minutes; the same moment for near and far |
+| [Spruces in a storm](https://www.youtube.com/watch?v=sT5f1jBJHng) | how far a spruce leans and how slowly it comes back. Gusts up to 130 km/h, says the author |
+| [Tall grass in strong wind](https://www.youtube.com/watch?v=fWzMIzgPqk4) | 16 seconds from near: grass that lies down, and gets up again |
+| [Wind over forest meadows](https://www.youtube.com/watch?v=I33Y4Ajwdp8) | gusts that run over a meadow, trees behind it |
+| [Waving ferns](https://www.youtube.com/watch?v=DjlmS4YUGSo), [Ferns in the wind](https://www.youtube.com/watch?v=lm-GvKld8yo) | our weak point: does a frond bend as a whole, or do its leaflets tremble |
+| [Falling leaves in an autumn forest](https://www.youtube.com/watch?v=fhr_vYshXP4) | leaves in the air, for the storm |
+
+**How to use them:** take one place of the video, one tree. Note for 60 seconds how often it swings, how far the top moves in heights of the tree, how long a gust lasts and how long the pause is. The same numbers from the game, same distance, are the comparison. The speed of the wind is only a guess in all of them; best would be own clips with a measured wind (phone on something solid, 20 seconds, 60 pictures a second).
+
+**Not from generated videos:** they look right at first, but leaves melt into each other and gusts do not travel.
+
 ### What makes it natural
 
 The trial swings evenly, like a pendulum. Real wind does not. Three movements lie on top of each other, each faster and smaller than the one before; that is how [SpeedTree](https://docs.unity.com/en-us/speedtree-modeler/10/wind-games.md), [Crysis](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) and [GPU Gems 3, chapter 6](https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-6-gpu-generated-procedural-wind-animations-trees) do it. The speeds are my numbers to start from, not theirs.
@@ -81,7 +111,7 @@ The trial swings evenly, like a pendulum. Real wind does not. Three movements li
 
 The [article on Blender](https://80.lv/articles/procedural-wind-blown-trees-set-up-in-blender-with-geometry-nodes) is a short news item and does not say how it is done; its video is good to look at.
 
-**Numbers to begin with** are in DreamP: `packages/world/wind/presets` (calm 1, breeze 5, windy 10, storm 22 m/s) and `packages/world/scatter/sway.ts`.
+**Numbers to begin with** are in DreamP: `packages/world/wind/presets` (calm 1, breeze 5, windy 10, storm 22 m/s; strongest gust 1.8, 1.4, 1.5 and 1.75 times the mean) and `packages/world/scatter/sway.ts` (grass leans at most 52°, flutters by .06 rad and .018 more for every m/s).
 
 **Done when** nobody sees a beat within 20 seconds of the free camera at 3, 8 and 18 m/s, nothing smears, and the time of the plants grows by less than 1 ms at High.
 
@@ -91,10 +121,10 @@ The [article on Blender](https://80.lv/articles/procedural-wind-blown-trees-set-
 
 | | Today | Where |
 | --- | --- | --- |
-| Drops in the air | at most 9,000 streaks. Three of four lie within 6 m of the camera, the rest within 14 m. Behind that there is no rain, only fog | `src/fx/rain.wgsl`, `RAIN` in `fx.ts` |
-| More rain | the number stops growing at .8 of the scale, the opacity at .63. *Rain* in the menu is .95: **it is already at the end** | `fx.ts`, last line of `rain_vertex` |
+| Drops in the air | at most 9,000 streaks. Three of four lie within 6 m of the camera, the rest within 14 m. Behind that there is no rain, only fog | `src/fx/rain.wgsl`, `RAIN` in `src/render/fx.ts` |
+| More rain | the number stops growing at .8 of the scale, the opacity at .63. *Rain* in the menu is .95: **it is already at the end** | number: `this.rain =` in `src/render/fx.ts`; opacity: last line of `rain_vertex` in `src/fx/rain.wgsl` |
 | Drops on the road | rings in puddles. **No splashes at all** | `src/rain/rings.wgsl` |
-| Windscreen | very good: drops as particles, wiper, wind | `src/rain` |
+| Windscreen | very good: drops as particles, wiper, wind | `src/rain/rain.ts` |
 | Trees | drops are heard, not seen | `src/audio/road.ts` |
 
 **In numbers.** Drops wider than 1 mm in a cubic metre of air, worked out with the usual law for the sizes of raindrops (Marshall and Palmer, it is in DreamP's `precipitation.ts`):
@@ -104,7 +134,57 @@ The [article on Blender](https://80.lv/articles/procedural-wind-blown-trees-set-
 | Real | 32 | 147 | 411 | 731 | 1,080 |
 | Ours, near the camera, at most | 35 | | | | |
 
-So our rain has the drops of a drizzle, drawn a little too strongly. Pouring rain needs twenty times as many, and nobody can draw them one by one up to the horizon. Hence layers.
+So our rain has the drops of a drizzle, drawn a little too strongly. Pouring rain needs twenty times as many, a cloudburst thirty times, and nobody can draw them one by one up to the horizon. Hence layers.
+
+### The target
+
+![The game today, pouring, cloudburst, pouring at dusk](pictures/rain/sheet.jpg)
+
+**Decided by Vincent on 25 December 2026: *cloudburst* is the strongest rain in the game**, about 100 mm/h. *Pouring*, about 50 mm/h, is the level below it. Above both stands the [thunderstorm](#9-storm): a cloudburst with a gale, a huge sky and lightning.
+
+Three places of Granlia, first as the game draws them today at full rain, then painted over by an image generator (gpt-image-2.6-sunburst). Camera, road, trees and car are the same, so they can be laid over each other. All in 1920 x 1080 in [pictures/rain](pictures/rain): `behind`, `cockpit`, `forest`, each as `now`, `pouring`, `cloudburst`, `dusk`. Dusk is pouring rain in the last light, with the lamps on.
+
+The same cameras in the game:
+
+```sh
+node tools/look.mjs places out=shots/rain/new s=600 "views=chase,cockpit,walk:-20:-5:1.5:-2.2" w=1920 h=1080 quality=ultra scale=1 browsers=1 "more=&stage=granlia&rain=1&sun=0&fog=1"
+```
+
+**Measured** in these pictures. Light is linear, 1 = white. Dark and bright are the 5th and the 95th percentile, colour is the mean saturation.
+
+| `behind` | Today | Pouring | Cloudburst | Dusk |
+| --- | --- | --- | --- | --- |
+| Sky, brightest part of the far hill | .84 | .50 | .33 | .14 |
+| Far hill, bright : dark | 12 | 3.2 | 2.0 | 5.0 |
+| Far hill, colour | .22 | .05 | .07 | .32 |
+| Trees near by, middle | .040 | .042 | .039 | .012 |
+| Trees near by, colour | .47 | .30 | .19 | .24 |
+| Road, bright : dark | 10.4 | 3.8 | 5.0 | 7.1 |
+
+What one can read from it:
+
+* **The sky has to get darker**, by almost half when it pours, by more in a cloudburst. Today's rain falls from a white sky.
+* **The veil takes contrast and colour from the distance**, not light from the near trees. Those stay as bright as today and only lose colour.
+* **The road is no mirror any more.** Splashes break it up; today it has hard, clean reflections.
+
+**Do not copy:** the crowns of the splashes are too large, too few and all alike; real ones are smaller, far more, and most are only a flick of water ([videos](#videos-of-real-rain)). The water that runs beside the road needs new shapes of the ground, leave it for later. Helmet and wall inside the car look wet in `cockpit`; they stay dry.
+
+### Videos of real rain
+
+Chosen like the ones for the wind: by title, description and still pictures, not seen in motion.
+
+| Video | Good for |
+| --- | --- |
+| [Rain on a street at night](https://www.youtube.com/watch?v=e1MDhsOuHPU) | **splashes.** Lit from one side against black, so every single one is seen: how many, how large, how long |
+| [Raindrops on the ground](https://www.youtube.com/watch?v=6iSwOHAFYmg) | the same by day: rings and flicks on a thin film of water |
+| [Raindrops in super slow motion](https://www.youtube.com/watch?v=t4v1TlYnL2I) | the shape of a crown from beginning to end, for the picture book |
+| [Loeb, Rally Japan 2008, stage 28](https://www.youtube.com/watch?v=BZMdkD2_aks) | from the car in a forest: water in the ruts, spray, wiper. The worst puddles from 7:40 on |
+| [Cork 20 Rally 2024](https://www.youtube.com/watch?v=GFGwSIeQhJ4), [Killarney Historic Rally](https://www.youtube.com/watch?v=KimQ4i4FS4Q) | rally cars on soaked tarmac: the cloud behind the wheels |
+| [Rovanperä, Killarney 2024](https://www.youtube.com/watch?v=RpbvYNXX8oM), [MR2 in the rain](https://www.youtube.com/watch?v=wkn6p4x9kUs) | the view from inside; the second one with a helmet at the left of the picture, almost our cockpit |
+| [Motorbike in a dark, wet forest](https://www.youtube.com/watch?v=k-ul133sPLA) | rain in the light of one's own lamp, for the dusk |
+| [Rain in a dark spruce forest](https://www.youtube.com/watch?v=kjIkrAuxVU8) | how trunks fade behind each other |
+
+Left out on purpose, though a search finds them: *4K Rain on Forest Road* (rain laid over what looks like a photo), *Wind Gusts over Grassland* (its clouds stand still), and several rally videos that are games.
 
 ### What the Blade Runner scene does
 
@@ -135,31 +215,121 @@ So our rain has the drops of a drizzle, drawn a little too strongly. Pouring rai
 
 The code of today is not touched: the new rain gets files of its own (`src/fx/downpour.wgsl`, `splash.wgsl`), and `Style: now` runs the old ones.
 
-**The picture book of the crowns:** 4 x 4 pictures of a drop that hits water. Best made in Blender (a small liquid simulation gives picture *and* normals). A generated picture has no matching normals.
+**The picture book of the crowns:** 4 x 4 pictures of a drop that hits water. Best made in Blender (a small liquid simulation gives picture *and* normals); its script goes into `pipeline/`, like everything else that makes data. A generated picture has no matching normals.
 
-**DreamP** has a careful rain of its own, `packages/rendering/vfx/precipitation.ts`: sizes, speeds, two boxes and a soft way for drops to enter and leave. Take its formulas. It is made for three.js, so the shader has to be written for us.
+**DreamP** has a careful rain of its own, `packages/rendering/vfx/precipitation.ts`: sizes, speeds, two boxes and a soft way for drops to enter and leave. Take its formulas, not its look. It is made for three.js, so the shader has to be written for us.
 
 **Rows on the settings page:** *Rain* with five levels: number of near drops, reach of the splashes, number of sheets.
 
-**Done when** one can tell drizzle, rain, heavy and pouring apart in a still picture, by day and in the dusk, from outside and from the seat; and pouring rain costs less than 2.5 ms at High on the RTX 2070.
+**Done when** one can tell drizzle, rain, heavy, pouring and cloudburst apart in a still picture, by day and in the dusk, from outside and from the seat; and pouring rain costs less than 2.5 ms at High on the RTX 2070. Beside the [target](#the-target), from the same camera, the numbers of the table are met and Vincent says yes.
 
 ## 9. Storm
 
-Wind and pouring rain together, plus what is still missing:
+**The top level of all weathers: a thunderstorm.** Cloudburst, gale, a huge torn sky, lightning, thunder. Vincent wants the most epic thing here.
+
+### The target of the storm
+
+![The game today beside the thunderstorm, four places](pictures/rain/storm.jpg)
+
+Made like the [pictures of the rain](#the-target), in [pictures/rain](pictures/rain): `open`, `valley`, `behind`, `cockpit`, each as `now` and `thunder`. `open` and `valley` stand at 520 m, where one sees a lot of sky:
+
+```sh
+node tools/look.mjs places out=shots/rain/storm s=520 "views=chase,walk:-20:-5:1.5:-2.2" w=1920 h=1080 quality=ultra scale=1 browsers=1 "more=&stage=granlia&rain=1&sun=0&fog=1"
+```
+
+**Measured**, in the moment of a flash:
+
+| Light, middle value | Today | Thunderstorm |
+| --- | --- | --- |
+| Sky, upper left in `valley` | .63 | .022 |
+| Whole picture `valley` | .076 | .029 |
+| Whole picture `open` | .064 | .029 |
+| Trees near by in `behind` | .040 | .016 |
+
+* **The sky is darker than the road.** That turns the picture around: light comes from flashes, from a gap at the horizon and from our own lamps.
+* **The clouds have depth**: a layered ceiling, lobes on its underside, torn shreds below it, grey shafts of rain in the distance.
+* **A flash is cold white-violet** and draws a thin edge on wet leaves, trunks, road and drops.
+
+**Do not copy:** the trees are bent like brooms, all the same way. Real ones lean less, and they swing ([spruces in a storm](#videos-of-real-wind)). In `behind` and `cockpit` the generator took away the hill behind the road to show more sky, so these two cannot be laid over the game. In our woods one often sees little sky: the storm has to live from its light on road, trees and rain as well.
+
+### Building the sky
+
+Ideas, nothing of it has been tried. The storm gets a sky of its own, drawn in `sky_color` (`src/render/wgsl/ambient.wgsl`). Mirrors read the same function, so the wet road shows clouds and flashes too.
+
+| | Layer | How |
+| --- | --- | --- |
+| 1 | **Ceiling** | one large, dark picture of a thundercloud with a second channel for its thickness. Painted by DreamP ([how](nature.md#8e-sky-and-daylight), step 5 there), or a photo with true brightness from Poly Haven: [quarry_cloudy](https://polyhaven.com/a/quarry_cloudy), [cedar_bridge](https://polyhaven.com/a/cedar_bridge), [seal_point_rocks](https://polyhaven.com/a/seal_point_rocks) carry the tag *storm*. None of them is a pure sky, their land has to vanish behind forest and rain; the last one also has a sun in it |
+| 2 | **Torn clouds below it** | a second, half transparent layer that runs with the wind, faster than the ceiling. The cover of the clouds in `sky/evening.pack` may do for a start |
+| 3 | **Shafts of rain** | soft grey stripes from the ceiling down to the horizon, slanting with the wind |
+| 4 | **The gap** | a narrow yellow-green band low at the horizon, on one side only |
+| 5 | **Light inside the clouds** | a flash has a direction. Near it the cloud glows, thin places more than thick ones: that is what the second channel is for |
+| 6 | **The bolt** | a line with branches, grown from a number, drawn into the sky behind the trees. Three of four flashes stay inside the cloud and show none |
+
+The pictures of the generator are a target only. They know no true brightness and do not close to a ball, so they cannot be the sky itself.
+
+**The light below it.** What is baked belongs to an even, grey sky. For the storm it is made darker and colder as a whole; that is an estimate and has to be judged by eye.
+
+### Lightning
+
+* **Rhythm:** two or three beats within .2 to .5 s, the first one or the second the strongest, then a glow that fades. Four to eight flashes a minute, uneven, sometimes a pause of 30 s.
+* **Light:** `F.sky` scales the whole light of the sky, so a flash raises it for a moment. To this comes light from the direction of the flash, with the short shadows that are worked out on the screen. The baked shadows cannot follow.
+* **The exposure must not follow**, or the flash turns grey and the wood goes black after it.
+* **When and where** follows from the time of the stage, so nothing is stored and replays agree.
+* **Safety:** flashing light can cause seizures. Never more than three beats in one second, and a row in the settings: *Lightning: full, soft, off*. Soft is one slow glow without beats.
+
+### What else it needs
 
 | | What | Where | State |
 | --- | --- | --- | --- |
-| 1 | Weather *Storm*: 50 mm/h, no sun, thick fog, 18 m/s | `SKIES` in `src/game/stage.ts`, new field `wind` in `Weather`; recipes get a curve `wind` | small |
-| 2 | Dark, torn sky | a picture painted by DreamP or a dark photo ([nature.md](nature.md#8e-sky-and-daylight)), chosen by the weather | after 8e |
-| 3 | Lightning | `F.sky` scales the whole light of the sky: raise it for .2 s, in two or three beats. The exposure must not follow. A bolt as a picture in the sky | medium |
-| 4 | Thunder, later by the distance / 343 m/s | `src/audio`; a CC0 recording, listed in [sounds.md](sounds.md) | a sound is missing |
-| 5 | Wind in the trees, in the rhythm of the gusts | `breeze` in `src/audio/road.ts` exists, very quiet | small |
-| 6 | Leaves and twigs in the air | `src/fx`, with the new leaves of step 5 | medium |
+| 1 | Weather *Thunderstorm*: 100 mm/h, no sun, thick fog, 20 m/s | `SKIES` in `src/game/stage.ts`, new field `wind` in `Weather` (`src/types.ts`); recipes get a curve `wind` | small |
+| 2 | Sky and lightning | above | large |
+| 3 | Thunder, later by the distance / 343 m/s: about 3 s for each kilometre. Near a crack, far a long rumble | `src/audio`; CC0 recordings, listed in [sounds.md](sounds.md) | sounds are missing |
+| 4 | Wind in the trees, in the rhythm of the gusts | `breeze` in `src/audio/road.ts` exists, very quiet | small |
+| 5 | Leaves and twigs in the air | `src/fx`, with the new leaves of step 5 | medium |
+| 6 | Sheets of water that the gusts blow over the road | layers 1 and 3 of the [rain](#layers-of-the-new-rain), with the gusts of the wind | medium |
 
 DreamP's storm has 18 m/s and five flashes a minute (`packages/world/weather/presets/storm.ts`).
+
+### Videos of real storms
+
+Chosen like the others: by title and still pictures, not seen in motion. Most are time lapses, so take the shapes and the light from them, not the speed.
+
+| Video | Good for |
+| --- | --- |
+| [Vigorous lightning and thunder](https://www.youtube.com/watch?v=hBrcjmbJq0k) | clouds that glow from inside, with trees as dark shapes in front |
+| [Supercell time lapse](https://www.youtube.com/watch?v=MQEtR15cTjE) | towers of cloud, the flash behind their edges |
+| [Texas supercell](https://www.youtube.com/watch?v=PhDujrOMk7o) | the build of such a cloud by day: ceiling, underside, bright gap at the horizon |
+| [Lightning at 6,000 pictures a second](https://www.youtube.com/watch?v=O1yWryv9SxY) | how a bolt grows, how its branches die, how bright the sky gets |
+| [Lightning in Darwin, slow motion](https://www.youtube.com/watch?v=FuSl5LTxRgQ) | a bolt beside its cloud, and the light it throws on it |
+| [Lightning over trees, slow motion](https://www.youtube.com/watch?v=t9_aT4BlbhY) | how little one sees between two beats |
+
+**Done when** the four places stand beside the target and Vincent says yes, thunder comes later than its flash, nothing flickers with *Lightning: off*, and a replay shows the same flashes again.
 
 ## What is known and what is not
 
 * The trial of the bend ran once, on one stage, in rain. Its cost was not measured.
 * All numbers of today's rain are read from the code. How many near drops and splashes a picture can carry has not been tried.
 * About the Blade Runner scene we know its captions and pictures, not its code.
+* The sky of the storm, its light and the lightning are ideas. The code was read for them, nothing was tried, and their cost is unknown.
+
+## Prompt to start with
+
+For a new session on the other computer, opened in the folder of this project.
+
+```text
+We continue the rally game Open Rally (RallyBench, this folder). This is my second PC. The first one has finished step 5, the repairs of stones, logs, leaves and ferns. Here we do step 6, wind, then step 7, rain, and then step 9, the thunderstorm.
+
+Read first: docs/weather.md (your work, all of it), docs/nature.md ("Decided", "Which computer does what", "For the other computer" with the rules of how we work), docs/ARCHITECTURE.md, and "The F10 menu" in docs/app.md.
+
+Then check this PC and tell me what is missing: Node 22.18 or newer, Chrome or Edge, the graphics card, Blender 5.2 or newer (only for the rain), and the folder of my engine DreamP (repository Racer-Game, branch main). Ask me where it is if you do not find it. We take numbers and formulas from it, not its look and not its three.js code.
+
+The look comes from the lists of videos in docs/weather.md and, for the rain, from the pictures in docs/pictures/rain: "cloudburst" is the strongest rain, and the thunderstorm (storm.jpg) is the top level, the most epic thing we can do. Look at them before you begin. The first two videos of the wind are mine.
+
+Now do, in this order:
+1. npm install, start the dev server, and take the pictures and times to compare with: node tools/cameras.mjs before
+2. The page "Weather" in F10, with today's wind and rain as "now". With everything on "now" the game must look exactly as before.
+3. The new wind, from the trial and the rules in docs/weather.md. Look at the new ferns and bracken too, the trial is older than they are.
+4. Show me full HD pictures, now against new, by day and in the evening, at 3, 8 and 18 m/s, and tell me where to look in the game. Then stop. I look at it before you begin with the rain.
+
+Today's wind and rain stay the default until I say otherwise. Looks before speed. Quick checks only, no long runs of the whole game. I do git myself.
+```

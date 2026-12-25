@@ -22,9 +22,9 @@
 | [car_inside.md](car_inside.md) | Cabin, driver, steering wheel: how the film's scene became shapes, materials and light of the game |
 | [car_outside.md](car_outside.md), [car_under.md](car_under.md), [outside.md](outside.md), [fx.md](fx.md) | The car from outside: its shape and materials; its underbody; shade, lamps, tracks, cameras; spray, mud, smoke, backfires |
 | [film.md](film.md) | The last step of every picture: lens, exposure, halation, film curve, grain, motion blur of the cabin; anti-aliasing |
-| [photoreal.md](photoreal.md) | **Plan and hand-over:** how we get closer to a photo. Steps 1 to 4 are built, 5 to 11 are next |
-| [nature.md](nature.md) | **What to do next, in detail:** repairs of stones, logs, leaves and ferns, a second theme in summer, sky, where models come from and what their licences allow, what to take to another computer |
-| [weather.md](weather.md) | **What to do next:** natural wind, rain up to pouring, storm, and the page *Weather* in F10 |
+| [photoreal.md](photoreal.md) | **Plan and hand-over:** how we get closer to a photo. Steps 1 to 5 are built, 6 to 11 are next |
+| [nature.md](nature.md) | **What to do next, in detail:** the finished repairs of stones, logs, leaves and ferns, a second theme in summer, sky, where models come from and what their licences allow, what another computer needs, how we work |
+| [weather.md](weather.md) | **Next in line:** natural wind, rain up to a cloudburst, thunderstorm, and the page *Weather* in F10; with a prompt to start with |
 | [audio.md](audio.md) | The synthesiser |
 | [sounds.md](sounds.md) | Whose recordings the crashes and the bangs in the exhaust are made of |
 | [ui.md](ui.md) | Menu, instruments, letters |

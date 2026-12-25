@@ -1,6 +1,6 @@
 # Photorealism: plan and hand-over
 
-**Steps 1 to 4 are built** (25 December 2026). Steps 5 to 11 are next: **[nature.md](nature.md)** (repairs, a second theme, where models come from) and **[weather.md](weather.md)** (wind, rain, storm).
+**Steps 1 to 5 are built** (25 December 2026). Steps 6 to 11 are next, wind and rain first: **[nature.md](nature.md)** (repairs, a second theme, where models come from) and **[weather.md](weather.md)** (wind, rain, storm).
 
 Numbers marked **measured** come from one PC: RTX 2070 8 GB, driver 560.94, 1920 x 1080 at 60 Hz. Everything else names its source.
 
@@ -48,7 +48,7 @@ By day, on Granlia. The evening and the rain look more real than a clear day.
 | --- | --- | --- |
 | Leaves of trees and bushes are single-coloured polygons, spruce needles look like blades | colour and light are per vertex. Ferns and fallen leaves have textures since step 5 | 8 |
 | Pale, blurry ground between single tufts | the bank has little relief and little litter | 5, 8 |
-| Grass too bright and too yellow-green | colours of the day set | 6, 7 |
+| Grass too bright and too yellow-green | colours of the plants and of the day set | 8d, 8e |
 | ~~Granite posts look like plaster, and all the same~~ | repaired in step 5 | done |
 | Driver and cabin blue behind the windscreen | not examined yet | 8e |
 | Plain sky | a formula, no photo | 8e |
@@ -59,13 +59,13 @@ By day, on Granlia. The evening and the rain look more real than a clear day.
 | --- | --- | --- |
 | 5 | **Four repairs** in today's look: stones, logs, leaves on the ground, ferns. **Built**, and log stacks and bark too: [what and how](nature.md#what-was-built), old and new in F10, *Models* | each holds beside a photo, nothing else has changed |
 | 6 | **Wind**, natural and adjustable in F10 | no beat to be seen, today's wind still the default |
-| 7 | **Rain** up to pouring, adjustable in F10 | drizzle, rain and pouring differ in a still picture, today's rain still the default |
+| 7 | **Rain** up to a cloudburst, adjustable in F10 | drizzle, rain, pouring and cloudburst differ in a still picture, today's rain still the default |
 | 8 | **A second theme, summer**: new plants, dense meadow, sky from a photo; with a reference in Cycles | 50 m of Granlia hold beside a photo at 1920 x 1080 |
-| 9 | **Storm** | dark sky, lightning and thunder |
+| 9 | **Thunderstorm**, the top level | huge dark sky, lightning and thunder, beside its [target](weather.md#the-target-of-the-storm) |
 | 10 | **Wide view**: forest on far hills | a stage with an open valley, nothing pops |
 | 11 | **Everywhere**: the theme on all stages, then softer changes of the trees ([below](#trees-far-away-step-11)) | all stages pass their tests and the frame times are known |
 
-Order, reasons and done-lists: [nature.md](nature.md#order-of-work). Steps 5 and 8 are done on the first PC, 6 and 7 on the other one: [who does what](nature.md#which-computer-does-what).
+Order, reasons and done-lists: [nature.md](nature.md#order-of-work). Step 8 is done on the first PC, 6 and 7 on the other one: [who does what](nature.md#which-computer-does-what).
 
 Step 8 is by far the largest. Every step ends with its rows on the settings page, a sheet of the fixed cameras by day **and** evening, and new times.
 
@@ -110,10 +110,7 @@ The four files and their licence (MIT) lie in [reference/smartimposter](referenc
 
 ## For the other computer
 
-1. The project as it is now, with `public/assets` (one plant pack has changed).
-2. Node 22 or newer and Chrome or Edge, as for every other work on the game.
-3. Blender with Cycles for steps 5, 7 and 8, Python with Pillow for every bake of a stage, NumPy and SciPy for new plants. What is on the first PC, and what else to take along: [nature.md](nature.md#for-the-other-computer).
-4. New sheets to compare with: `node tools/cameras.mjs before` first of all. Times from another graphics card say nothing about this one.
+What it needs, what is on the first PC and how we work: [nature.md](nature.md#for-the-other-computer). A prompt for the first session there: [weather.md](weather.md#prompt-to-start-with).
 
 ## Yardsticks
 

@@ -2,7 +2,7 @@
 
 Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**.
 
-**Start here:** on the other computer [what to take along](#for-the-other-computer), then wind and rain in [weather.md](weather.md).
+**Start here:** on the other computer [what it needs and how we work](#for-the-other-computer), then wind and rain in [weather.md](weather.md), with a [prompt to start with](weather.md#prompt-to-start-with).
 
 ## Decided
 
@@ -17,10 +17,10 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 
 | | Steps | Why |
 | --- | --- | --- |
-| **First PC** (Fab library, Unreal 5.9, Blender 5.3) | 5 repairs, 8 summer, later 10 and 11 | needs models from Fab |
-| **Other computer** | 6 wind, 7 rain, later 9 storm | needs no Megascans, only shaders and one small simulation in Blender |
+| **First PC** (Fab library, Unreal 5.9, Blender 5.3) | 5 repairs (**done**), 8 summer, later 10 and 11 | needs models from Fab |
+| **Other computer** | **next:** 6 wind, 7 rain, then 9 thunderstorm | needs no Megascans, only shaders and one small simulation in Blender |
 
-Both work on `scatter.ts` and the plant shaders: 5 adds a material (`scatter_shade.wgsl`), 6 changes how plants bend (`scatter.wgsl`). So each works on a branch of its own, and the first one that is done goes into `main` before the other goes on.
+Step 5 is in `main`, so the other computer begins there. Steps 6 and 8b both change `place()` in `scatter.wgsl`. If both computers work at the same time, each gets a branch of its own, and the first one that is done goes into `main` before the other goes on.
 
 ## Order of work
 
@@ -28,14 +28,14 @@ Both work on `scatter.ts` and the plant shaders: 5 adds a material (`scatter_sha
 | --- | --- | --- | --- |
 | 5 | **Four repairs** in today's look: stones, logs, leaves, ferns. **Built**, see [below](#what-was-built) | free scans (CC0), a leaf material with textures | each of the four holds beside a photo in the free camera; nothing else has changed |
 | 6 | **Wind**, and the page *Weather* in F10 | shader | [weather.md](weather.md#6-wind) |
-| 7 | **Rain**, up to pouring | shader, one small simulation in Blender | [weather.md](weather.md#7-rain) |
+| 7 | **Rain**, up to a cloudburst | shader, one small simulation in Blender | [weather.md](weather.md#7-rain) |
 | 8 | **A second theme: summer** | | |
 | 8a | 50 m of Granlia with new models, a reference in Cycles | Blender, Unreal for some trees | game, Cycles and difference on one sheet |
 | 8b | Shade inside the grass | shader, one small map per stage | bright to dark in near grass at least 50 : 1 in the sun (today 21, his 79) |
 | 8c | Dense meadow, and ground that looks like grass from afar | builder, shader | no bare ground up to 60 m in the camera `grass`, no visible edge behind that |
 | 8d | One palette for all plants | data, a bake | grass has a hue of 70 to 90° (today 48 to 56°) |
 | 8e | Sky from a photo, daylight, tone | a sky, a bake | the day looks as real as the evening |
-| 9 | **Storm** | 6, 7, a dark sky, thunder | [weather.md](weather.md#9-storm) |
+| 9 | **Thunderstorm**, the top level: huge dark sky, lightning, thunder | 6, 7, a sky of its own, sounds of thunder | [weather.md](weather.md#9-storm) |
 | 10 | **Wide view**: forest on far hills | builder, shader | a stage with an open valley, nothing pops |
 | 11 | **Everywhere**: the theme on all stages, softer changes of the trees | time for bakes | all stages pass their tests |
 
@@ -357,22 +357,22 @@ His pictures are half landscape: three rows of hills, each paler than the one be
 
 ## For the other computer
 
-It does wind and rain ([weather.md](weather.md)). Unreal and Fab are not needed there.
+It does wind and rain ([weather.md](weather.md)). Unreal and Fab are not needed there, and neither are the scans or the key for pictures.
 
 **Take along**
 
-* The whole project **including `public/assets`**, with everything that is not committed yet. `shots/` is left out by git.
-* The folder of DreamP (`Racer-Game`), at least `packages/world`, `packages/rendering` and `packages/core`: skies for 8e, numbers for wind and rain.
-* The three pictures of his forest as a target. They belong to him, so they are not in this project.
-* The key for pictures, see [above](#generated-pictures).
+* This project, from GitHub (`Vincentchat/rallybench`, branch `main`). Everything the game needs is in it, `public/assets` too; about 270 MB to load. Only pictures for looking at (`shots/`), the installed packages and finished builds are left out.
+* DreamP, from GitHub too (`Racer-Game`, branch `main`), in a folder beside this one: numbers for wind and rain in `packages/world` and `packages/rendering`, later skies for 8e.
+* For step 8 only, if it is ever done there: the three pictures of his forest as a target (they belong to him, so they are not in this project), and the key for pictures, see [above](#generated-pictures).
 
 **Programs**
 
 | | For |
 | --- | --- |
-| Node 22, Chrome or Edge | everything |
-| Python 3 with Pillow | `npm run stage` (shapes of the trees for the sun) |
-| Blender 5.2 or newer, NumPy, SciPy | the simulation of the rain (7); models (5, 8) if some are made there (`py -m pip install numpy scipy`) |
+| Node 22.18 or newer, Chrome or Edge | everything |
+| Python 3 with Pillow | `npm run stage` (shapes of the trees for the sun); not for wind and rain |
+| Blender 5.2 or newer | the splashes of the rain (7). The wind does not need it |
+| NumPy, SciPy | new plants (8), if some are made there (`py -m pip install numpy scipy`) |
 
 On the first computer Python 3.14 with Pillow, Blender 5.3 and Unreal 5.9 are there, NumPy and SciPy are not. The film project (`FILM_DIR`) is not there either. `pipeline/veg` reads plant tables from it, so new models need the import of 8a, not the old way.
 
@@ -384,7 +384,19 @@ npm run dev
 node tools/cameras.mjs before
 ```
 
-The last one makes the pictures that every later step is compared with. Times from another graphics card say nothing about this one.
+The last one makes the pictures that every later step is compared with. Times from another graphics card say nothing about the first PC (RTX 2070): there, compare before and after only, and measure again on the first PC at the end.
+
+### How we work
+
+* **Vincent decides by eye.** Show full HD pictures, old against new, same place, by day **and** in the evening. Say where to look in the game. Then wait, before the next big part begins.
+* **The old stays.** Everything new gets a switch in F10, old against new. Nothing else in the picture may change.
+* **F8 and F10 show what the game shows.** They never change the picture by themselves. What does nothing at a place is grey and says why.
+* **Looks before speed.** Goal on the first PC at 1920 x 1080: High 60, Very high 40, Ultra 20 to 25 pictures a second.
+* **Quick checks while we try things:** compiler, the tests of what was changed (`node tools/tests.mjs NAME types=1`), a few pictures. No runs of the whole game (`tools/drive.mjs`). Say what was not checked.
+* **Work out once what can be worked out once:** a script in `pipeline/` writes a file, the game only reads it, like `logs.bin`.
+* **Vincent does git.** Nothing is committed or pushed without a clear yes.
+* **Documents in simple words**, kept up to date with every step. Text in the game too.
+* **Never into the project:** keys, passwords, names of computers.
 
 ## Not now
 

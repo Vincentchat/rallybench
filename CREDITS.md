@@ -34,7 +34,7 @@ Crashes and backfires sound from recordings by people on [Freesound](https://fre
 
 ## Generated pictures
 
-The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. So were the fronds of the ferns, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
+The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. The same goes for the targets for the rain in `docs/pictures/rain`, which are not part of the game. So were the fronds of the ferns, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
 
 ## Code
 
