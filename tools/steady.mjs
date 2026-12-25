@@ -1,0 +1,32 @@
+// How calm and how whole is the picture? For the anti-aliasing (src/render/wgsl/taa.wgsl), by day and in the evening.
+//   node tools/steady.mjs road,car lights=day,evening "levels=low,high,ultra"
+//   node tools/steady.mjs road "levels=low,a:16/.075/0/0/.2/40/0"  own numbers instead of a level (SMOOTH in src/render/renderer.ts)
+//   node tools/steady.mjs road "levels=ultra,ultra+contactsOn=false+occlusionOn=false"  more settings (src/types.ts)
+//   node tools/steady.mjs road "levels=ultra" scales=1,2          render scale 100 % and 200 %
+// Every place: some pictures of driving, then the world is stopped and the picture settles: that is how the moment should have looked.
+//   error  = mean difference of the brightness (0 … 255) between the moving picture and the settled one; holes = share of the pixels that are off by more than 40: broken stems, ghosts
+//   edges  = strength of the edges while driving / settled: below 1 soft, above 1 ragged
+//   calm   = mean difference from one picture to the next while nothing moves; sparks = share of the pixels that change by more than 24
+// Pictures: shots/steady/PLACE_LIGHT_LEVEL_drive.jpg and _still.jpg    crop=x,y,w,h zoom=3: this part of all of them on shots/steady/sheet.png    The dev server has to run.
+import fs from 'fs'; import os from 'os'; import path from 'path'; import { openBrowser, openPage, options } from './page.mjs'; import { install } from './studio.mjs'; import { LIGHTS, PLACES } from './cameras.mjs';
+const o = options(), w = +(o.w || 1920), h = +(o.h || 1080), names = (o._[0] || 'road').split(','), lights = (o.lights || 'day,evening').split(','), dir = 'shots/steady', sheet = []; fs.mkdirSync(dir, { recursive: true });
+const sets = (o.levels || 'low,high,ultra').split(',').map(x => { const [a, ...more] = x.split('+'), [q, own] = a.split(':'); return [q, own, Object.fromEntries(more.map(m => { const [k, v] = m.split('='); return [k, v === 'false' ? false : v === 'true' ? true : v]; })), x]; }).flatMap(([q, own, more, x]) => (o.scales || '1').split(',').map(s => ({ ...more, name: (own ? q : x.replace(/\W/g, '_')) + (s === '1' ? '' : Math.round(s * 100)), smoothing: own ? 'ultra' : q, renderScale: +s, own: own ? own.split('/').map(Number) : null }))), B = await openBrowser({ w, h, on: o.on, copy: false, timeout: 300000, flags: ['--user-data-dir=' + path.join(os.tmpdir(), 'rally-cameras')] });
+try {
+  const [stage, light] = LIGHTS[lights[0]], q = new URLSearchParams({ ui: '0', audio: '0', auto: '1', s: '20', w, h, quality: o.quality || 'high', frames: '3', mb: '0', store: '1', stage, ...(light ? { light } : {}) }), { page: p, log } = await openPage(B.browser, `/?${q}`, { w, h, quiet: true, base: o.base }); await p.evaluate(install);
+  for (const l of lights) for (const n of names) {
+    const c = PLACES.find(x => x.name === n); if (!c) { console.log('no such place:', n); continue; }
+    const all = await p.evaluate(async ({ go, s, view, sets, run, W, H }) => {
+      const L = window.__look, A = window.__app, S = A.scene, dt = 1 / 60, base = { ...A.settings, grain: 0, renderScale: 1 }, out = []; await L.go(...go); const mean = (a, b, over) => { let d = 0, n = 0; for (let k = 0; k < a.length; k++) { const x = Math.abs(a[k] - b[k]); d += x; if (x > over) n++; } return [d / a.length, n / a.length]; }, edge = a => { let e = 0; for (let y = 1; y < H; y++) for (let x = 1; x < W; x++) { const k = y * W + x; e += Math.abs(a[k] - a[k - 1]) + Math.abs(a[k] - a[k - W]); } return e / (W * H); };
+      const row = S.R.smoothing[4]; for (const { name, own, ...set } of sets) {
+        S.R.smoothing[4] = own ?? row;         A.use({ ...base, ...set }); S.fit(0, 1, A.pace.scale, performance.now() + 1e3); await new Promise(r => setTimeout(r, 300)); L.set(Math.max(11, s - A.game.ai.plan.speed(Math.max(s - 12, 11)) * run * dt), view, true);
+        for (let k = 0; k < run; k++) { L.draw(view, dt, false); if (k % 8 === 7) await L.done(); } const moving = await L.light(), drive = await L.read(.93); for (let k = 0; k < 32; k++) { L.draw(view, 0, true); if (k % 8 === 7) await L.done(); }
+        const N = 16, sum = new Float32Array(W * H); let last = null, calm = 0, sparks = 0; for (let k = 0; k < N; k++) { L.draw(view, 0, true); const a = await L.light(); for (let j = 0; j < a.length; j++) sum[j] += a[j] / N; if (last) { const [d, n] = mean(a, last, 24); calm += d / (N - 1); sparks += n / (N - 1); } last = a; }
+        const still = await L.read(.93), [error, holes] = mean(moving, sum, 40); out.push({ name, drive: drive.jpg, still: still.jpg, error, holes, edges: edge(moving) / edge(sum), calm, sparks, specks: still.specks });
+      } S.R.smoothing[4] = row; A.use({ ...base, grain: 1 }); return out;
+    }, { ...c, go: LIGHTS[l], sets, run: +(o.drive || 36), W: w, H: h });
+    for (const r of all) { for (const k of ['drive', 'still']) { const f = path.join(dir, `${n}_${l}_${r.name}_${k}.jpg`); fs.writeFileSync(f, Buffer.from(r[k], 'base64')); sheet.push({ f, title: `${n} ${l} ${r.name} ${k}`, row: `${n}_${l}_${k}` }); } console.log(`${`${n} ${l} ${r.name}`.padEnd(26)} error ${r.error.toFixed(2)} · holes ${(r.holes * 100).toFixed(2)} % · edges ${r.edges.toFixed(3)} · calm ${r.calm.toFixed(3)} · sparks ${(r.sparks * 1e4).toFixed(2)} of 10000 · ${r.specks} specks`); }
+  }
+  for (const l of log) if (!/powerPreference/.test(l)) console.log(l.slice(0, 900)); await p.close();
+  if (o.crop) { const [x, y, cw, ch] = o.crop.split(',').map(Number), z = +(o.zoom || 3), page = await B.browser.newPage(), rows = [...new Set(sheet.map(s => s.row))]; await page.setViewport({ width: Math.max(...rows.map(r => sheet.filter(s => s.row === r).length)) * (cw * z + 6), height: 600 }); await page.setContent(`<style>body{margin:0;background:#16181a;color:#eee;font:15px system-ui}.r{display:flex;gap:6px;margin-bottom:6px}.d{width:${cw * z}px;height:${ch * z}px;background-size:${w * z}px ${h * z}px;background-position:${-x * z}px ${-y * z}px;image-rendering:pixelated}b{background:#000a;padding:2px 6px}</style>${rows.map(r => `<div class=r>${sheet.filter(s => s.row === r).map(s => `<div class=d style="background-image:url(data:image/jpeg;base64,${fs.readFileSync(s.f).toString('base64')})"><b>${s.title}</b></div>`).join('')}</div>`).join('')}`, { waitUntil: 'load' }); await page.screenshot({ path: path.join(dir, 'sheet.png'), fullPage: true }); console.log('sheet → shots/steady/sheet.png'); }
+} finally { await B.close(); }
+process.exit(0);

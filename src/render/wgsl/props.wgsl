@@ -74,7 +74,7 @@ fn props_surface(i: PropsIn) -> Surface {
 fn props_ribbon(i: PropsIn) -> Surface { var s = surface_default(); let x = i.uv.x * 7 + i.uv.y * .63; s.albedo = mix(vec3f(.62, .62, .60), vec3f(.55, .025, .02), props_wave(x, max(fwidth(x), 1e-4))); s.rough = .35; let n = normalize(i.n); s.geo = select(-n, n, dot(n, i.rel) <= 0); s.normal = s.geo; return s; }
 
 fn props_gone(i: PropsIn) -> bool { return (i.k.z > .001 && i.k.z < .999) || i.k.x < props_noise(i.pos.xy); }
-fn props_lit(i: PropsIn, s: Surface) -> vec4f { return vec4f(shade(s, i.rel, ambient_fetch(i.place.xy, i.place.z), sun_visible(i.rel, s.geo, i.pos.xy), vec3f(0)), 1); }
+fn props_lit(i: PropsIn, s: Surface) -> vec4f { return with_shares(shade(s, i.rel, ambient_fetch(i.place.xy, i.place.z), sun_visible(i.rel, s.geo, i.pos.xy), vec3f(0)), 1); }
 @fragment fn props_fs(i: PropsIn) -> @location(0) vec4f { let s = props_surface(i); if (props_gone(i)) { discard; } return props_lit(i, s); }
 @fragment fn props_tape_fs(i: PropsIn) -> @location(0) vec4f { let s = props_ribbon(i); if (props_gone(i)) { discard; } return props_lit(i, s); }
 

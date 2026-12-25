@@ -1,22 +1,24 @@
 /** The keys as the player has set them up. Keys are known by their place on the keyboard (KeyboardEvent.code), so W A S D lies in the same place on every layout; keyName() says what is printed on them here.
  *  Gamepads: pad.ts. */
-export const KEY_ACTIONS = ['throttle', 'brake', 'left', 'right', 'handbrake', 'nitro', 'gearUp', 'gearDown', 'camera', 'lookBack', 'reset', 'restart', 'hud'] as const;
+export const KEY_ACTIONS = ['throttle', 'brake', 'left', 'right', 'handbrake', 'nitro', 'gearUp', 'gearDown', 'camera', 'lookBack', 'reset', 'restart', 'hud', 'lights'] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
 type Keys = Record<KeyAction, string[]>;
 /** Every action has one or more keys, the first one is the one that can be changed. */
 export const KEY_DEFAULTS: Readonly<Keys> = {
-  throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], handbrake: ['Space'], nitro: ['KeyX'], gearUp: ['KeyE', 'ShiftLeft', 'ShiftRight'], gearDown: ['KeyQ', 'KeyZ'], camera: ['KeyC'], lookBack: ['KeyV', 'KeyB'], reset: ['KeyR', 'Backspace'], restart: ['Enter', 'NumpadEnter'], hud: ['KeyH'],
+  throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], handbrake: ['Space'], nitro: ['KeyX'], gearUp: ['KeyE', 'ShiftLeft', 'ShiftRight'], gearDown: ['KeyQ', 'KeyZ'], camera: ['KeyC'], lookBack: ['KeyV', 'KeyB'], reset: ['KeyR', 'Backspace'], restart: ['Enter', 'NumpadEnter'], hud: ['KeyH'], lights: ['KeyL'],
 };
 /** These stay what they are: pause, full screen, and what belongs to the browser or to the system. */
 const FIXED = /^(Escape|KeyP|KeyF|F\d+|Tab|CapsLock|(Meta|Control|Alt)(Left|Right)|ContextMenu|PrintScreen|Fn.*|)$/;
 export const isFree = (code: string) => !FIXED.test(code);
 
 const STORE = 'trollvei84.keys', copy = (k: Readonly<Keys>) => Object.fromEntries(KEY_ACTIONS.map(a => [a, [...k[a]]])) as Keys;
+/** Somebody has saved his keys before an action came into the game: it gets its own key, or one of these when he uses that for something else. */
+const SPARE = [...'OGNUTMYIJK1234567890'].map(c => (c < 'A' ? 'Digit' : 'Key') + c);
 let now: Keys | null = null;
 function load(): Keys {
   const c = copy(KEY_DEFAULTS); try {
-    const o = JSON.parse(localStorage.getItem(STORE) ?? 'null'), all = KEY_ACTIONS.flatMap(a => Array.isArray(o?.[a]) ? o[a] : []);
-    if (KEY_ACTIONS.every(a => Array.isArray(o?.[a]) && o[a].length) && all.every(q => typeof q === 'string' && isFree(q)) && new Set(all).size === all.length) for (const a of KEY_ACTIONS) c[a] = [...o[a]];
+    const o = JSON.parse(localStorage.getItem(STORE) ?? 'null'), own = KEY_ACTIONS.filter(a => Array.isArray(o?.[a]) && o[a].length), all: string[] = own.flatMap(a => o[a]);
+    if (all.length && all.every(q => typeof q === 'string' && isFree(q)) && new Set(all).size === all.length) for (const a of [...own, ...KEY_ACTIONS.filter(a => !own.includes(a))]) { if (own.includes(a)) { c[a] = [...o[a]]; continue; } const free = [...c[a], ...SPARE].filter(q => !all.includes(q)), usual = free.filter(q => c[a].includes(q)); c[a] = usual.length ? usual : free.slice(0, 1); all.push(...c[a]); }
   } catch { /* no storage, or something else in it: the defaults */ } return c;
 }
 export const keysOf = (a: KeyAction): readonly string[] => (now ??= load())[a];

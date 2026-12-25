@@ -10,7 +10,7 @@ import { DEPTH, HDR, MOVE, VIEW_BYTES, depthState, entry, layoutOf } from './lay
 import type { OtherCar } from './others';
 import type { FrameInput, WorldPart, WorldView } from './parts';
 import { CarPose } from './pose';
-import { Rivals } from './rival';
+import { Rivals, SHADOW } from './rival';
 import { SHARED } from './shared';
 import type { Renderer } from './renderer';
 import { ViewData } from './view';
@@ -20,11 +20,11 @@ import taaCode from './wgsl/cabin_taa.wgsl?raw';
 
 /** Rows of the picture (0 = top) in which bonnet, lamps and mirrors can be seen from the seat. */
 const BONNET = [0, .72];
-const SHADOW = 2048, MASK_W = 480, MASK_H = 270, /** colour, and way of each point since the last picture */ LAYERS = [HDR, MOVE], CASTS: DrawKind[] = ['opaque', 'lamp', 'mirror'], SOLID: DrawKind[] = ['opaque', 'mirror', 'lamp', 'emissive', 'led', 'screen', 'cutout', 'visor'];
+const MASK_W = 480, MASK_H = 270, /** colour, and way of each point since the last picture */ LAYERS = [HDR, MOVE], CASTS: DrawKind[] = ['opaque', 'lamp', 'mirror'], SOLID: DrawKind[] = ['opaque', 'mirror', 'lamp', 'emissive', 'led', 'screen', 'cutout', 'visor'];
 const sub = (t: GPUTexture, m = 0) => t.createView({ baseMipLevel: m, mipLevelCount: 1 });
 
 export class CarLayer {
-  readonly car: Car; readonly pose: CarPose; /** the other cars of a race */ readonly rivals: Rivals; readonly shadow: GPUTexture; private lobes: GPUBuffer; private cube: GPUTexture; private pano: GPUTexture; private screen: GPUTexture; private spare: GPUTexture; private noShadow: GPUTexture;
+  readonly car: Car; readonly pose: CarPose; /** the other cars of a race */ readonly rivals: Rivals; /** map of the shadow that the car throws on itself; sun.ts makes the one on the world of it */ shadow: GPUTexture; /** somebody has to know that all these maps are new ones */ readonly mapped: (() => void)[] = []; private lobes: GPUBuffer; private cube: GPUTexture; private pano: GPUTexture; private screen: GPUTexture; private spare: GPUTexture; private noShadow: GPUTexture;
   private view: WorldView; private group!: GPUBindGroup; private groupBack!: GPUBindGroup; private groupShadow!: GPUBindGroup; private stale = true; private W = 0; private H = 0; private scene!: GPUTexture; private behind!: GPUTexture; private depth!: GPUTexture; private hist!: [GPUTexture, GPUTexture]; private histOut!: [GPUTexture, GPUTexture]; /** how far each point of the cabin has moved in the picture since the last frame (uv) */ move!: GPUTexture; private blur: MotionBlur; private sharp!: GPUTexture;
   private taaLayout: GPUBindGroupLayout; private taaPipe!: GPURenderPipeline; private smooth: Promise<void>; private taaBuf: GPUBuffer; private taaGroups: (GPUBindGroup | null)[] = [null, null, null, null]; private prevCar = mat4.create(); private prevProj = mat4.create(); private fresh = true;
   private hullVb: GPUBuffer | null = null; private hullIb!: GPUBuffer; private hullCount = 0; private hullPipe!: GPURenderPipeline; private maskPipe!: GPURenderPipeline; private growPipe!: GPURenderPipeline; private downPipe!: GPURenderPipeline; private maskLayout: GPUBindGroupLayout; private mask: GPUTexture; private maskRaw: GPUTexture; private maskGroups: GPUBindGroup[] = [];
@@ -72,6 +72,9 @@ export class CarLayer {
     const R = this.R, t = this.screen; R.gpu.queue.copyExternalImageToTexture({ source: canvas }, { texture: t }, [Math.min(canvas.width, t.width), Math.min(canvas.height, t.height)]); const enc = R.gpu.device.createCommandEncoder({ label: 'display' });
     for (let m = 1; m < t.mipLevelCount; m++) { const p = enc.beginRenderPass({ colorAttachments: [{ view: sub(t, m), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(R.halfPipe); p.setBindGroup(0, R.group, [0]); p.setBindGroup(1, R.pictureGroup(sub(t, m - 1))); p.draw(3); p.end(); } R.gpu.queue.submit([enc.finish()]);
   }
+
+  /** Texels of the shadow maps of all cars. */
+  mapSize(n: number) { if (this.shadow.width === n) return; this.shadow.destroy(); this.shadow = target(this.R.gpu.device, { w: n, h: n, format: DEPTH, label: 'car shadow' }); this.rivals.mapSize(n); this.stale = true; for (const f of this.mapped) f(); }
 
   resize(W: number, H: number) {
     if (W === this.W && H === this.H) return; const d = this.R.gpu.device; for (const t of [this.scene, this.behind, this.depth, this.move, this.sharp, ...(this.hist ?? []), ...(this.histOut ?? [])]) t?.destroy(); this.W = W; this.H = H; const T = (label: string, mips = 1, format: GPUTextureFormat = HDR, copy = 0) => target(d, { w: W, h: H, format, mips, label, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | copy });

@@ -115,17 +115,18 @@ fn shade_ground(g: Ground, rel: vec3f, sd: vec2f, pix: vec2f, lod: f32) -> vec3f
   // film of water
   let near = near_at(pix);
   let m = above(s.coatNormal, s.geo, v); let NcV = max(dot(m, v), .01);
-  if (s.coat > .004) { let w = film_share(NcV, s.coatRough, g.coatLost) * s.coat; c = c * (1 - w) + film_at(rel, m, s.geo, s.coatRough, g.coatLost, pix) * w; }
+  if (s.coat > .004) { let w = film_share(NcV, s.coatRough, g.coatLost) * s.coat; kept = film_at(rel, m, s.geo, s.coatRough, g.coatLost, pix) * w; c = c * (1 - w) + kept; }
   let sunny = F.sun > 0; var sun = 0.0; if (sunny) { sun = sun_visible_ground(world_fold(rel + V.cam) - V.cam, s.geo, pix); } let l = F.sunDir; let h = normalize(l + v); let VoH = sat(dot(v, h)); let E = F.sunColor * F.sun * sun;
   if (sun > 0) {
     let NoL = max(dot(s.normal, l), 0) * step(0.0, dot(s.geo, l)); let f = fresnel1(.02, VoH); let cover = 1 - s.coat * f;
-    c += E * cover * (s.albedo * (NoL / PI) + g.glitter * (s.f0 + (1 - s.f0) * (f - .02) / .98) * sun_on_bumps(v, l, s.normal, s.geo, s.rough, g.lost)); if (s.coat > .004) { c += E * (g.glitter * s.coat * f * sun_on_bumps(v, l, s.coatNormal, s.geo, s.coatRough, g.coatLost)); }
+    direct = E * cover * (s.albedo * (NoL / PI) + g.glitter * (s.f0 + (1 - s.f0) * (f - .02) / .98) * sun_on_bumps(v, l, s.normal, s.geo, s.rough, g.lost)); if (s.coat > .004) { direct += E * (g.glitter * s.coat * f * sun_on_bumps(v, l, s.coatNormal, s.geo, s.coatRough, g.coatLost)); } c += direct;
   }
   // standing water
   if (g.sheet > .002) {
     let w = above(g.sheetNormal, s.geo, v); let k = max(dot(w, v), .01); let f = g.sheetF0 + (1 - g.sheetF0) * (water_fresnel(k) - .0201) / .9799; var q = look(rel, reflect(-v, w), s.geo, g.sheetRough, near) * f;
-    let NoL = dot(w, l); if (sun > 0 && NoL > 0) { q += E * g.glitter * NoL * fresnel1(.02, VoH) * ggx(sat(dot(w, h)), NoL, k, max(g.sheetRough, .06)); }
+    kept = mix(kept, q, g.sheet); direct *= 1 - g.sheet;
+    let NoL = dot(w, l); if (sun > 0 && NoL > 0) { let t = E * g.glitter * NoL * fresnel1(.02, VoH) * ggx(sat(dot(w, h)), NoL, k, max(g.sheetRough, .06)); q += t; direct += t * g.sheet; }
     c = mix(c, s.albedo * base * (1 - f) + q, g.sheet);
   }
-  return c + beside_lamps_ground(rel, v, n, s.albedo, m, s.coat, wider(s.coatRough, g.coatLost), g.sheetNormal, g.sheet, g.sheetRough);
+  let lamps = beside_lamps_ground(rel, v, n, s.albedo, m, s.coat, wider(s.coatRough, g.coatLost), g.sheetNormal, g.sheet, g.sheetRough); kept += lamps; return c + lamps;
 }

@@ -170,4 +170,4 @@ fn crumb_light(i: CrumbOut) -> vec3f {
 }
 struct CrumbPixel { @location(0) color: vec4f, @location(1) moved: vec2f }
 @fragment fn crumb_fragment(i: CrumbOut) -> CrumbPixel { let a = V.viewProjStill * vec4f(i.rel, 1); let b = C.prevClip * vec4f(i.p, 1); return CrumbPixel(vec4f(crumb_light(i), 1), select(vec2f(0), vec2f(a.x / a.w - b.x / b.w, b.y / b.w - a.y / a.w) * .5, b.w > 0)); }
-@fragment fn crumb_shell_fragment(i: CrumbOut) -> @location(0) vec4f { return vec4f(crumb_light(i), 1); }
+@fragment fn crumb_shell_fragment(i: CrumbOut) -> @location(0) vec4f { return pack_shares(crumb_light(i), 1, 0, 1); }

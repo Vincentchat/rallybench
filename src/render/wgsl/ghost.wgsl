@@ -15,7 +15,7 @@ struct GhostOut { @builtin(position) @invariant pos: vec4f, @location(0) rel: ve
   var o: GhostOut; o.rel = (G.car[3].xyz - V.cam) + R * p; o.pos = V.viewProj * vec4f(o.rel, 1); o.normal = R * vec3f(dot(N.m0.xyz, m), dot(N.m1.xyz, m), dot(N.m2.xyz, m)); o.uv = v.uv; let c = ambient_fetch(light_place(G.sd, G.car[3].xyz), max(p.z, 0)); o.light = mix(ambient_eval(c, normalize(o.normal)), ambient_eval(c, vec3f(0, 0, 1)), .5); o.pane = f32(v.id >> 8u); return o;
 }
 /** First only depth and tag, so that of all its surfaces the nearest one alone is seen: without that the far side and the wheels would shine through the doors. */
-@fragment fn ghost_tag() -> @location(0) vec4f { return vec4f(0, 0, 0, G.tag); }
+@fragment fn ghost_tag() -> @location(0) vec4f { return pack_shares(vec3f(0), G.tag, 0, 1); }
 /** Lettering and stripes stay readable as grey, joints of the bodywork are darker, the edges shine. The root of the paint, because the tail is dark blue and is what one sees of it most of the time: without it the puddles behind
     would tear the outline apart. It is lit half by its place and half evenly, and never darker than three quarters of the air around it, so that it is a car of light against the low sun as well. It dissolves in front of the lens, so that nobody ever looks at it from inside. */
 @fragment fn ghost_light(i: GhostOut) -> @location(0) vec4f {

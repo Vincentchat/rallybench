@@ -56,11 +56,13 @@ Passes in order:
 | `mirror` | the world from the camera reflected at the road plane, half size, blurred mips: reflections in the wet road |
 | `shadow` | sun only: one map around car and cabin, cascades for the forest |
 | `world` | occluder, road, land, plants, trees, props, sky; colour + velocity |
+| `contact shadows`, `ambient occlusion` (compute) | from the depth of the finished world picture; `fog` takes the light of sun and sky away where they say so ([near.md](near.md)) |
 | `fog` | height fog of the film with the "openness" map, sun scattering with shadow shafts (froxels) |
-| `worldTAA`, `motionBlur` | |
+| `worldTAA`, `motionBlur` | [film.md](film.md#anti-aliasing-of-the-world) |
 | `rain` (compute) | water on the windscreen, wiper |
 | `cabin` | baked materials + light transport (below), glass last |
 | `finalTAA`, `post` | |
+| `shrink` | only at a render scale above 100 %: everything before it is drawn finer than the screen and averaged here |
 
 ## Light
 

@@ -9,6 +9,7 @@ import type { FilmLook } from '../render/post/looks.ts';
 
 type RGB = readonly [r: number, g: number, b: number];
 
+export interface Shade { readonly contact: number; readonly ao: number }
 export interface Light {
   /** for the menu */
   readonly name: string;
@@ -38,6 +39,10 @@ export interface Light {
   readonly tone: number; readonly glitter: number; readonly carpet: number;
   /** how dry the road looks, 0 = as wet as it was made. Only for the eyes. */
   readonly dry: number;
+  /** true: it is so dark that everybody drives with his lamps on, until he switches them off himself. Missing: they are off until somebody wants them. */
+  readonly night?: boolean;
+  /** Shade between things that stand close together (src/render/near.ts), while the sun shines: contact shadows, and how much less of the sky a crevice sees; 0 = none, 1 = as it is worked out. */
+  readonly shade: Shade;
   /** What is different on the film (src/render/post/looks.ts) while the sun shines: from outside, and at the wheel. */
   readonly look: { readonly outside: Partial<FilmLook>; readonly inside: Partial<FilmLook> };
 }
@@ -47,7 +52,7 @@ export const LIGHTS = {
   day: {
     name: 'Day', azimuth: 232, elevation: 42, disc: .35, sun: [4.1, 3.8, 3.3],
     sky: { zenith: [.034, .076, .188], horizon: [.145, .215, .32], sunny: [.24, .28, .34], low: 4, side: 3, glow: [.05, .05, .045], glowPower: 8, near: [.40, .38, .33], nearPower: 90, lit: [.74, .74, .74], belly: [.44, .47, .52], cover: [.93, .62] },
-    face: [34, 32, 28], haze: { color: [.30, .37, .46], sunny: [.10, .095, .08], thick: .55, mist: 0 }, tone: .3, glitter: .5, carpet: 1.2, dry: .8,
+    face: [34, 32, 28], haze: { color: [.30, .37, .46], sunny: [.10, .095, .08], thick: .55, mist: 0 }, tone: .3, glitter: .5, carpet: 1.2, dry: .8, shade: { contact: .7, ao: .75 },
     look: { outside: { contrast: 1.48, open: .28, temp: .03 }, inside: { contrast: 1.75, open: .12, temp: .04 } },
   },
 } as const satisfies Readonly<Record<string, Light>>;
@@ -59,8 +64,12 @@ export const lightId = (id: unknown): LightId | null => typeof id === 'string' &
 /** Unit vector to the sun: x = east, y = north, z = up. */
 export function towards(azimuth: number, elevation: number): [number, number, number] { const a = azimuth * Math.PI / 180, e = elevation * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)]; }
 
-/** What the evening of the film has in the places of a set. Its sky is a formula of its own (evening_sky in ambient.wgsl). */
-const EVENING = { tone: .585, glitter: .86, carpet: 1.5, dry: 0, haze: { color: [.2728, .2376, .2068], sunny: [.45, .279, .135], thick: 1, mist: 1 } } as const;
+/** What the evening of the film has in the places of a set. The low sun draws long shadows, so contact shadows do much there; what lies in the shade is nearly black already, so its crevices get little. Its sky is a formula of its own (evening_sky in ambient.wgsl). */
+const EVENING = { tone: .585, glitter: .86, carpet: 1.5, dry: 0, shade: { contact: .8, ao: .4 }, haze: { color: [.2728, .2376, .2068], sunny: [.45, .279, .135], thick: 1, mist: 1 } } as const;
+/** Under the closed sky there is no sun: only the crevices are left. */
+const CLOUDY: Shade = { contact: 0, ao: .6 };
+/** The shade of a picture: sun = how much of the bright light there is, 0 … 1. */
+export function shadeOf(q: Light | null, sun: number, out: { contact: number; ao: number }) { const s = (q ?? EVENING).shade, k = Math.min(Math.max(sun, 0), 1); out.contact = CLOUDY.contact + (s.contact - CLOUDY.contact) * (k > 0 ? 1 : 0); out.ao = CLOUDY.ao + (s.ao - CLOUDY.ao) * k; return out; }
 /** Rows of AmbientParams behind those of the stage: what the bright light of a stage is like. */
 export const LIGHT_ROWS = 12;
 export function lightRows(q: Light | null): number[] {

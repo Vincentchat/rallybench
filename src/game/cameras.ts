@@ -1,5 +1,5 @@
 /** Cameras. The main one is the camera of the film: on the roll cage behind the driver's right shoulder, with the same small tremble. */
-import type { CameraMode, CarState, Settings } from '../types.ts';
+import type { CameraMode, CarState, Driving, Settings } from '../types.ts';
 import { centrePoint, type Solid, type StagePoint, type Track } from '../world/track.ts';
 import { turn } from '../physics/state.ts';
 import type { Jerk } from '../damage/model.ts';
@@ -62,12 +62,18 @@ export const SHOTS: Shot[] = [
   { name: 'left five', kind: 'stand', from: 1382, to: 1470, s: 1443, d: 4.1, h: 1.3, fov: 22, fov2: 46, near: 12 },
   { name: 'finish', kind: 'stand', from: 1470, to: 1538, s: 1549, d: -3.3, h: 1.5, fov: 20, fov2: 42, near: 14 },
 ];
-/** The car comes to rest in front of this one; s = 16 m behind the place where that happens (stopFor). */
+/** The car comes to rest in front of this one; s = 16 m behind the place where that happens at up to 140 km/h (stopFor). */
 export const STOP: Shot = { name: 'stop', kind: 'stand', from: 1538, to: 9999, s: 1592, d: 2.7, h: .85, fov: 20, fov2: 34, near: 12 };
 /** Every stage has its own (stages/, pipeline/builder/shots.mjs), the last one for the car that has stopped behind the finish. */
 export const shotsOf = (q: Stage): readonly Shot[] => q.shots ?? SHOTS, stopOf = (q: Stage): Shot => q.stop ?? STOP;
-/** The last camera for somebody who crosses the finish line at v m/s. */
-export const stopFor = (v: number, q: Stage): Shot => { const o = stopOf(q); return { ...o, s: clamp(q.finish + 18 + v * v / 16.8, o.s!, q.laps ? Infinity : q.length - 1) }; };
+/** How the cars stop behind the finish: v² / this = metres that they need, never less than up to STOP.s. */
+const BRAKES: Record<Driving, number> = { arcade: 27, boost: 27, ultra: 35, normal: 17.6, simulation: 17.6 }, AHEAD = 16;
+/** Where the road ends for a camera: at the piles of timber that close it, else at its last metre. A circuit has no end. */
+function roadEnd(T: Track): number { const q = T.stage; if (q.laps) return Infinity; let end = q.length; for (const o of T.solids) if (o.type === 'stack') { const p = T.project(o.x, o.y); if (p.s > q.finish && Math.abs(p.d) < T.side(3)) end = Math.min(end, p.s - o.r); } return end - 2; }
+/** The last camera for somebody who crosses the finish line at v m/s: it looks at the place where he comes to rest, from 16 m behind it. Somebody very fast needs nearly the whole road: then the camera stands before that place instead, and he drives past it. */
+export function stopFor(v: number, T: Track, driving: Driving): Shot {
+  const o = stopOf(T.stage), end = roadEnd(T), rest = Math.max(T.stage.finish + v * v / BRAKES[driving], o.s! - AHEAD); return { ...o, s: rest + 9 < end ? Math.min(rest + AHEAD, end) : Math.min(rest, end) - AHEAD };
+}
 /** Cameras that fit everywhere, and the slow look at the car on the start line: x, y, z in car space, moving by d2, lead2, h2 in two seconds. It looks ahead: behind the start the land ends. */
 export const CHASE: Shot = { name: 'chase', kind: 'chase', from: 0, to: 0, fov: 60 }, CABIN: Shot = { name: 'cabin', kind: 'cockpit', from: 0, to: 0, fov: 66 }, LINE: Shot = { name: 'line', kind: 'line', from: 0, to: 0, x: 2.5, y: -5.0, z: .58, d2: -.5, h2: .18, lead2: 1.5, fov: 46, aim: [-.15, 1.0, .72] };
 /** The same before a race: from behind on both cars, on the way to the own one. For somebody who starts on the left, and on the right. */

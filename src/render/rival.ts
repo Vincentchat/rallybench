@@ -14,8 +14,10 @@ import type { Renderer } from './renderer';
 import { SHARED } from './shared';
 import type { Broken, Windscreen } from './windscreen';
 
-/** Texels of a shadow map; ball around the car, m; place of the planes around the view in ViewData.f. */
-const SHADOW = 2048, RADIUS = 2.6, PLANES = 92;
+/** Texels of a shadow map at the beginning (CarLayer.mapSize changes them). */
+export const SHADOW = 2048;
+/** Ball around the car, m; place of the planes around the view in ViewData.f. */
+const RADIUS = 2.6, PLANES = 92;
 /** Metres from the camera from which on the coarse car is enough: for the two nearest, for all others; from which on nobody sees the driver, the wet windscreen and what is below the car. */
 const NEAR = 14, SOON = 9, FAR = 70;
 /** Metres up to which the cube around the own car shows another one, and the wet road. */
@@ -64,8 +66,10 @@ export class RivalCar {
 /** All of them. A car is made when it comes into the picture for the first time. */
 export class Rivals {
   /** by their numbers */ readonly cars: RivalCar[] = []; light: Around | null = null; /** makes a windscreen for one more car */ glass: (() => Broken) | null = null;
-  /** the two shadow maps for the nearest ones; no shadow; nothing to be seen */ readonly shadows: [GPUTexture, GPUTexture]; readonly none: GPUTexture; readonly blank: GPUTexture;
-  constructor(private R: Renderer, private own: Car) { const d = R.gpu.device, map = (k: number) => target(d, { w: SHADOW, h: SHADOW, format: DEPTH, label: `shadow of another car on itself, ${k}` }); this.shadows = [map(1), map(2)]; this.none = target(d, { w: 4, h: 4, format: DEPTH, label: 'no shadow' }); this.blank = target(d, { w: 1, h: 1, format: HDR }); }
+  /** the two shadow maps for the nearest ones; no shadow; nothing to be seen */ shadows: [GPUTexture, GPUTexture]; readonly none: GPUTexture; readonly blank: GPUTexture;
+  constructor(private R: Renderer, private own: Car) { const d = R.gpu.device; this.shadows = this.maps(SHADOW); this.none = target(d, { w: 4, h: 4, format: DEPTH, label: 'no shadow' }); this.blank = target(d, { w: 1, h: 1, format: HDR }); }
+  private maps(n: number): [GPUTexture, GPUTexture] { const map = (k: number) => target(this.R.gpu.device, { w: n, h: n, format: DEPTH, label: `shadow of another car on itself, ${k}` }); return [map(1), map(2)]; }
+  mapSize(n: number) { for (const t of this.shadows) t.destroy(); this.shadows = this.maps(n); for (const c of this.cars) c.unbind(); }
   /** After the meshes of the own car. */
   async load() { await Promise.all((['ccw', 'cw'] as const).map(frontFace => this.own.ahead([...SOLID, ...(frontFace === 'ccw' ? ['glass', 'print'] as const : [])], [HDR], { frontFace, fades: true }))); }
   /** The damaged car has arrived. */

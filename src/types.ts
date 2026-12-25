@@ -118,14 +118,16 @@ export type Quality = 'low' | 'medium' | 'high' | 'very' | 'ultra';
 export interface Settings {
   quality: Quality;
   /** single parts that shall be finer or coarser than `quality` says; null = as it says */
-  forest: Quality | null; shadows: Quality | null; reflections: Quality | null; beams: Quality | null;
-  /** size of the world picture against the output, .5 ... 1; 0 = as fine as the machine allows, from place to place */
+  forest: Quality | null; shadows: Quality | null; reflections: Quality | null; beams: Quality | null; contacts: Quality | null; occlusion: Quality | null; smoothing: Quality | null; spray: Quality | null; lens: Quality | null;
+  /** effects that can be left out, however fine they are. Contact shadows and ambient occlusion: null = as `quality` says, only Low does without */
+  contactsOn: boolean | null; occlusionOn: boolean | null; beamsOn: boolean; glow: boolean; flare: boolean; fringes: boolean; vignette: boolean;
+  /** size of the drawn picture against the output, .5 ... 2 (src/core/size.ts); 0 = as fine as the machine allows, from place to place, never above 1 */
   renderScale: number;
   /** pictures per second in the corner */
   fps: boolean;
   /** best runs go to the table of the world */
   share: boolean;
-  /** output pixels per CSS pixel is limited so that the longer side stays below this */
+  /** the longer side of the picture is no longer than this; 0 = all pixels of the window */
   maxPixels: number;
   /** 0 = off, 1 = shutter of the film */
   motionBlur: number;
@@ -151,7 +153,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', forest: null, shadows: null, reflections: null, beams: null, renderScale: 0, fps: false, share: true, maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, driving: 'arcade', exitBoost: false, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, pedals: true, volume: .8, engineVolume: 1, effectsVolume: 1,
+  quality: 'high', forest: null, shadows: null, reflections: null, beams: null, contacts: null, occlusion: null, smoothing: null, spray: null, lens: null, contactsOn: null, occlusionOn: null, beamsOn: true, glow: true, flare: true, fringes: true, vignette: true, renderScale: 0, fps: false, share: true, maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, driving: 'arcade', exitBoost: false, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, pedals: true, volume: .8, engineVolume: 1, effectsVolume: 1,
 };
 
 /** Times of a run, seconds. */

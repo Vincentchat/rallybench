@@ -37,15 +37,18 @@ The pictures in `public/assets/ui/menu` were made for this game with an image ge
 
 | | Licence | |
 | --- | --- | --- |
-| [meshoptimizer](https://github.com/zeux/meshoptimizer), Arseny Kapoulkine | MIT | unpacks triangles and vertices; the only foreign code inside of the game |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer), Arseny Kapoulkine | MIT | unpacks triangles and vertices; the only foreign code that is in the game as it is |
+| [Screen Space Shadows](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/), Bend Studio, © 2023 Sony Interactive Entertainment | Apache 2.0 | the contact shadows (`src/render/wgsl/near.wgsl`), rewritten in WGSL and changed |
+| [Godot Engine](https://github.com/godotengine/godot/pull/118045), its contributors | MIT | what it changed in these shadows: perspective, reversed depth |
+| [SmartImposter](https://github.com/SamG-Coder/SmartImposter), SamG-Coder | MIT | four files to read in `docs/reference/smartimposter`; not part of the game |
 | [Vite](https://vite.dev), [TypeScript](https://www.typescriptlang.org), [@webgpu/types](https://github.com/gpuweb/types), [puppeteer-core](https://pptr.dev) | MIT, Apache 2.0, BSD 3-Clause, Apache 2.0 | only to build and to test |
 | [Blender](https://www.blender.org) with Cycles, [Python](https://www.python.org), [NumPy](https://numpy.org), [SciPy](https://scipy.org), [Pillow](https://python-pillow.org) | GPL 3, and others | only to make the assets; not included |
 
-The notices of meshoptimizer, Poppins and Material Icons travel with every build: `public/licences.txt`.
+The notices of meshoptimizer, Bend Studio, Godot, Poppins and Material Icons travel with every build: `public/licences.txt`.
 
 ## Methods
 
-Written for this game, but not invented for it: GGX reflection, ambient cubes, precomputed light transport, temporal anti-aliasing, billboards seen from eight sides, XPBD cloth (in the film), a grip curve over the combined slip, impulse responses. Thanks to everybody who has written about them in the open.
+Written for this game, but not invented for it: GGX reflection, ambient cubes, precomputed light transport, temporal anti-aliasing, billboards seen from eight sides, XPBD cloth (in the film), a grip curve over the combined slip, impulse responses, ambient occlusion with a visibility bitmask (Therrien, Levesque, Gilet), a memory for thin and flickering things in the anti-aliasing (idea of TSR in the Unreal Engine). Thanks to everybody who has written about them in the open.
 
 ## Licence of what is ours
 

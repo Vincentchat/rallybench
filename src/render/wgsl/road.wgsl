@@ -132,5 +132,5 @@ fn road_simple(i: RoadIn) -> vec3f {
 }
 
 @vertex fn road_vs(v: RoadVertex, @builtin(instance_index) id: u32) -> RoadIn { return road_vertex(v, id); }
-@fragment fn road_fs(i: RoadIn) -> @location(0) vec4f { let sd = light_place(vec2f(i.p.y + i.s0, baked_d(i.p.x)), i.rel + V.cam); return vec4f(shade_ground(road_ground(i), i.rel, sd, i.pix.xy, 0), 1); }
+@fragment fn road_fs(i: RoadIn) -> @location(0) vec4f { let sd = light_place(vec2f(i.p.y + i.s0, baked_d(i.p.x)), i.rel + V.cam); return with_shares(shade_ground(road_ground(i), i.rel, sd, i.pix.xy, 0), 1); }
 @fragment fn road_far(i: RoadIn) -> @location(0) vec4f { return vec4f(road_simple(i), 1); }

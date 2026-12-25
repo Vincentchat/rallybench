@@ -108,6 +108,8 @@ The main menu and the page Online say how many have the game open right now. `sr
 ## A new page or row
 
 * **A setting** is a field in `Settings` (`src/types.ts`) and one line in `ROWS` (`src/ui/settings.ts`) with tab, group, name and help. The page draws itself from that, stores it and can reset it. A field without a line is neither stored nor read: `driving`, `exitBoost` and `steeringHelp` belong to the F10 menu and are back at their defaults after a reload. Rows of the controls that mean nothing to the present car (nitro, steering speed) are left out (`hasNitro`, `hasHands` in `src/types.ts`).
+* **A part of the picture** (`kind: 'level'`) has the five levels and follows Graphics until somebody chooses something else (`null` in `Settings` = as Graphics says; then the page shows *Custom*). With `on` it has a switch in front as well: Enter switches, left and right choose the level. A level says how fine, a switch says whether. Only Low leaves something out by itself, contact shadows and ambient occlusion; matters of taste (glare, flare, fringes, vignette, grain, motion blur) are never touched by a level.
+* **Resolution** is Native or smaller, never larger than the window. **Render scale** goes from 50 to 200 %, *Auto* never above 100 %. The line at the bottom says how many pixels that is.
 * **A page** is a function that returns a `Menu`:
 
 ```ts
@@ -151,7 +153,7 @@ python src/ui/build/still.py FRAME.png public/assets/ui/still.avif 50           
 ## Test
 
 * `test/ui.html?screen=menu` shows every page with invented data, without the game; the parameters are listed in the file. `&bg=` puts any picture behind it. It keeps its data in the session storage, away from the best times of the game.
-* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks 141 steps: a whole cup, settings, keys, the name, world times. `BASE=http://localhost:5212` in front: another dev server. Both need the dev server.
+* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks 167 steps: a whole cup, settings, keys, the name, world times. `BASE=http://localhost:5212` in front: another dev server. Both need the dev server.
 * `node test/race.test.ts`: rivals, places, cups and the keys that can be changed, without a browser.
 * `node tools/duel.mjs`: a whole online race between two to eight real pages, with pictures, see [race.md](race.md#tests).
 * `node test/scores.test.ts`: the leaderboard, without a browser.

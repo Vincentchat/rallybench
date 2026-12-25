@@ -69,7 +69,7 @@ export const group = (t: string) => h('div', 'group', t);
 export const note = (...t: Kid[]) => h('p', 'text', ...t);
 
 // ------------------------------------------------------------------ what stands in a row
-export interface Control { readonly el: HTMLElement; step?(d: number): void; ok?(): void; paint(): void }
+export interface Control { readonly el: HTMLElement; /** what Enter does */ readonly tip?: string; step?(d: number): void; ok?(): void; paint(): void }
 const arrow = (d: number, run: (d: number) => void) => { const b = plain('arrow ' + (d < 0 ? 'less' : 'more')); b.setAttribute('aria-label', d < 0 ? 'less' : 'more'); b.addEventListener('click', e => { e.stopPropagation(); run(d); }); return b; };
 type Options<T> = readonly (readonly [T, string])[];
 /** One of several, between two arrows. With only one there is nothing to choose, and no arrows. What there is to choose may depend on the rest of the page: then a function says it. */
@@ -86,6 +86,11 @@ export function slide(min: number, max: number, by: number, text: (v: number) =>
 export function toggle(get: () => boolean, set: (on: boolean) => void): Control {
   const el = h('div', 'switch'), to = (on: boolean) => { if (on !== get()) set(on); c.paint(); }; el.setAttribute('role', 'switch');
   const c: Control = { el, step: d => to(d > 0), ok: () => to(!get()), paint() { const on = get(); el.classList.toggle('yes', on); el.setAttribute('aria-checked', String(on)); } }; return c;
+}
+/** A switch and, beside it, how fine the thing is: arrows choose the level, Enter switches. */
+export function both(level: Control, on: Control): Control {
+  const el = h('div', 'both', on.el, level.el); on.el.addEventListener('click', e => e.stopPropagation()); on.el.addEventListener('click', () => { on.ok!(); c.paint(); });
+  const c: Control = { el, tip: 'On, off', step: d => { level.step!(d); c.paint(); }, ok: () => { on.ok!(); c.paint(); }, paint() { on.paint(); level.paint(); el.classList.toggle('none', !on.el.classList.contains('yes')); } }; return c;
 }
 /** Words or key caps that something happens to when they are chosen. */
 export function word(text: () => Kid | Kid[], ok?: () => void): Control { const el = h('div', 'word'); return { el, ok, paint() { const t = text(); el.replaceChildren(...(Array.isArray(t) ? t : [t]).filter((k): k is Node | string => !!k)); } }; }
@@ -114,7 +119,7 @@ export class Menu implements Page {
   // ---- parts that belong to a page
   /** Boxes stand side by side: left and right lead to the next one, Enter goes on to the next value. */
   box(label: string, c: Control, cls = ''): HTMLElement { c.paint(); this.onPaint(() => c.paint()); const e = h('div', 'box ' + cls, h('b', '', label), c.el); return c.ok ? this.spot(e, { ok: c.ok.bind(c), tip: 'Change' }) : e; }
-  line(label: string, c: Control, enter?: () => void): HTMLElement { c.paint(); this.onPaint(() => c.paint()); return this.spot(h('div', 'line', h('span', '', label), c.el), { ok: c.ok?.bind(c), step: c.step?.bind(c), enter, tip: c.ok && c.step ? 'Change' : undefined }); }
+  line(label: string, c: Control, enter?: () => void): HTMLElement { c.paint(); this.onPaint(() => c.paint()); return this.spot(h('div', 'line', h('span', '', label), c.el), { ok: c.ok?.bind(c), step: c.step?.bind(c), enter, tip: c.tip ?? (c.ok && c.step ? 'Change' : undefined) }); }
   /** Tabs or a choice of a few words that all can be seen. */
   tabs<T>(cls: 'tabs' | 'seg' | 'rail', options: readonly (readonly [T, string])[], get: () => T | null, set: (v: T) => void, /** more about the place: help, other keys */ how: Omit<Spot, 'el'> = {}): HTMLElement {
     const all = options.map(([v, t]) => { const b = plain('', t); b.addEventListener('click', e => { e.stopPropagation(); this.select(spot, false); if (get() !== v) { set(v); paint(); } }); return b; }), paint = () => all.forEach((b, i) => b.classList.toggle('on', options[i][0] === get()));

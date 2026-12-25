@@ -11,5 +11,5 @@ fn water_ground(i: WaterIn) -> Ground {
 fn water_surface(i: WaterIn) -> Surface { let g = water_ground(i); var s = g.s; s.coat = 1; s.coatNormal = g.sheetNormal; s.coatRough = g.sheetRough; return s; }
 
 @vertex fn water_vs(v: WaterVertex, @builtin(instance_index) id: u32) -> WaterIn { return water_vertex(v, id); }
-@fragment fn water_fs(i: WaterIn) -> @location(0) vec4f { return vec4f(shade_ground(water_ground(i), i.rel, i.k.yz, i.pix.xy, 0), 1); }
+@fragment fn water_fs(i: WaterIn) -> @location(0) vec4f { return with_shares(shade_ground(water_ground(i), i.rel, i.k.yz, i.pix.xy, 0), 1); }
 @fragment fn water_far(i: WaterIn) -> @location(0) vec4f { let v = normalize(i.rel); let f = fresnel1(.02, max(-v.z, .02)); return vec4f(vec3f(.0085, .0068, .0042) * ground_light(i.k.yz, 1) + sky_color(normalize(vec3f(v.xy, max(-v.z, .05)))) * openness(i.xy) * f, 1); }

@@ -63,6 +63,18 @@ fn noise4(pix: vec2f, frame: u32) -> vec4f { let n = textureLoad(blueNoise, vec2
 fn hash1(p: u32) -> f32 { var x = p * 747796405u + 2891336453u; x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u; return f32((x >> 22u) ^ x) / 4294967295.0; }
 fn hash_u(p: u32) -> u32 { var x = p * 747796405u + 2891336453u; x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u; return (x >> 22u) ^ x; }
 
+/** What the light of a pixel is made of, for the shade between things that stand close together (near.wgsl): light straight from the sun, and light that this shade leaves alone (mirror images, lamps). The rest comes from the sky. The shading functions add it up here on their way. */
+var<private> direct: vec3f; var<private> kept: vec3f;
+/** Colour and alpha of a pixel of the world. The alpha tells what it belongs to (his_tag() above; 1 = the world, up to .5 = the own car). In the main view it carries the two shares as well, until fog() in passes.wgsl takes them out again:
+    a half float is 16 bits, and nothing blends or filters this picture before that. */
+fn with_shares(c: vec3f, kind: f32) -> vec4f { let all = max(lum(c), 1e-6); return pack_shares(c, kind, lum(direct) / all, lum(kept) / all); }
+fn pack_shares(c: vec3f, kind: f32, sun: f32, still: f32) -> vec4f {
+  if (V.kind != 0) { return vec4f(c, kind); } let s = sat(sun); let k = clamp(still, 0.0, 1 - s); let who = select(select(u32((kind - .75) * 64 + .5), 0u, kind < .7), 9u, kind > .95);
+  return vec4f(c, unpack2x16float(1024u + (who * 64u + u32(s * 63 + .5)) * 32u + u32(k * 31 + .5)).x);
+}
+struct Shares { kind: f32, sun: f32, kept: f32 }
+fn shares_of(alpha: f32) -> Shares { let q = (pack2x16float(vec2f(alpha, 0)) & 0xffffu) - 1024u; let who = q >> 11u; return Shares(select(select(.75 + f32(who) / 64, .5, who == 0u), 1.0, who > 8u), f32((q >> 5u) & 63u) / 63, f32(q & 31u) / 31); }
+
 /** Relative position of a pixel (uv, reversed depth). */
 fn rel_from_depth(uv: vec2f, z: f32) -> vec3f { let p = V.invViewProj * vec4f(uv.x * 2 - 1, 1 - uv.y * 2, z, 1); return p.xyz / p.w; }
 /** Direction of the ray through a pixel. */

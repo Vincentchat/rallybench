@@ -6,9 +6,9 @@ import { actionOf, keysOf, type KeyAction } from './keys.ts';
 import { CURVE, newInput } from '../physics/driver.ts';
 import { clamp } from './mat.ts';
 
-export type Action = 'pause' | 'camera' | 'restart' | 'reset' | 'hud' | 'shiftUp' | 'shiftDown' | 'away';
+export type Action = 'pause' | 'camera' | 'restart' | 'reset' | 'hud' | 'lights' | 'shiftUp' | 'shiftDown' | 'away';
 /** What happens once when a key goes down; which key it is stands in keys.ts, only the pause is always the same. */
-const ONCE: Partial<Record<KeyAction, Action>> = { camera: 'camera', restart: 'restart', reset: 'reset', hud: 'hud', gearUp: 'shiftUp', gearDown: 'shiftDown' };
+const ONCE: Partial<Record<KeyAction, Action>> = { camera: 'camera', restart: 'restart', reset: 'reset', hud: 'hud', lights: 'lights', gearUp: 'shiftUp', gearDown: 'shiftDown' };
 const onceOf = (code: string): Action | undefined => { if (code === 'Escape' || code === 'KeyP') return 'pause'; const a = actionOf(code); return a ? ONCE[a] : undefined; };
 /** Keys that would do something in the browser: leave the page for its buttons, open the search. (Ctrl is not used at all: with W it closes the tab.) */
 const EAT = new Set(['Tab', 'Slash', 'Quote']);
@@ -68,7 +68,7 @@ export class Input {
   /** Once per frame, before the physics. */
   poll(dt: number) {
     const o = this.drive, L = this.look; this.actions.clear(); for (const a of this.queue) this.actions.add(a); this.queue.length = 0; this.analogSteer = this.analogPedals = this.rim = false;
-    let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has(...keysOf('throttle')) ? 1 : 0, brake = this.enabled && this.has(...keysOf('brake')) ? this.firm : 0, hand = this.enabled && this.has(...keysOf('handbrake')) ? 1 : 0, nitro = this.enabled && this.has(...keysOf('nitro')) ? 1 : 0, lx = (this.has('KeyL') ? 1 : 0) - (this.has('KeyJ') ? 1 : 0), ly = (this.has('KeyI') ? 1 : 0) - (this.has('KeyK') ? 1 : 0), back = this.has(...keysOf('lookBack')); this.fresh.clear();
+    let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has(...keysOf('throttle')) ? 1 : 0, brake = this.enabled && this.has(...keysOf('brake')) ? this.firm : 0, hand = this.enabled && this.has(...keysOf('handbrake')) ? 1 : 0, nitro = this.enabled && this.has(...keysOf('nitro')) ? 1 : 0, lx = (this.has('Numpad6') ? 1 : 0) - (this.has('Numpad4') ? 1 : 0), ly = (this.has('Numpad8') ? 1 : 0) - (this.has('Numpad2') ? 1 : 0), back = this.has(...keysOf('lookBack')); this.fresh.clear();
     const pads = this.enabled && typeof navigator !== 'undefined' ? navigator.getGamepads?.() ?? [] : [];
     const armed = this.wheel.active, wheel = this.focused && this.enabled ? this.wheel.poll(pads) : null;
     if (!this.enabled) { this.wheel.reset(); this.hands.length = 0; }

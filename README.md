@@ -16,7 +16,7 @@ npm run dev        # http://localhost:5199
 npm run release    # -> dist/, the game as players get it: plain files for any web server, also in a sub-folder
 ```
 
-`npm run dev` and `npm run build` contain the tools as well: the F10 menu with the other cars, and addresses for tests. `"release": true` in `build-settings.json` switches them off everywhere, and `npm run release` always does. More in [docs/app.md](docs/app.md#release).
+`npm run dev` and `npm run build` contain the tools as well: the F10 menu with the other cars, the free camera on F8, and addresses for tests. `"release": true` in `build-settings.json` switches them off everywhere, and `npm run release` always does. More in [docs/app.md](docs/app.md#release).
 
 Node 22.18 or newer. The finished data lie in `public/assets`, so neither Blender nor the film is needed. The server has two parts, the [board of times](docs/scores.md) (`functions/`) and the rooms of the [race for two](docs/race.md) (`tools/rooms.ts`), and without them the game runs just the same. `npm run dev` brings both along, on your computer only. How to put it online: [docs/hosting.md](docs/hosting.md).
 
@@ -69,7 +69,8 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | Back to the road (costs 5 s) | `R` | Y |
 | Camera | `C` | X |
 | Look back | `V` | B |
-| Look around, zoom | drag with any mouse button, wheel; from outside all the way round the car | right stick |
+| Look around, zoom | drag with any mouse button, or `4` `6` `8` `2` of the number pad; wheel; from outside all the way round the car | right stick |
+| Lights of the car (off until you want them) | `L` | |
 | Instruments, full screen | `H`, `F` | |
 | Pause, restart | `Esc`, `Enter` | Menu, View |
 

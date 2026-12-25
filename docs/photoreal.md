@@ -1,184 +1,150 @@
-# Photorealism: findings and plan
+# Photorealism: plan and hand-over
 
-Written on 25 December 2026. Nothing in here is built yet. Numbers marked **measured** come from this PC (RTX 2070 8 GB, driver 560.94, 1920 x 1080 screen); everything else names its source.
+**Steps 1 to 4 are built** (25 December 2026). Steps 5 to 8 are next and need nothing that is not in this project, apart from [the programs below](#for-the-other-computer).
 
-## In short
+Numbers marked **measured** come from one PC: RTX 2070 8 GB, driver 560.94, 1920 x 1080 at 60 Hz. Everything else names its source.
 
-1. The renderer stays. We add small pieces and no engine.
-2. **Contact shadows** come first. We port the method of Godot 4.8 (from Bend Studio): cheap on a card like ours, no noise, free licences.
-3. **Ambient occlusion** goes on the light of the sky only, never on the sun.
-4. **Resolution** ends at native. **Render scale** goes from 50 to 200 %.
-5. Every quality setting gets five levels, Low to Ultra. Effects that are a matter of taste get a checkbox.
-6. After that, the largest gap is not an effect: it is plants, ground and daylight close to the road.
+![Before and after, by day and in the evening](pictures/photoreal-steps.jpg)
 
-## Where we stand
+## What is built
 
-**Already strong:** car, tarmac, puddles, the mirror in the wet road, baked light, film look. Evening and rain look more real than clear day.
+| # | Step | Result | More |
+| --- | --- | --- | --- |
+| 1 | Fixed cameras | one command takes the same places by day and in the evening, with the time of every pass | [Yardsticks](#yardsticks) |
+| 2 | Contact shadows and ambient occlusion | nothing gets dark twice, leaves still glow against the light, own strengths for day and evening | [near.md](near.md) |
+| 3 | Resolution, 200 %, settings page | Native or smaller, render scale 50 to 200 %, five levels for every part, seven checkboxes | [ui.md](ui.md), [app.md](app.md) |
+| 4 | Anti-aliasing | thin things stay whole more often, far less flicker | [film.md](film.md#anti-aliasing-of-the-world) |
 
-**What gives it away by day** (stills of Granlia, Ultra, at 330 m and 600 m):
+The small black star-shaped plant on the bank is repaired too.
 
-| What | Why |
-| --- | --- |
-| Grass and ferns look flat, posts seem to float | no small shadows: the baked sun is too coarse for them (by day 12.5 cm on the ground, cells of .5 x 1 m above it), live shadows come only from the cars |
-| Leaves are single-coloured polygons, spruce needles look like blades | colour and light are per vertex, there are no leaf textures |
-| Pale, blurry ground between single tufts | the bank has little relief and little litter |
-| Grass too bright and too yellow-green | colours of the day set |
-| Granite posts look like plaster | material |
-| Driver and cabin blue behind the windscreen | not examined yet |
-| A small black star-shaped plant on the right bank | bug: view from behind at 600 m, at 100 % and at 200 % |
+### What it costs
 
-**There is no screen-space effect in the renderer today.** Occlusion is baked, and the car has a computed shade on the ground.
+**Measured**, whole picture at 1920 x 1080 and 100 %, day / evening, milliseconds:
 
-### The test
+| | From behind | Cockpit | Pictures a second that are wanted |
+| --- | --- | --- | --- |
+| Low | 12.1 / 11.0 | 14.5 / 15.3 | 60 |
+| Medium | 12.1 / 13.2 | 15.3 / 15.4 | 60 |
+| High | 13.5 / 13.4 | 16.3 / 16.2 | 60 |
+| Very high | 18.7 / 19.1 | 22.3 / 23.0 | 40 |
+| Ultra | 29.7 / 27.2 | 28.6 / 28.6 | 24 |
+| Ultra at 200 % | 58.5 / 55.2 | 64.5 / 64.2 | about 15 come out |
 
-A throwaway pass, outside the project: contact shadows and AO after the main view. Left the game today, right the test.
+* These are the targets for this PC, and looks come first: Very high and Ultra may be slow here. Fine tuning for speed waits until the effects of the later steps are in.
+* With render scale on Auto, Low to High draw the world a little coarser where a place is heavy, so that 60 holds.
 
-![Before and after](pictures/photoreal-test.jpg)
+### What is not as good as planned
 
-* Grass and ferns get depth, stones stand on the ground. This is worth doing.
-* Too dark in places: a second blob inside the shadow of the car, black backs of the posts, dead leaves against the light. The pass had to guess how much of a pixel is sunlight. The plan below removes the guess.
-* Both effects together took 4.2 ms at full size, not optimised (measured).
+* **Specks at 200 %.** The plan said: no more of them than at 100 %. A still has *more* fine bright points at 200 % (from behind by day 930 instead of 527). They are leaves and blades that 100 % cannot show, and they stand still: what flickers falls from .63 to .02 of 10,000 pixels.
+* **Cost of the two shadows.** The goal of 1.5 ms holds up to High (.8 ms). At Very high and Ultra occlusion runs at full size and the two take up to 4.7 ms, on purpose.
+* **The aerial of the car** still breaks up at its upper end while driving fast, seen from behind.
 
-### What 200 % costs
+## What gives the game away now
 
-Measured on Granlia by day, Ultra, view from behind, 15 s of driving:
+By day, on Granlia. The evening and the rain look more real than a clear day.
 
-| Render scale | World picture | Graphics card |
+| What | Why | Step |
 | --- | --- | --- |
-| 100 % | 1920 x 1080 | 15.6 ms |
-| 200 % | 3840 x 2160 | 38.7 ms, about 25 pictures a second |
+| Leaves are single-coloured polygons, spruce needles look like blades | colour and light are per vertex, there are no leaf textures | 6 |
+| Pale, blurry ground between single tufts | the bank has little relief and little litter | 6 |
+| Grass too bright and too yellow-green | colours of the day set | 6, 7 |
+| Granite posts look like plaster, and all the same | material; there are nine models, but one recipe of shape and one piece of texture for all | 6 |
+| Driver and cabin blue behind the windscreen | not examined yet | 7 |
+| Plain sky | a formula, no photo | 7 |
 
-Grass and leaves get finer, shapes and light stay the same. So 200 % is for strong cards and for stills. The cabin was still at 100 % in this test; its share is not measured.
-
-## The links
-
-| | Useful? | What we take |
-| --- | --- | --- |
-| [Godot 4.8 contact shadows](https://github.com/godotengine/godot/pull/118045), seen in [this post](https://x.com/wrobot123/status/2125700052584661096) | **Yes, the best find** | the whole method |
-| [three.js 35804](https://github.com/mrdoob/three.js/pull/35804) | A little | two details, and a second opinion |
-| [SmartImposter](https://github.com/SamG-Coder/SmartImposter) | Later, ideas only | softer change from tree to picture, depth in the pictures of trees |
-
-### Godot 4.8
-
-Merged on 10 September 2026. It is Bend Studio's method, simplified: a compute shader walks along the light in bundles of 64 pixels, so that neighbours share what they read. The result is one number per pixel, combined with the shadow map by `min`.
-
-* **Cost:** the author measured three suns at 1920 x 1080 on an RTX 2070 SUPER, before the merge: .60, .91 and 1.27 ms with 127, 191 and 255 samples. That is about **.2 to .4 ms for one sun**, on a card close to ours.
-* **Clean:** it needs little noise, and no anti-aliasing to hide it.
-* **Reach is in pixels**, one per sample: 63, 127 or 191 in the merged version. With our lens 127 pixels are about 25 cm at 3 m and 85 cm at 10 m. Right for grass, too short for trees. At 200 % the same shadow needs twice as many.
-* **Leaves against the light:** testers complained that plants turned into "steel sheets", because the shadow also removed the light that shines through a leaf. It was left open. Our test had the same fault.
-* **Only what is on the screen throws a shadow.** At the edge of the picture shadows come and go.
-* **Licences:** Godot is MIT, [Bend's own code](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/) is Apache 2.0 (read in its header). Both allow the port; the notices go into `CREDITS.md` and the shader.
-
-The alternative is a march in metres with noise (Stachowiak). A tester in the same discussion found that it looks better, but adds 1.28 ms instead of .38 ms (three lights, 3840 x 2160, RTX 5090). We keep it as plan B.
-
-**About the screenshot:** this scene does not live from one effect. It also runs at 200 %, with global illumination, AO, volumetric fog, glow and a low sun. Above all the ground is covered in layers: litter, leaves, grass, ferns, flowers. Our bank has gaps there. (Only the screenshot and the text were checked, not the video.)
-
-### three.js 35804
-
-Still a draft, now planned for r189. It marches a short ray per light inside the material: 10 cm long, 1 cm thick, `min` with the shadow map. On an Apple M3 at 1920 x 1080 it adds .49 ms; their existing full-screen pass adds .16 ms. So a pass of its own is the better way for us too.
-
-Worth copying: start the ray a little above the surface, by half of what the depth changes within a pixel; skip pixels that are dark already.
-
-### SmartImposter
-
-A forest of millions of trees in Rust and Vulkan (MIT). Every tree is traced by the ray tracing units of the card, and WebGPU gives us no ray tracing that we can rely on. Its times (8 to 20 ms) are from an RTX 5080. The code cannot be used here.
-
-We already do its main trick: choose one stored view per pixel by noise and let the anti-aliasing mix them. What we lack:
-
-| Idea | Today | Gain |
-| --- | --- | --- |
-| Fade between shape and picture, pixel by pixel | hard change, spread by 7 % of the distance | less popping |
-| Depth stored in the picture | a flat card | right parallax, contact shadows and fog on far trees |
-| More views, also from above | 8 views from the side | better replays and shots from the air |
-| How spread the leaves in a pixel are | not stored | calmer light on far trees |
-
-## How we build it
-
-### Contact shadows and AO
-
-1. The main view writes a second picture: **the sunlight alone** (`rg11b10ufloat`, on cards without it `rgba16float`). It already contains the baked shadow and the shadow of the car, so nothing gets dark twice.
-2. Leaves put only the light on their lit side in there. Light that shines **through** a leaf stays out: no steel sheets.
-3. A compute pass makes the contact shadow from the depth, another one the AO.
-4. Before beams and fog: `colour = (all - sun) * ao + sun * contact`.
-
-AO starts from DreamP's version (sky light only, its cost in DreamP .44 ms at half size) with a radius of about 1 m. We compare it with a [visibility bitmask](https://arxiv.org/abs/2301.11376), which is made for thin things such as grass, and keep the winner. The baked light already holds some occlusion, so the strength is checked on road, bank and car one by one. The car gets less.
-
-Goal: **both together under 1.5 ms** at 1920 x 1080.
-
-To know: WebGPU cannot write to an `r8unorm` storage picture without an optional feature, so the port uses `r32float`. The mirror of the road and the cabin stay without the effects at first.
-
-### Resolution and render scale
-
-Your idea is right, and the code agrees: on a 1920 x 1080 screen the entries 2560 x 1440 and 3840 x 2160 do nothing today, because the picture never gets larger than the window (`fit()` in `src/app/scene.ts`).
-
-| Setting | New |
-| --- | --- |
-| **Resolution** | `Native (1920 x 1080)`, then only smaller ones: 1600 x 900, 1280 x 720. Kept as "native", so it is right on another screen too |
-| **Render scale** | Auto, 50 … 200 %, with the real size beside it: `200 % · 3840 x 2160` |
-
-* Auto never goes above 100 %. More is always a choice.
-* In a browser window native means the pixels of the window.
-* At 200 % cabin and glass are drawn finer too, not only the world.
-* Shrinking happens in the anti-aliasing, with a filter sized in **output** pixels as in DreamP. Today it is sized in input pixels: in one still the count of bright specks rose from 466 to 1159 at 200 %.
-* A 3840 x 2160 screen at 200 % would be 7680 x 4320. A limit by memory is needed, and the page shows the size that is really used.
-* Old saved settings: everything at or above the screen becomes native.
-
-### Settings
-
-One rule: **a level says how fine, a checkbox says whether.** Racer-Game does it the same way.
-
-The level "Graphics" (Low, Medium, High, Very high, Ultra) sets all rows below. Whoever changes one sees "Custom". The values are a start and get fixed by measuring; two neighbouring levels may share a value.
-
-| Row | Low | Medium | High | Very high | Ultra | Today |
-| --- | --- | --- | --- | --- | --- | --- |
-| Forest | | | | | | has five |
-| Reflections | | | | | | has five |
-| Light beams | | | | | | has five |
-| Shadows of the cars | 512, simple shape | 1024, simple | 1024, fine | 2048, fine | 2048, more rivals sharp | **only Low and High** |
-| Contact shadows, pixels at 100 % | off (63) | 63 | 127 | 191 | 255 | new |
-| Ambient occlusion | off (half size, 2 x 3) | half, 2 x 3 | half, 3 x 4 | half, 3 x 6 | full, 3 x 8 | new |
-| Anti-aliasing | | | | | | new, set in step 4 |
-| Rain and spray | 25 % | 50 % | 75 % | 100 % | 100 % | no row; levels change only the spray of rivals |
-| Lens and film | cheap mode | full | full | full | full | always full; the cheap mode exists but is unused |
-| Ground and plants close by | | | | | | new, set in step 6 |
-
-"off (…)": the level switches the effect off, the value counts for those who switch it on.
-
-**Checkboxes:** contact shadows, ambient occlusion, light beams, bloom and glare, lens flare, colour fringes, vignette.
-
-* Low switches contact shadows and AO off. No level ever touches the matters of taste: glare, flare, fringes, vignette, grain, motion blur.
-* Motion blur and grain keep their sliders, whose 0 % already says "Off".
-* Sliders and lists that are not about quality have no levels: resolution, render scale, field of view, camera shake.
-
-## Order of work
+## Next steps
 
 | # | Step | Done when |
 | --- | --- | --- |
-| 1 | **Fixed cameras.** Eight places: sunlit grass, forest shade, wet road, evening, car from close, from behind, cockpit, replay | one command makes a before/after sheet with the time of every pass |
-| 2 | **Contact shadows and AO**, with the sunlight in a picture of its own | no double shadows, leaves still glow against the light, under 1.5 ms, no flicker while driving |
-| 3 | **Resolution, 200 % and the settings page** | everything in the two sections above works, also with old saved settings |
-| 4 | **Anti-aliasing**: thin stems, posts, outline of the car | thin lines stay whole while driving; no more specks at 200 % than at 100 % |
 | 5 | **A reference for one place**: 50 m of Granlia by day, exported to Blender, rendered in Cycles from the same cameras | game, Cycles and difference on one sheet, with numbers |
 | 6 | **Plants and ground of these 50 m**: leaf textures, real needles, litter, relief, granite, calmer green | it holds beside a photo at 1920 x 1080 |
 | 7 | **Daylight**: a real photographed sky, new bake, blue cabin | the day looks as real as the evening |
-| 8 | **Everywhere**: the new plants and ground on all stages, then softer changes of the trees (SmartImposter ideas) | all stages pass their tests and the frame times are known |
+| 8 | **Everywhere**: the new plants and ground on all stages, then softer changes of the trees ([below](#trees-far-away-step-8)) | all stages pass their tests and the frame times are known |
 
-The black plant is a small fix and goes with step 1. Every step ends with its settings rows, the sheet of step 1 and new times. Step 6 is by far the largest.
+Step 6 is by far the largest. Every step ends with its rows on the settings page, a sheet of the fixed cameras by day **and** evening, and new times.
 
-## Workflow
+### Tuning the final picture (agreed, for later)
+
+Our picture has no standard tone curve. It has a model of a film: three layers with an exposure of their own, coupled with each other, in a table that was fitted to the film of the first stage ([film.md](film.md)). Every light set can change its numbers. What is missing is a way to turn them while looking at the picture.
+
+| | RallyBench | DreamP | Warcry |
+| --- | --- | --- | --- |
+| Tone curve | the film model | choice of AgX, AgX punchy, Khronos Neutral, Uchimura | that of Unreal 4.27 |
+| White balance, contrast, saturation | yes, in the code | yes | yes |
+| Shadows, middle, highlights apart from each other | no | no | yes: saturation, contrast, gamma, gain, offset |
+| Table of colours from another program (LUT) | no | yes | not used |
+| Exposure by itself, and by region | both | both | fixed by hand |
+| Changed while the game runs | no | by code | yes, with zones that fade into each other |
+
+The way to go: keep the film model, add the shadows, middle and highlights of Warcry in front of it, and a panel beside the free camera that saves its numbers for each light. The curves of DreamP come in as a choice to compare with.
+
+### Workflow
 
 * **Photos set the target.** Five to eight stills, each for one problem. Best are our own RAW photos with a grey card in one of them; then the colours can be trusted.
 * **Cycles checks the result.** A photo never shows our scene, so nobody can subtract the two. A render of our scene from the same camera can be subtracted.
 * **Video is for motion only:** shake, blur, exposure, spray, dust.
 * **One place first.** What does not convince on 50 m will not convince on 2 km.
 
-**This yardstick does not run here yet.** `tools/compare.py` compares the game with frames of the film for the first stage. The film project and those frames are not on this PC, and the stages of our builder never had any. Step 5 closes this gap.
+`tools/compare.py` compares the game with frames of the film for the first stage. The film project and those frames are not on this PC, and the stages of our builder never had any. Step 5 closes this gap. No tool brings a stage of the builder into Blender yet.
 
-To take stills like the ones above (the dev server has to run):
+### Trees far away (step 8)
+
+[SmartImposter](https://github.com/SamG-Coder/SmartImposter) draws a forest of millions of trees in Rust and Vulkan. Every tree is traced by the ray tracing units of the card, which WebGPU does not have, so the code cannot run here. Its ideas can. We already do its main trick: choose one stored view per pixel by noise and let the anti-aliasing mix them.
+
+| Idea | Today | Gain | Where to read |
+| --- | --- | --- | --- |
+| Fade between shape and picture, pixel by pixel | hard change, spread by 7 % of the distance | less popping | `impostor.rint`, `plantState` |
+| Depth stored in the picture | a flat card | right parallax, contact shadows and fog on far trees | `impostor.rint`, `marchFrame` |
+| More views, also from above | 8 views from the side | better replays and shots from the air | `bake.rgen`, `atlas.rs` |
+| How spread the leaves in a pixel are | not stored | calmer light on far trees | `impostor.rchit` |
+
+The four files and their licence (MIT) lie in [reference/smartimposter](reference/smartimposter), only for reading.
+
+## For the other computer
+
+1. The project as it is now, with `public/assets` (one plant pack has changed).
+2. Node 22 or newer and Chrome or Edge, as for every other work on the game.
+3. For steps 5 to 7: Blender with Cycles, and Python with NumPy, SciPy and Pillow. Python is **not** installed on the PC where steps 1 to 4 were made.
+4. New sheets to compare with: `node tools/cameras.mjs before` first of all. Times from another graphics card say nothing about this one.
+
+## Yardsticks
+
+The dev server has to run, and nobody else may use the graphics card.
 
 ```sh
-node tools/look.mjs places out=shots/look s=330,600 "views=out:35:5.5:1.0,walk:25:-12:1.5:2.2,chase,cockpit" w=1920 h=1080 quality=ultra scale=1 "more=&stage=granlia&light=day&sun=1&rain=0&fog=.85"
+node tools/cameras.mjs before                      # first of all
+node tools/cameras.mjs after against=before        # after a change: one sheet by day, one in the evening
+node tools/sets.mjs car,grass                      # the five levels at one place
+node tools/steady.mjs behind,cockpit levels=low,high,ultra    # broken lines and flicker, in numbers
 ```
+
+## Settings
+
+One rule: **a level says how fine, a checkbox says whether.** *Graphics* sets all rows; whoever changes one sees "Custom".
+
+| Row | Low | Medium | High | Very high | Ultra |
+| --- | --- | --- | --- | --- | --- |
+| Forest: how early plants get coarser | 1.8 | 1.3 | 1 | .62 | .4 |
+| Shadows of the cars | 1024, simple shape | 1536, simple | 2048, fine | 2048, two rivals sharp | 3072, two sharp |
+| Contact shadows, pixels | off (63) | 63 | 127 | 191 | 319 |
+| Ambient occlusion | off (half size, 2 x 3) | half, 2 x 3 | half, 2 x 5 | full, 3 x 6 | full, 4 x 8 |
+| Reflections: size, plants | .35, 2.2 | .42, 1.8 | .5, 1.5 | .75, 1 | 1, .6 |
+| Light beams, steps | 7 | 9 | 12 | 22 | 36 |
+| Anti-aliasing: positions, memory for thin things | 8, none | 16, half | 16, full | 16, full, sharper | 32, full, sharpest |
+| Rain and spray | 40 % | 65 % | 100 % | 100 %, more rivals | 100 %, more rivals |
+| Lens and film | cheap | full | full | full | full |
+
+"off (…)": the level switches the effect off, the value counts for those who switch it on.
+
+* **Checkboxes:** contact shadows, ambient occlusion, light beams, bloom and glare, lens flare, colour fringes, vignette.
+* Motion blur and grain keep their sliders, whose 0 % already says "Off".
+* A row *Ground and plants close by* comes with step 6.
+
+## Where the methods come from
+
+* **[Godot 4.8 contact shadows](https://github.com/godotengine/godot/pull/118045)**, seen in [this post](https://x.com/wrobot123/status/2125700052584661096): Bend Studio's method, simplified. It was the best find. The author measured .2 to .4 ms for one sun at 1920 x 1080 on an RTX 2070 SUPER. The scene in the post does not live from this one effect: it runs at 200 %, with global illumination, fog, glow and a low sun, and its ground is covered in layers of litter, leaves, grass and flowers. Our bank has gaps there. (Only the screenshot and the text were checked, not the video.)
+* **[three.js 35804](https://github.com/mrdoob/three.js/pull/35804)**: a short ray per light inside the material. On an Apple M3 .49 ms, against .16 ms for a pass of its own, so we made a pass of its own.
+* **DreamP / It's Poo Time**: occlusion takes light of the sky only. Its own method was replaced by a [visibility bitmask](https://arxiv.org/abs/2301.11376), which is made for thin things such as grass.
 
 ## Not now
 
@@ -186,10 +152,3 @@ node tools/look.mjs places out=shots/look s=330,600 "views=out:35:5.5:1.0,walk:2
 * **Reflections in screen space:** the wet road has a real mirror.
 * **Ray tracing:** nothing dependable in WebGPU.
 * **Depth of field:** only for replays and photos, if at all.
-
-## Not known yet
-
-* What cabin and glass cost at 200 %.
-* What the second picture (sunlight) costs in the main view.
-* How far the short reach of the contact shadows shows at the edge of the picture at speed.
-* How to bring a stage of our builder into Blender: no tool does it today.

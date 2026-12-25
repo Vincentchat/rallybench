@@ -29,12 +29,12 @@ fn shade(s: Surface, rel: vec3f, a: AmbientCube, sun: f32, mirror: vec3f) -> vec
   let eb = env_brdf(s.rough, NoV); let r = reflect(-v, s.normal); c += ambient_eval(a, normalize(mix(r, s.normal, s.rough * s.rough))) * (F0 * eb.x + eb.y); c *= s.ao;
   let l = F.sunDir; let h = normalize(l + v); let e = F.sunColor * F.sun * sun;
   if (sun > 0 && F.sun > 0) {
-    let NoL = dot(s.normal, l); if (NoL > 0) { c += e * NoL * (body * (1 - s.trans) / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(s.normal, h)), NoL, NoV, s.rough)); } else { c += e * -NoL * body * s.trans / PI; }
+    let NoL = dot(s.normal, l); if (NoL > 0) { direct = e * NoL * (body * (1 - s.trans) / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(s.normal, h)), NoL, NoV, s.rough)); c += direct; } else { c += e * -NoL * body * s.trans / PI; }
   }
   if (s.coat > 0) {
     let n = s.coatNormal; let NcV = max(dot(n, v), .02); let f = fresnel1(.02, NcV) * s.coat; var w = mirror;
-    c = c * (1 - f) + w * f;
-    let NoL = dot(n, l); if (sun > 0 && NoL > 0) { c += e * NoL * s.coat * fresnel1(.02, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NcV, s.coatRough); }
+    c = c * (1 - f) + w * f; direct *= 1 - f; kept = w * f;
+    let NoL = dot(n, l); if (sun > 0 && NoL > 0) { let g = e * NoL * s.coat * fresnel1(.02, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NcV, s.coatRough); c += g; direct += g; }
   }
-  return c + s.emit;
+  kept += s.emit; return c + s.emit;
 }

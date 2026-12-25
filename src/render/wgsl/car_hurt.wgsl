@@ -57,7 +57,7 @@ fn hurt_lamp_(i: HurtOut) -> vec4f {
     let seed = floor(h.seed * 90.0); let q = lamp_plane(group, p, r); let b = lamp_plane(group, p + (d / max(-dot(d, n0), .16) + n0) * select(.0026, .0036, clear), r); let round = r.bowl > 1.5; front = lamp_piece(q.xy, q.zw, round, !clear, seed, h.force); back = lamp_piece(b.xy, b.zw, round, !clear, seed, h.force);
     m.n = normalize(m.n + turn(N, (lamp_hash(front.id, seed + 7).xyz - .5) * select(.05, .13, clear)));
   }
-  let whole = car_shade(c, m); if (!broken) { return vec4f(whole + select(glow, lens, group == 1u || group == 2u) * select(0.0, H.lamps[(group - 1u) & 3u], group > 0u && group < 5u && ((i.id >> 22u) & 1u) == 0u), hurt_tag(i)); }
+  let whole = car_shade(c, m); if (!broken) { let e = select(glow, lens, group == 1u || group == 2u) * select(0.0, H.lamps[(group - 1u) & 3u], group > 0u && group < 5u && ((i.id >> 22u) & 1u) == 0u); kept += e; return vec4f(whole + e, hurt_tag(i)); }
   // light that falls on the opening: without the ribs of the lens, which is no longer there
   let n = turn(N, normalize(vec3f(select(0.0, n0.x, group == 5u && p.y > 0), r.out, 0))); let tint = lamp_tint(group); let light = plain_light(n, n, v, .6, max(dot(n, v), .02), 1).diffuse * mix(.80, sat(L.open * 1.35), .5) * i.open; if (select(abs(n0.z) > .8 || (p.y < 0 && n0.y > -.3), n0.y < .3, clear)) { return vec4f(light * mix(tint, vec3f(1), .5) * select(.30, .10, clear), hurt_tag(i)); }                    // the narrow side of a lens
   let inside = lamp_inside(group, p, d, N, light, sat(L.open * 1.15 + .05), tint); let rough = .5 + .5 * noise(p * 520.0); let pale = select(tint * .62 + .17, vec3f(.66, .77, .72), clear);
@@ -77,11 +77,11 @@ fn hurt_mirror_(i: HurtOut) -> vec4f { let v = normalize(C.cam - i.p); let h = H
 /** Panes: cracks.wgsl and panes.wgsl. A blow that knocks a pane out breaks it at the same moment. */
 fn pane_now(i: HurtOut) -> PaneNow { let k = part_id(i); let h = H.parts[k]; return PaneNow(h.at, select(-1.0, max(h.loose, h.gone), k >= FIRST_PANE), select(-1.0, h.gone, k >= FIRST_PANE), h.seed, vec2f(0)); }
 fn hurt_glass_(i: HurtOut) -> vec4f { return pane_light(as_car(i), i.rest.xyz, turn(nodes[i.id & 255u], normalize(i.still.xyz)), pane_now(i)); }
-@fragment fn hurt_opaque(i: HurtOut, @builtin(front_facing) f: bool) -> @location(0) vec4f { return hurt_opaque_(i, f); }
+@fragment fn hurt_opaque(i: HurtOut, @builtin(front_facing) f: bool) -> @location(0) vec4f { return in_world(hurt_opaque_(i, f)); }
 @fragment fn hurt_opaque_two(i: HurtOut, @builtin(front_facing) f: bool) -> Two { return Two(hurt_opaque_(i, f), moved(as_car(i))); }
-@fragment fn hurt_lamp(i: HurtOut) -> @location(0) vec4f { return hurt_lamp_(i); }
+@fragment fn hurt_lamp(i: HurtOut) -> @location(0) vec4f { return in_world(hurt_lamp_(i)); }
 @fragment fn hurt_lamp_two(i: HurtOut) -> Two { return Two(hurt_lamp_(i), moved(as_car(i))); }
-@fragment fn hurt_mirror(i: HurtOut) -> @location(0) vec4f { return hurt_mirror_(i); }
+@fragment fn hurt_mirror(i: HurtOut) -> @location(0) vec4f { return shining(hurt_mirror_(i)); }
 @fragment fn hurt_mirror_two(i: HurtOut) -> Two { return Two(hurt_mirror_(i), moved(as_car(i))); }
 @fragment fn hurt_glass(i: HurtOut) -> @location(0) vec4f { let c = hurt_glass_(i); if (faded(i.pos.xy)) { discard; } return c; }
-@fragment fn hurt_print(i: HurtOut) -> @location(0) vec4f { if (!pane_moves(as_car(i), i.rest.xyz, pane_now(i), textureSample(tOrm, linearClamp, i.uv).r) || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, his_tag(), C.rival > 0)); }
+@fragment fn hurt_print(i: HurtOut) -> @location(0) vec4f { if (!pane_moves(as_car(i), i.rest.xyz, pane_now(i), textureSample(tOrm, linearClamp, i.uv).r) || faded(i.pos.xy)) { discard; } return pack_shares(vec3f(0), select(.5, his_tag(), C.rival > 0), 0, 1); }

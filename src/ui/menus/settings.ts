@@ -5,22 +5,23 @@ import { carFor, hasNitro } from '../../types';
 import { h } from '../dom';
 import { EntryForm } from '../entry';
 import { gamepadRows } from '../gamepad';
-import { LEVELS, ROWS, TABS, custom, resetTab, valueOf, withValue, type Row, type Tab } from '../settings';
+import { LEVELS, ROWS, TABS, custom, resetTab, valueOf, withLevel, withSwitch, withValue, type Row, type Tab } from '../settings';
 import { wheelPage } from '../wheel';
 import { keys } from '../widgets';
 import { creditsPage } from './more';
-import { Menu, button, group, pick, slide, toggle, word, type Control, type Desk, type Page } from './kit';
+import { Menu, both, button, group, pick, slide, toggle, word, type Control, type Desk, type Page } from './kit';
 
-const KEYS: Record<KeyAction, string> = { throttle: 'Throttle', brake: 'Brake, reverse', left: 'Steer left', right: 'Steer right', handbrake: 'Handbrake', nitro: 'Nitro, exit boost', gearUp: 'Gear up', gearDown: 'Gear down', camera: 'Camera', lookBack: 'Look back', reset: 'Reset car', restart: 'Restart stage', hud: 'Instruments' };
+const KEYS: Record<KeyAction, string> = { throttle: 'Throttle', brake: 'Brake, reverse', left: 'Steer left', right: 'Steer right', handbrake: 'Handbrake', nitro: 'Nitro, exit boost', gearUp: 'Gear up', gearDown: 'Gear down', camera: 'Camera', lookBack: 'Look back', reset: 'Reset car', restart: 'Restart stage', hud: 'Instruments', lights: 'Lights' };
 type Device = 'keyboard' | 'gamepad' | 'wheel';
 
 /** root = where the hints live that name buttons; racing = out of the pause: nothing leads away from the race */
 export function settingsPage(d: Desk, root: ParentNode, racing = false): Page {
-  const m = new Menu(d, 'settings', { title: 'Settings', cls: 'tabbed' }), name = h('h2'), panel = h('div', 'rows'), help = h('p', 'help'), say = (t: string) => { help.textContent = t; }; let tab: Tab = 'game', device: Device = 'keyboard', again: (() => void) | null = null;
-  const change = (s: typeof d.settings) => { d.change(s); m.paint(); };
-  const control = (r: Row): Control => { const get = () => valueOf(r, d.settings), set = (v: any) => change(withValue(r, d.settings, v)); return r.kind === 'choice' ? pick(r.options, get, set) : r.kind === 'scale' ? slide(r.min, r.max, r.step, r.text, get, set) : toggle(get, set); };
+  const m = new Menu(d, 'settings', { title: 'Settings', cls: 'tabbed' }), name = h('h2'), panel = h('div', 'rows'), help = h('p', 'help'); let tab: Tab = 'game', device: Device = 'keyboard', again: (() => void) | null = null, /** the row with the cursor, when its help depends on the value */ row: Row | null = null;
+  const say = (t: string) => { row = null; help.textContent = t; }, explain = (r: Row) => { const t = r.help; say(typeof t === 'function' ? t(d.settings) : t); if (typeof t === 'function') row = r; };
+  const change = (s: typeof d.settings) => { d.change(s); m.paint(); if (row) explain(row); };
+  const control = (r: Row): Control => { const get = () => valueOf(r, d.settings), set = (v: any) => change(withValue(r, d.settings, v)), o = r.kind === 'choice' ? r.options : null; if (r.kind === 'level') { const level = pick(LEVELS, get, set); return r.on ? both(level, toggle(() => r.shown!(d.settings), v => change(withSwitch(r, d.settings, v)))) : level; } return o ? pick(typeof o === 'function' ? () => o(d.settings) : o, get, set) : r.kind === 'scale' ? slide(r.min, r.max, r.step, r.text, get, set) : toggle(get, set); };
   /** The rows of a tab; after = more rows at the end of a group */
-  const rows = (after: Record<string, HTMLElement[]> = {}, before: Record<string, HTMLElement[]> = {}) => { let g = ''; const end = () => { panel.append(...after[g] ?? []); }; for (const r of ROWS) if (r.tab === tab && r.group) { if (r.group !== g) { end(); g = r.group; panel.append(group(g), ...before[g] ?? []); } panel.append(m.line(r.label, control(r), () => say(r.help))); } end(); };
+  const rows = (after: Record<string, HTMLElement[]> = {}, before: Record<string, HTMLElement[]> = {}) => { let g = ''; const end = () => { panel.append(...after[g] ?? []); }; for (const r of ROWS) if (r.tab === tab && r.group) { if (r.group !== g) { end(); g = r.group; panel.append(group(g), ...before[g] ?? []); } panel.append(m.line(r.label, control(r), () => explain(r))); } end(); };
 
   const TAB: Record<Tab, () => void> = {
     game() {
@@ -28,7 +29,7 @@ export function settingsPage(d: Desk, root: ParentNode, racing = false): Page {
       rows({ Driver: [mine], Screen: [group('Open Rally'), m.line('Credits', word(() => 'Show', () => d.open(creditsPage(d))), () => say(''))] }, { Driver: [m.line('Name', word(() => h('bdi', '', d.driver.name), () => d.open(new EntryForm(d, false, () => d.close()))), () => say('Stands beside your times.'))] });
     },
     graphics() {
-      panel.append(m.tabs('seg', LEVELS, () => custom(d.settings) ? null : d.settings.quality, v => change({ ...d.settings, quality: v, forest: null, shadows: null, reflections: null, beams: null }), { enter: () => say('Sets all of Quality at once.') }));
+      const seg = m.tabs('seg', LEVELS, () => custom(d.settings) ? null : d.settings.quality, v => change(withLevel(d.settings, v)), { enter: () => say('Sets all of Quality at once.') }), own = h('span', 'custom', 'Custom'); seg.append(own); m.onPaint(() => { own.classList.toggle('on', custom(d.settings)); }); panel.append(seg);
       rows({}, { Display: [m.line('Full screen', toggle(() => !!document.fullscreenElement, () => d.fullscreen()), () => say('F does the same at any time.'))] });
     },
     sound() { rows(); },
@@ -53,5 +54,5 @@ export function settingsPage(d: Desk, root: ParentNode, racing = false): Page {
   /** Out of the rows: up from the first one and left, where left changes nothing, to the tabs; down from the last one to Reset */
   const nav = m.nav.bind(m); m.nav = n => { const q = m.at; if (q && panel.contains(q.el) && (n === 'left' ? !q.step : n === 'up' && q.el === panel.querySelector('.spot'))) { m.focus(rail); return true; } if (q && n === 'down' && q.el === [...panel.querySelectorAll<HTMLElement>('.spot')].filter(e => !e.hidden).at(-1)) { m.focus(reset); return true; } return nav(n); };
   m.turn = k => { turn(k); }; m.reset = () => { if (again) again(); else d.change(resetTab(d.settings, tab), tab === 'graphics'); m.paint(); say('As it was at the beginning.'); };
-  m.main.append(h('div', 'side', m.el.querySelector('h1'), rail, h('div', 'space'), reset, back), h('div', 'panel sheet', name, panel, help)); show(); m.first = panel.querySelector('.spot'); m.tips({ tabs: true }); document.addEventListener('fullscreenchange', function on() { if (m.el.isConnected) m.paint(); else document.removeEventListener('fullscreenchange', on); }); return m;
+  m.main.append(h('div', 'side', m.el.querySelector('h1'), rail, h('div', 'space'), reset, back), h('div', 'panel sheet', name, panel, help)); show(); m.first = panel.querySelector('.spot'); m.tips({ tabs: true }); for (const [t, e] of [[document, 'fullscreenchange'], [window, 'resize']] as const) t.addEventListener(e, function on() { if (m.el.isConnected) { m.paint(); if (row) explain(row); } else t.removeEventListener(e, on); }); return m;
 }

@@ -13,7 +13,7 @@ const place = (t: number) => 1 + .15 * (1 + Math.sin(t / 9)) * (.5 + .5 * Math.s
 
 /** busy(t) = how much longer a picture takes because of other programs. learned = busy during the measurement. menu = seconds before the start. */
 function run(real: Cost, busy: (t: number) => number, seconds: number, { learned = 1, skew = 0, preset = 'high', menu = 3, choose = true, timer = true } = {}) {
-  const P = new Pace(); seed = 7; let q = preset; const ORDER = ['low', 'medium', 'high', 'ultra'] as const, fits = { low: () => true, medium: () => P.fits(PRESETS.medium, .5, .85), high: () => P.fits(PRESETS.high, .55), ultra: () => P.fits(PRESETS.ultra, .9, 1.6) };
+  const P = new Pace(); seed = 7; let q = preset; const ORDER = ['low', 'medium', 'high', 'ultra'] as const, fits = { low: () => true, medium: () => P.fits(PRESETS.medium, .5, .85), high: () => P.fits(PRESETS.high, .55), ultra: () => P.fits(PRESETS.ultra, .9, 2.4) };
   P.use(PRESETS[q]); P.learn({ fixed: real.fixed * learned + skew, output: Math.max(.05, real.output * learned - skew * 2), world: real.world * learned + skew }); if (choose) { for (const k of [...ORDER].reverse()) if (fits[k]()) { q = k; break; } P.use(PRESETS[q]); }
   let now = 1000, gpu = 0, shown = now, late = 0, n = 0, sum = 0, sizes = 0, z = P.size, tail = 0, tailN = 0; const sharp: number[] = [];
   for (let t = 0; t < seconds; t += HZ / 1000) {
@@ -25,7 +25,7 @@ function run(real: Cost, busy: (t: number) => number, seconds: number, { learned
   if (verbose) console.log('       ', P.history.join('\n        ')); return { P, q, late: late / n, sizes, world: tail / tailN, size: P.size, sharp };
 }
 
-const MAC: Cost = { fixed: 4.63, output: 10.56, world: 5.12 }, SLOW: Cost = { fixed: 9, output: 26, world: 15 }, FAST: Cost = { fixed: 1.6, output: 3.4, world: 1.8 }, free = () => 1, say = (r: any) => `preset ${r.q}, size ${r.size.toFixed(2)}, world ${r.world.toFixed(2)}, ${r.sizes} changes of the size, ${(r.late * 100).toFixed(1)} % late, every ${r.P.every}`;
+const MAC: Cost = { fixed: 4.63, output: 10.56, world: 5.12 }, SLOW: Cost = { fixed: 9, output: 26, world: 15 }, FAST: Cost = { fixed: .8, output: 1.6, world: .9 }, free = () => 1, say = (r: any) => `preset ${r.q}, size ${r.size.toFixed(2)}, world ${r.world.toFixed(2)}, ${r.sizes} changes of the size, ${(r.late * 100).toFixed(1)} % late, every ${r.P.every}`;
 const calm = run(MAC, free, 100); check(calm.q === 'high' && calm.sizes === 0 && calm.late < .03, 'a free machine: the size stays as it was measured', say(calm));
 { const r = run(MAC, t => t < 15 ? 1.9 : 1, 100, { learned: 1.9 }); check(r.world > calm.world * .9 && r.q === calm.q, 'busy while loading, free after 15 s: the same sharpness in the end', say(r)); const back = r.sharp.findIndex((x, i) => i > 15 && x > calm.world * .85); check(back > 0 && back < 32, 'and it does not take long', `${back - 15} s`); check(r.sizes <= 4 && r.late < .08, 'without pumping', say(r)); }
 { const r = run(MAC, t => t < 15 ? 1.9 : 1, 100, { learned: 1.9, skew: 5 }); check(r.world > calm.world * .85, 'the same when the measurement also got the shares wrong', say(r)); check(r.sizes <= 4 && r.late < .1, 'without pumping', say(r)); }
@@ -38,5 +38,18 @@ const calm = run(MAC, free, 100); check(calm.q === 'high' && calm.sizes === 0 &&
 { const r = run(MAC, t => 1 + Math.min(.45, t / 400), 240); check(r.sizes <= 4 && r.late < .06, 'a laptop that gets hot', say(r)); }
 { const blind = { timer: false }, s = run(MAC, free, 240, blind); check(s.late < .02 && s.world > calm.world * .85, 'a browser without a timer, free', say(s)); const r = run(MAC, t => t < 15 ? 1.9 : 1, 240, { learned: 1.9, ...blind }); check(r.world > calm.world * .7 && r.P.every === 1 && r.late < .04, 'the same browser, busy while loading', say(r));
   const w = run(SLOW, free, 240, blind); check(w.late < .04 && w.world > .4, 'the same browser on a slow machine: nothing becomes coarse for the sake of the rate', say(w)); }
+/** Very high and Ultra: is the picture fine, and are there enough of them? Here the graphics card works on while the browser goes on, as in the game. */
+function eye(preset, real: Cost, seconds = 60, hz = 60) {
+  const P = new Pace(), p = 1000 / hz; seed = 3; P.period = p; P.use(PRESETS[preset]); P.learn(real); let now = 1000, free = 0, gpu = 0, last = 0, n = 0, late = 0, world = 0; const ends: number[] = [], every = new Set<number>();
+  for (let t = 0; t < seconds; t += p / 1000) { now += p; while (ends.length && ends[0] <= now) ends.shift(); if (!P.refresh(now, ends.length)) continue; const c = price(real, P.size, P.scale) * place(t) * (.97 + .06 * rnd()); free = Math.max(free, now) + c; ends.push(free); gpu += (c - gpu) * (gpu ? .08 : 1); const ms = last ? now - last : P.target; last = now; if (t > 10) { n++; world += P.size * P.scale; if (ms > P.period * Math.ceil(P.every) + 1) late++; every.add(P.every); } P.step(gpu, ms, now, false, 'seat'); }
+  if (verbose) console.log('       ', P.history.join('\n        ')); return { P, rate: n / (seconds - 10), world: world / n, late: late / n, every: [...every].join(', '), slow: P.struggling };
+}
+{ const tell = (r: any) => `${r.rate.toFixed(1)} pictures a second, world ${r.world.toFixed(2)}, ${(r.late * 100).toFixed(1)} % late, every ${r.every}`;
+  { const r = eye('very', { fixed: 3, output: 7.5, world: 9 }); check(r.rate > 37 && r.world > .95 && r.late < .05 && !r.slow, 'Very high at 19.5 ms: 40 a second on a display with 60, and fine', tell(r)); }
+  { const r = eye('ultra', { fixed: 3, output: 11, world: 14.5 }); check(r.rate > 19 && r.rate < 31 && r.world > .97 && r.late < .05 && !r.slow, 'Ultra at 28.5 ms: 20 to 30 a second, everything drawn', tell(r)); }
+  { const r = eye('ultra', { fixed: 1, output: 4, world: 5 }); check(r.rate > 55 && r.world > .85, 'Ultra on a card three times as quick: 60', tell(r)); }
+  { const r = eye('ultra', { fixed: 6, output: 30, world: 45 }); check(r.rate > 18 && r.world < .95, 'Ultra on a weak card: coarser, not a slide show', tell(r)); }
+  { const r = eye('very', { fixed: 3, output: 7.5, world: 9 }, 60, 144); check(r.rate > 37 && r.world > .9, 'Very high on a display with 144: 41 a second, so a little less time for each', tell(r)); }
+  { const r = eye('high', { fixed: 3, output: 8, world: 12 }); check(r.rate > 57 && r.world < .95, 'High stays quick: 60 a second, a coarser world', tell(r)); } }
 for (const [a, b, c] of [[13.45, 11.6, 5.48], [26, 24, 23], [22, 25, 9], [30, 14, 13.5], [12, 12, 12]]) { const s = shares(a, b, c, .75, .2625, .6), sum = price(s, .75, 1); check(s.fixed > 0 && s.output > 0 && s.world > 0 && s.world / s.output < 1.3 && s.world / s.output > .15 && Math.abs(price(s, .75, .6) - b) < .01 && s.fixed < b * .8, `shares of ${a}, ${b}, ${c}`, `fixed ${s.fixed.toFixed(2)}, output ${s.output.toFixed(2)}, world ${s.world.toFixed(2)}, together ${sum.toFixed(1)}`); }
 console.log(bad ? `${bad} WRONG` : 'all fine'); process.exit(bad ? 1 : 0);

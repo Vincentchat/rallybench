@@ -63,6 +63,9 @@ export class FilmPost {
     const film = new FilmPost(device, outFormat, pack.meta, arrays, options.quality ?? 1, options.timestamps ?? false); await film.build(); return film;
   }
 
+  /** The same film in the other quality. Has no size yet. */
+  async other(quality: FilmQuality): Promise<FilmPost> { const f = new FilmPost(this.device, this.outFormat, this.meta, this.arrays, quality, !!this.query); await f.build(); return f; }
+
   /** The next picture starts with the right exposure at once: call it at every cut to another camera or place. */
   cut() { this.jump = true; }
 

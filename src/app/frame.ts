@@ -3,9 +3,9 @@ import type { CameraMode, CarEvent, CarState, Settings, Weather } from '../types
 import { bodyMatrix, mat4, type Mat4, type Vec3 } from '../core/math';
 import type { DamageNow } from '../damage/types';
 import type { Broken, Past } from '../fx/steam';
-import type { FrameInput, RivalInput } from '../render/parts';
+import type { FrameInput, Lamps, RivalInput } from '../render/parts';
 import { FINAL, HERO, OUTSIDE, mixLooks, type FilmLook } from '../render/post/looks';
-import { lightOf, type Light } from '../world/lights';
+import { lightOf, shadeOf, type Light } from '../world/lights';
 import { centrePoint, type StagePoint, type Track, type Vec3 as Point } from '../world/track';
 
 const RAD = Math.PI / 180;
@@ -39,6 +39,9 @@ const INSIDE = { ...HERO, exposureRange: RANGE };
 /** The film in a light set while its sun shines, from outside and at the wheel. */
 const looksOf = (q: Light) => ({ outside: { ...OUTSIDE, ...q.look.outside } as Readonly<FilmLook>, inside: { ...HERO, ...q.look.inside } as Readonly<FilmLook> });
 
+/** What somebody has switched off of lens and film: the glow around bright things, the star and the mirror pictures of the sun, coloured edges, darker corners. */
+const withoutOf = (s: Settings): Partial<FilmLook> => ({ ...(s.glow ? {} : { bloom: 0, veil: 0, halo: 0 }), ...(s.flare ? {} : { flare: 0, ghost: 0 }), ...(s.fringes ? {} : { ca: 0 }), ...(s.vignette ? {} : { vignette: 0 }) });
+
 /** Smooth noise over the time, −1 … 1. */
 function drift(t: number, seed: number) { const i = Math.floor(t), f = t - i, u = f * f * f * (f * (f * 6 - 15) + 10), h = (k: number) => { let x = Math.imul(k ^ Math.imul(seed, 0x9E3779B1), 0x85EBCA6B); x = Math.imul(x ^ (x >>> 13), 0xC2B2AE35); return ((x ^ (x >>> 16)) >>> 0) / 2147483647.5 - 1; }; return h(i) * (1 - u) + h(i + 1) * u; }
 
@@ -58,39 +61,45 @@ export class RoadPlane {
 }
 
 /** What a picture needs from the game; `view` is that of src/game/cameras.ts. */
-export interface Moment { car: CarState; events: readonly CarEvent[]; weather: Weather; view: { mode: CameraMode; matrix: ArrayLike<number>; fov: number; inCar: ArrayLike<number> | null; car: ArrayLike<number>; cut: boolean; shot?: string }; damage?: DamageNow | null; /** the drive so far */ tape?: Past | null; /** car of the best run, and how clearly it may be seen */ ghost?: CarState | null; ghostShow?: number; rivals?: readonly Opponent[] | null }
+export interface Moment { car: CarState; events: readonly CarEvent[]; weather: Weather; view: { mode: CameraMode; matrix: ArrayLike<number>; fov: number; inCar: ArrayLike<number> | null; car: ArrayLike<number>; cut: boolean; shot?: string; /** place on the road that is nearest to a camera which may be far from the car */ s?: number }; damage?: DamageNow | null; /** the drive so far */ tape?: Past | null; /** car of the best run, and how clearly it may be seen */ ghost?: CarState | null; ghostShow?: number; rivals?: readonly Opponent[] | null }
 /** Another car of a race. id: its number 0 … 6 as long as it drives, livery: src/game/liveries.ts; `cuts` counts how often it has been put somewhere else; quiet = nothing is known about it any more, so it is not heard. */
 export interface Opponent { id: number; livery: number; car: CarState; events: readonly CarEvent[]; damage: DamageNow | null; show: number; cuts: number; quiet?: boolean; /** his drive so far, on the clock of the own one */ tape?: Past | null }
 /** Values that win over those of the stage (tests). */
-export interface Overrides { sun?: number | null; rain?: number | null; fog?: number | null; mb?: number | null; lod?: number | null; grain?: number | null }
+export interface Overrides { sun?: number | null; rain?: number | null; fog?: number | null; mb?: number | null; lod?: number | null; grain?: number | null; shadows?: number | null; ao?: number | null }
 
-const NOBODY: readonly Opponent[] = [];
+const NOBODY: readonly Opponent[] = [], ON: Lamps = { head: 1, aux: 1, tail: 1 }, OFF: Lamps = { head: 0, aux: 0, tail: 0 };
 /** The plants get coarser by this share for every other car of a race. */
 const CROWD = .04;
 
 export class FrameBuilder {
   /** how fast the world runs, less than 1 in slow motion: the shutter is then shorter too, like that of a fast camera */
   flow = 1;
+  /** Head lamps, pod and tail lamps of the own car: on, off, or null = as the light of the stage wants it, only on at night. The other cars always do what the light wants. Brake lamps shine whenever somebody brakes. */
+  lit: boolean | null = null;
+  get dark() { return !!this.light?.night; }
+  /** the free camera (src/dev/fly.ts): seconds for the exposure while the world stands still; and once, when the camera has jumped without the game knowing it */
+  eye: number | null = null; jump = false;
   plane!: RoadPlane; private look: Partial<FilmLook> & { exposureRange: number } = { exposureRange: RANGE }; private light: Light | null = null; private looks: ReturnType<typeof looksOf> | null = null; private lens: Lens = { tanX: 1, tanY: 1 }; private inside = true; private haze: readonly [number, number] = [0, 1]; private ghost = { car: mat4.create(), state: null as unknown as CarState, show: 0 }; /** the other cars by their numbers, and how often each of them had been put somewhere else; those of this picture */ private others: (RivalInput & { cuts: number })[] = []; private rivals: RivalInput[] = []; private steam: Broken[] = [];
   readonly input: FrameInput = {
-    time: 0, dt: 0, camera: mat4.create(), tanX: 1, tanY: 1, sun: 0, sunDir: [0, 1, 0], sunColor: [3.4, 2.4, 1.5], sky: 1, fog: 1, rain: 0, haze: .8, wind: [0, 0, 0], car: mat4.create(), speed: 0, sd: [0, 0], road: [0, 0, 1, 0], cockpit: true, shutter: SHUTTER.inside, lodScale: 1, state: null, events: [], cut: true, look: HERO, grain: 1, autoExposure: 1, lamps: { head: 1, aux: 1, tail: 1 },
+    time: 0, dt: 0, camera: mat4.create(), tanX: 1, tanY: 1, sun: 0, sunDir: [0, 1, 0], sunColor: [3.4, 2.4, 1.5], sky: 1, fog: 1, rain: 0, haze: .8, shade: { contact: 0, ao: 0 }, wind: [0, 0, 0], car: mat4.create(), speed: 0, sd: [0, 0], road: [0, 0, 1, 0], cockpit: true, shutter: SHUTTER.inside, lodScale: 1, state: null, events: [], cut: true, look: HERO, grain: 1, autoExposure: 1, lamps: OFF, theirs: OFF,
   };
   constructor(track: Track | null, private over: Overrides = {}) { if (track) this.use(track); }
   /** The stage that is shown from now on. */
   use(track: Track) { this.plane = new RoadPlane(track); this.haze = track.stage.haze; this.input.track = track; this.light = lightOf(track.stage.light); this.looks = this.light && looksOf(this.light); }
 
+  private asked: Settings | null = null;
   /** time = seconds of the picture (wind, water, grain), dt = since the last one, aspect = width / height, lod = coarseness of the plants. */
   build(g: Moment, st: Settings, time: number, dt: number, aspect: number, lod: number, calm = false): FrameInput {
     const i = this.input, c = g.car, w = g.weather, v = g.view, o = this.over, late = w.sunAzimuth < SECOND_SUN ? 1 : 0, S = this.light?.sun ?? SUNS[late], K = this.looks, ce = Math.cos(w.sunElevation);
     i.time = time; i.dt = dt; mat4.copy(i.camera as Mat4, v.matrix); lensFor(v.fov, aspect, this.lens); i.tanX = this.lens.tanX; i.tanY = this.lens.tanY;
-    i.sun = o.sun ?? w.sun; i.sunDir[0] = Math.sin(w.sunAzimuth) * ce; i.sunDir[1] = Math.cos(w.sunAzimuth) * ce; i.sunDir[2] = Math.sin(w.sunElevation); i.sunColor[0] = S[0]; i.sunColor[1] = S[1]; i.sunColor[2] = S[2]; i.haze = Math.round((HAZE[0] + (HAZE[1] - HAZE[0]) * Math.min(Math.max((c.s - this.haze[0]) / (this.haze[1] - this.haze[0]), 0), 1)) * 100) / 100; i.sky = w.sky; i.fog = o.fog ?? w.fog; i.rain = o.rain ?? w.rain;
+    i.sun = o.sun ?? w.sun; i.sunDir[0] = Math.sin(w.sunAzimuth) * ce; i.sunDir[1] = Math.cos(w.sunAzimuth) * ce; i.sunDir[2] = Math.sin(w.sunElevation); i.sunColor[0] = S[0]; i.sunColor[1] = S[1]; i.sunColor[2] = S[2]; i.haze = Math.round((HAZE[0] + (HAZE[1] - HAZE[0]) * Math.min(Math.max((c.s - this.haze[0]) / (this.haze[1] - this.haze[0]), 0), 1)) * 100) / 100; i.sky = w.sky; i.fog = o.fog ?? w.fog; i.rain = o.rain ?? w.rain; const near = shadeOf(this.light, i.sun, i.shade!); near.contact = o.shadows ?? near.contact; near.ao = o.ao ?? near.ao;
     // gusts: the plants bend and tremble with the wind, in the still pictures of the film they stand still
     const gust = calm ? 0 : Math.max(.15, .62 + .34 * drift(time * .21, 1) + .22 * drift(time * .67, 2)), turn = calm ? 0 : .35 * drift(time * .13, 3); i.wind[0] = gust * (WIND[0] * Math.cos(turn) - WIND[1] * Math.sin(turn)); i.wind[1] = gust * (WIND[0] * Math.sin(turn) + WIND[1] * Math.cos(turn)); i.breeze = calm ? i.wind : BREEZE;
-    mat4.copy(i.car, v.car); i.speed = c.speed; i.sd[0] = c.s; i.sd[1] = i.track!.baked(c.d); i.road = this.plane.update(v.matrix, c.s);
+    mat4.copy(i.car, v.car); i.speed = c.speed; i.sd[0] = c.s; i.sd[1] = i.track!.baked(c.d); i.road = this.plane.update(v.matrix, v.s ?? c.s); const dark = this.dark; i.lamps = this.lit ?? dark ? ON : OFF; i.theirs = dark ? ON : OFF; i.eye = this.eye ?? undefined;
     // the cameras on the bonnet and at the wheel are fixed to the body too, but they see the car from outside
     const inside = i.cockpit = v.mode === 'cockpit' || (v.mode === 'trackside' && v.shot === 'cabin'); i.shutter = (inside || v.mode === 'bonnet' ? SHUTTER.inside : SHUTTER.outside) * (o.mb ?? st.motionBlur) * this.flow; i.lodScale = o.lod ?? lod * (1 + CROWD * (g.rivals?.length ?? 0)) * Math.min(1, Math.tan(v.fov * Math.PI / 360) / .649);     // a long lens brings far plants near: finer levels for them; in a race nobody looks at the wood, and the cars need their share
     i.near = v.mode === 'chase' ? .9 : undefined;     // twigs that brush the lens are cut away; car and ground are never that near
-    i.state = c; i.events = g.events; i.damage = g.damage ?? null; i.past = g.tape ?? null; const b = st.ghost && !g.rivals?.length ? g.ghost : null, B = this.ghost; if (b) { bodyMatrix(B.car, b.x, b.y, b.z, b.yaw, b.pitch, b.roll); B.state = b; B.show = g.ghostShow ?? 1; } i.ghost = b ? B : null; i.cut = v.cut || inside !== this.inside; this.inside = inside; this.meet(g.rivals ?? NOBODY); i.grain = o.grain ?? st.grain; i.look = K && i.sun > 0 ? inside ? mixLooks(HERO, K.inside, i.sun, this.look) : mixLooks(OUTSIDE, K.outside, i.sun, this.look) : inside ? INSIDE : late && i.sun > 0 ? mixLooks(OUTSIDE, LOW_SUN, i.sun, this.look) : OUTSIDE; return i;
+    i.state = c; i.events = g.events; i.damage = g.damage ?? null; i.past = g.tape ?? null; const b = st.ghost && !g.rivals?.length ? g.ghost : null, B = this.ghost; if (b) { bodyMatrix(B.car, b.x, b.y, b.z, b.yaw, b.pitch, b.roll); B.state = b; B.show = g.ghostShow ?? 1; } i.ghost = b ? B : null; i.cut = v.cut || this.jump || inside !== this.inside; this.inside = inside; this.jump = false; this.meet(g.rivals ?? NOBODY); i.grain = o.grain ?? st.grain; if (st !== this.asked) { this.asked = st; i.without = withoutOf(st); } i.look = K && i.sun > 0 ? inside ? mixLooks(HERO, K.inside, i.sun, this.look) : mixLooks(OUTSIDE, K.outside, i.sun, this.look) : inside ? INSIDE : late && i.sun > 0 ? mixLooks(OUTSIDE, LOW_SUN, i.sun, this.look) : OUTSIDE; return i;
   }
   /** The other cars of a race. Who was not in the last picture has jumped. */
   private meet(list: readonly Opponent[]) {

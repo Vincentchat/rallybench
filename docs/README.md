@@ -16,12 +16,13 @@
 | [climb.md](climb.md) | The second stage: hairpins up the mountain, and how the game knows several stages |
 | [vegetation.md](vegetation.md) | 80 plants in levels of detail |
 | [light.md](light.md), [sun.md](sun.md) | Light of the sky baked in Cycles, fog, light sets (day); the sun and its beams |
+| [near.md](near.md) | Contact shadows and ambient occlusion: how they are made, their levels, strengths by day and in the evening |
 | [probes.md](probes.md) | Live pictures of the surroundings: what paint, glass and wet road reflect, how bright the cabin is |
 | [rain.md](rain.md) | Water on the windscreen, wiper, drops on the other windows, rings in the puddles |
 | [car_inside.md](car_inside.md) | Cabin, driver, steering wheel: how the film's scene became shapes, materials and light of the game |
 | [car_outside.md](car_outside.md), [car_under.md](car_under.md), [outside.md](outside.md), [fx.md](fx.md) | The car from outside: its shape and materials; its underbody; shade, lamps, tracks, cameras; spray, mud, smoke, backfires |
-| [film.md](film.md) | The last step of every picture: lens, exposure, halation, film curve, grain, motion blur of the cabin |
-| [photoreal.md](photoreal.md) | **Plan:** contact shadows, ambient occlusion, 200 % render scale, five levels for every setting, and how we get closer to a photo |
+| [film.md](film.md) | The last step of every picture: lens, exposure, halation, film curve, grain, motion blur of the cabin; anti-aliasing |
+| [photoreal.md](photoreal.md) | **Plan and hand-over:** how we get closer to a photo. Steps 1 to 4 are built, 5 to 8 are next |
 | [audio.md](audio.md) | The synthesiser |
 | [sounds.md](sounds.md) | Whose recordings the crashes and the bangs in the exhaust are made of |
 | [ui.md](ui.md) | Menu, instruments, letters |

@@ -10,13 +10,16 @@ import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
 import type { Broken, Past } from '../fx/steam';
 
+export interface Lamps { readonly head: number; readonly aux: number; readonly tail: number }
 /** Everything a frame depends on. */
 export interface FrameInput {
-  time: number; dt: number;
+  time: number; dt: number; /** seconds for the exposure of the film, when the world stands still and only the camera moves; missing = dt */ eye?: number;
   /** camera to world (column-major, looks along -Z), and tangent of half the opening of the lens */
   camera: ArrayLike<number>; tanX: number; tanY: number; near?: number;
   /** 0 = closed clouds .. 1 = the sun of the film; unit vector to the sun; its irradiance at normal incidence; brightness of the sky, fog and rain (1 = film) */
   sun: number; sunDir: Vec3; sunColor: Vec3; sky: number; fog: number; rain: number;
+  /** strengths of the shade between things that stand close together (near.ts): contact shadows of the sun, ambient occlusion; none = without */
+  shade?: { contact: number; ao: number };
   /** strength of the haze in front of the sun: .8 in the cockpit shot of the film, .45 at its end */
   haze?: number; wind: Vec3; /** its mean, without the gusts: what stays in the air for a while drifts with it, m/s */ breeze?: Vec3;
   /** car space to world, speed in m/s, place on the stage */
@@ -30,7 +33,7 @@ export interface FrameInput {
   /** exposure time of the film camera in seconds, 0 = no motion blur */
   shutter: number;
   /** head lamps, lamp pod, tail lamps 0 … 1; the brake lamps follow the state of the car */
-  lamps?: { head: number; aux: number; tail: number };
+  lamps?: Lamps; /** the same of the other cars; missing = as the own one */ theirs?: Lamps;
   /** > 1: coarser plants */
   lodScale: number;
   /** the car itself: steering, wheels, head, lever, engine speed (none = everything at rest) and what has just happened to it */
@@ -48,7 +51,7 @@ export interface FrameInput {
   /** the camera has jumped: forget the pictures of the past */
   cut?: boolean;
   /** lens, film stock and print (default: HERO in the cockpit, OUTSIDE elsewhere); strength of the grain, 1 = film; how much the exposure follows the light, 1 = film */
-  look?: Readonly<FilmLook>; grain?: number; autoExposure?: number;
+  look?: Readonly<FilmLook>; grain?: number; autoExposure?: number; /** what somebody has switched off of it */ without?: Readonly<Partial<FilmLook>>;
 }
 
 /** Another car of the race in one picture. `id` 0 … 6 is its number as long as it drives (others.ts), `livery` the one it wears (src/game/liveries.ts), `sd` the place on the stage as it was baked, `show` how clearly it may be seen 0 … 1, `jumped`: it has been put somewhere else. */

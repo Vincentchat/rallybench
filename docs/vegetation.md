@@ -39,6 +39,8 @@ python pipeline/veg/build.py make && python pipeline/veg/build.py pack      # VE
 ```
 One plant takes 5 ... 60 s on one core. `make` takes names or kinds: `build.py make fern_a birch`.
 
+`node --experimental-strip-types pipeline/veg/mend.mjs [write]` finds plants whose vertices came out black and gives them the colour of their neighbours. It has repaired `lingonberry_c` (the black star on the bank). Run it after every new pack.
+
 ## Proof
 * `look.py out.png birch_a fern_b`: film (Cycles) and levels side by side with the formulas of the shader, same camera, at the distances where the levels change, with the ratios of covered area and light. `look.py out.png field heather d=55 lod=3,4`: a field of plants with two levels, difference of the mean picture.
 * `test/veg.html`: the same with the game's own renderer, an open place under the closed sky (`?set=trees&lod=all`, `?proof=fern_a`; the Cycles pictures for it: `truth.py export`). Measured there for short grass, fern, birch, shrub at every distance: covered area .94 ... 1.12 of the film, light .94 ... 1.17; boulders .81 ... 1.09, as impostors 1.10 ... 1.47 (too bright).

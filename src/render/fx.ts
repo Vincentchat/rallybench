@@ -30,11 +30,14 @@ import { SHARED } from './shared';
 import { Spray, WHERE, type Kit } from './spray';
 
 const PATTERN = 1024, ROWS = 24, RAIN = 9000;
-/** The spray of another car: metres up to which all of its drops are made and beyond which there is none. So many of the others have one, on weak graphics cards. */
-const NEAR = 14, FAR = 170, MOST = 3, LEAST = 1;
+/** The spray of another car: metres up to which all of its drops are made and beyond which there is none. So many of the others have one at most. */
+const NEAR = 14, FAR = 170, MOST = 3;
+/** There are fewer drops by this share for every other car of a race. */
+const CROWD = .06;
 
 export class Effects implements Piece {
   /** for measurements, what is left out: 1 drops, 2 parcels of mist, 4 rain, 8 sheets, 16 everything that is computed, 32 picture of the mist, 64 all that is drawn over the world, 128 the mist over it, 256 clouds after a blow, 512 steam, 1024 the spray of the others */ skip = 0;
+  /** share of all drops that are made, and how many of the other cars throw some */ readonly options = { drops: 1, others: MOST };
   /** what the own car throws, what the nearest others throw, and those of this picture that are to be seen, the farthest car first */ private own!: Spray; private his: Spray[] = []; private nearest = new Nearest(MOST); private sprays: Spray[] = []; private kit!: Kit; private busy = false; private rain = 0; /** pictures of another size, still in use until the next picture */ private old: GPUTexture[] = [];
   private pipe!: Record<'birthDrops' | 'birthPuffs' | 'moveDrops' | 'movePuffs' | 'moveClouds' | 'settle', GPUComputePipeline>; private blobPipe!: GPURenderPipeline; private mistPipe!: GPURenderPipeline; private streakPipe!: GPURenderPipeline; private sheetPipe!: GPURenderPipeline; private rainPipe!: GPURenderPipeline; private flamePipe!: GPURenderPipeline; private smokePipe!: GPURenderPipeline; private flameWet!: GPURenderPipeline[]; private whirls!: GPUBindGroup; private veilPipe!: GPURenderPipeline;
   /** steam of broken engines */ private steam!: Plumes; private steaming = 0;
@@ -88,9 +91,9 @@ export class Effects implements Piece {
   /** Before the world is drawn: what is new, where is everything now, the picture of the mist. Nothing of this needs the world, so the graphics card can do it beside other work. */
   private early(enc: GPUCommandEncoder, i: FrameInput) {
     const R = this.R, L = this.sprays, S = this.own, off = [R.main.slot * VIEW_BYTES], T = R.timer, skip = this.skip; this.busy = false; L.length = 0; for (const t of this.old.splice(0)) t.destroy(); if (!i.state) return;
-    const m = i.camera, c0 = i.car, own = Math.hypot(c0[12] - m[12], c0[13] - m[13], c0[14] - m[14]), room = Math.min(1, (i.lodScale || 1) ** -1.5), dust = !(skip & 256), t = i.state.t, seen = S.step(i, t, room, dust); L.push(S);
+    const m = i.camera, c0 = i.car, own = Math.hypot(c0[12] - m[12], c0[13] - m[13], c0[14] - m[14]), room = this.options.drops * (1 + CROWD * (i.rivals?.length ?? 0)) ** -1, dust = !(skip & 256), t = i.state.t, seen = S.step(i, t, room, dust); L.push(S);
     // the nearest others: fewer drops with the distance, each of them stands for more water. A spray that goes over to another car begins with nothing in the air
-    this.nearest.share(skip & 1024 ? [] : R.others, R.car.options.shadowLod ? LEAST : MOST, i.dt, !!i.cut); this.nearest.who.forEach((o, k) => {
+    this.nearest.share(skip & 1024 ? [] : R.others, Math.min(MOST, this.options.others), i.dt, !!i.cut); this.nearest.who.forEach((o, k) => {
       const h = this.his[k]; if (!o) { if (h) h.car = null; return; } const s = h ?? (this.his[k] = new Spray(R, this.kit, k + 1)), r = o.input; if (s.car !== o) { s.car = o; s.reset(); } if (r.jumped) s.emit.reset(); if (o.away > FAR || r.show <= .5) return;
       const on = s.step(o.his, t, room * Math.max(.1, Math.min(1, NEAR / o.away)) * this.nearest.much[k], dust); s.send(); if (on || o.flames.smokes || o.flames.count) L.push(s);
     }); if (L.length > 1) { const way = (s: Spray) => s.car?.away ?? own; L.sort((a, b) => way(b) - way(a)); }

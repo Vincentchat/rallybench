@@ -43,7 +43,7 @@ async function start() {
   if (!no.includes('ground')) more.push(new Ground(R)); if (!no.includes('props')) try { const P = new (await Object.values(PROPS)[0]()).Props(R); more.push(P); } catch (e) { console.warn('no props:', String(e)); }
   await lay(R, loader, more); for (const p of more) R.parts.unshift(p); if (!num('car', 0)) R.car.car.sets.clear(); if (no.includes('plants')) R.parts.splice(R.parts.findIndex(p => p.name === 'plants'), 1);
   const t1 = performance.now(), sun = new Sun(R); await sun.load(loader); (await sun.stage(track.stage, loader)).show(); sun.attach(); await gpu.queue.onSubmittedWorkDone(); const t2 = performance.now(); (window as any).__R = R; (window as any).__sun = sun; for (const k of Object.keys(sun.beams) as (keyof typeof sun.beams)[]) sun.beams[k] = num(k, sun.beams[k]); if (q.get('baked') === '0') (sun as any).meta = null;
-  const F = new FilmMoment(track, q.get('shot') ?? 'hero'), B = new FrameBuilder(track, { sun: q.has('sun') ? num('sun', 1) : null, rain: 0, mb: 0, lod: 1, grain: still ? 0 : null }), own = q.has('s'), cam = mat4.create(); R.resize({ width: W, height: H, scale: 1 }); R.useFilm = view === 'film';
+  const F = new FilmMoment(track, q.get('shot') ?? 'hero'), B = new FrameBuilder(track, { sun: q.has('sun') ? num('sun', 1) : null, rain: 0, mb: 0, lod: 1, grain: still ? 0 : null }), own = q.has('s'), cam = mat4.create(); B.lit = true; R.resize({ width: W, height: H, scale: 1 }); R.useFilm = view === 'film';
   /** k = number of the picture in the drive */
   const input = (k: number, time: number, cut: boolean): FrameInput => {
     const move = k * num('step', .25); F.set(num('film', 528) + (own ? 0 : move)); F.view.cut = cut; const c = F.car;

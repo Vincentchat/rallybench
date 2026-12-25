@@ -72,6 +72,7 @@ A stage has two lights: the closed sky, and a bright one that shines as far as `
 
 * **In the game** `inLight(stage, 'day')` (`src/world/stages.ts`) gives the same stage with another `sun` folder. Whoever loads or draws it sees another stage, best times and tables find the same one: light changes nothing about the driving.
 * **In the shaders** `evening()` means "how much of the bright light there is", for the evening as for a set. What differs stands in the last rows of `AmbientParams` (`lightRows()`); no shader knows a set by its name. `set_sky` is the sky of a set and has a twin in JavaScript, `setSky` in `pipeline/builder/wood.mjs`: the bake has to see the same sky as the player.
+* **Shade close by**: `shade: { contact, ao }` says how strong contact shadows and ambient occlusion are in this light ([near.md](near.md#day-and-evening)). The day has more occlusion than the evening, whose shade is nearly black already.
 * **The clouds** are the picture of the evening read the other way round: its sky is nearly closed, so its gaps make the few torn clouds of a fair day. No further file.
 * **Try it**: `?stage=granlia&light=day`, and with `&sun=1&rain=0&fog=.85` in clear weather all the way.
 * **A new set** is an entry in `lights.ts`, its name in `lights` of a recipe, and `npm run stage NAME SET`. The upper half of an entry is baked in, the lower half may be changed at any time.

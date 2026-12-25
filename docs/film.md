@@ -44,7 +44,7 @@ Raw renders of the film through `post.py` and through this pass, without grain, 
 
 A fast graphics card of another maker gives the same within .01 on average. The exposure stays within .15 stop of the film's own track. Light flickering by two stops at 2 Hz or faster moves it by less than .05 stop.
 
-Cost on an M4 Pro: .94 ms at 1920 x 1080, 1.19 ms at 2560 x 1440, `quality: 0` .45 ms. The cheap mode leaves out local contrast, lateral colour and sharpening.
+Cost on an M4 Pro: .94 ms at 1920 x 1080, 1.19 ms at 2560 x 1440, `quality: 0` .45 ms. The cheap mode leaves out local contrast, lateral colour and sharpening. The game uses it at Low (row *Lens and film*); `other(quality)` makes the second version from the same data.
 
 Known differences: the veil is about a tenth too weak 130 to 260 pixels away from a light. The water on the front lens of the film is left out, the game has its own rain.
 
@@ -74,8 +74,26 @@ Tiles of 16 pixels hold the strongest way that crosses them; without one the pic
 
 Against a shutter of 32 steps (film frames 200, 275, 285): cabin 1.7 to 2.1 of 255 on average, edges 7.7 to 8.7, most of it from the anti-aliasing before it. Its cost has not been measured.
 
-## Open: anti-aliasing of the world
+## Anti-aliasing of the world
 
-`wgsl/taa.wgsl` is the first version. In motion the outline of the car seen from outside breaks into steps and single dots, worst at a picture scale below 1, and thin dark lines such as the window frame turn into dotted ones at full scale too.
+`wgsl/taa.wgsl`, numbers in `SMOOTH` (`src/render/renderer.ts`), one line per level. Every picture is drawn with a small shift, and a history in the size of the output collects them.
 
-A successor exists as a working copy and is not part of this repository. It keeps world and car as two layers with a memory of their own, so the outline is a coverage that settles over time. At half scale it shows about twice the detail in the scenery and a mostly smooth outline. Still wrong there: dark specks along the edge of the coverage, lettering on the car too soft, larger errors than the old one in fast scenery from the seat (11.5 against 9.1 of 255 at full scale).
+Things thinner than a pixel are hit by one picture and missed by the next. Two memories per pixel keep them whole (texture `guide`, ideas of TSR in the Unreal Engine):
+
+* **How the brightness goes up and down.** Where it does so again and again, something thin is there, and the history may differ from the picture of this moment by as much as it has learned (`relax`).
+* **How near the nearest thing was.** When all samples miss it, its own depth says where it was one picture ago. The wood behind it would lead to the wrong place (`track`). Things on the own car, such as its aerial, stay where they are in the picture instead.
+
+Both fade out when a pixel moves by 2 to 8 pixels per picture: what is fast is new every time, and the shutter blurs it anyway. When something near has moved on, what was learned from it is forgotten, or trunks would leave grey streaks in the sky.
+
+`node tools/steady.mjs behind,cockpit levels=low,high,ultra` compares a picture taken while driving with the same moment after it has settled. From behind, day / evening:
+
+| | Error, of 255 | Pixels far off | Flicker while standing, of 10,000 pixels |
+| --- | --- | --- | --- |
+| first version (day only) | 8.20 | 2.25 % | 6.7 |
+| Low, without the memories | 7.09 / 6.08 | 1.53 / 1.61 % | 8.9 / 9.1 |
+| High | 6.95 / 5.73 | 1.38 / 1.34 % | 2.8 / 3.2 |
+| Ultra | 6.35 / 5.40 | 1.14 / 1.25 % | 2.1 / 2.5 |
+
+It costs .75 to .85 ms at 1920 x 1080 on an RTX 2070, 3.3 to 3.8 ms at 200 %.
+
+**Known:** the upper end of the aerial still breaks up at speed. Above 100 % the whole picture is drawn finer, smoothed there and then averaged down (`shrink` in `passes.wgsl`), which removes nearly all flicker.

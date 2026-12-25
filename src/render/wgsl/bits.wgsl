@@ -345,8 +345,8 @@ fn lump_light(b: Bit, y: vec3f, m: Met, rel: vec3f) -> vec3f { return shine(b, b
 fn shine(b: Bit, n: vec3f, rel: vec3f, c: vec3f, rough: f32, coat: f32) -> vec3f {
   let v = normalize(-rel); let NoV = max(dot(n, v), .03); let e = F.sunColor * (F.sun * b.sun); let l = F.sunDir; let NoL = dot(n, l); let h = normalize(l + v); let NoH = sat(dot(n, h)); let VoH = sat(dot(v, h)); let r = reflect(-v, n);
   let eb = env_brdf(rough, NoV); var o = c * soft_eval(b.light, b.g, n) + soft_eval(b.light, b.g, normalize(mix(r, n, rough * rough))) * (.034 * eb.x + eb.y);
-  let f = fresnel1(select(.02, .035, coat == 1), NoV) * coat; o = o * (1 - f) + min(cube_at(rel, r, select(2.6, 1.4, coat == 1)), 4 * b.light) * f;
-  if (F.sun > 0 && NoL > 0) { o += e * NoL * (c / PI + fresnel1(.034, VoH) * ggx(NoH, NoL, NoV, max(rough, .3)) + coat * .85 * fresnel1(.02, VoH) * min(ggx(NoH, NoL, NoV, .2), 30)); }
+  let f = fresnel1(select(.02, .035, coat == 1), NoV) * coat; kept = min(cube_at(rel, r, select(2.6, 1.4, coat == 1)), 4 * b.light) * f; o = o * (1 - f) + kept;
+  if (F.sun > 0 && NoL > 0) { direct = e * NoL * (c / PI + fresnel1(.034, VoH) * ggx(NoH, NoL, NoV, max(rough, .3)) + coat * .85 * fresnel1(.02, VoH) * min(ggx(NoH, NoL, NoV, .2), 30)); o += direct; }
   return o;
 }
 /** Light that any other bit sends to the camera. n = normal of this side, back = lower side of a plate, rim = how much of the broken edge of glass is seen here. */
@@ -385,9 +385,9 @@ fn bit_seen(i: BitOut, b: Bit, dx: vec3f, dy: vec3f, rim: f32) -> vec3f {
 fn bit_noise(pix: vec2f) -> f32 { let p = floor(pix) + 5.588238 * f32(F.frame & 63u); return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
 @fragment fn lying_fs(i: BitOut) -> @location(0) vec4f {
   var b = bits[i.id]; let dx = dpdx(i.rel); let dy = dpdy(i.rel); let d = outline(i.at.xy, b); let rim = rim_at(d, max(fwidth(d), 1e-6)); let h = hides(b.kind, rim); if (i.cover * h < bit_noise(i.pos.xy)) { discard; }
-  if (is_piece(b.kind)) { b.at = earlier(b); cut_out(b); let y = cross(b.z, b.x); let o = into(b, y, i.rel - b.at); let d = into(b, y, normalize(i.rel)); let m = meet(o, d, bend(b), b.half.z, jags(b)); if (m.side > 1) { discard; } return vec4f(piece_light(b, y, m, o.xy + d.xy * m.t, i.rel), 1); }
-  if (is_lump(b.kind)) { b.at = earlier(b); let y = cross(b.z, b.x); let m = meet_lump(into(b, y, i.rel - b.at), into(b, y, normalize(i.rel)), b); if (m.side > 1) { discard; } return vec4f(lump_light(b, y, m, i.rel), 1); }
-  if (is_plate(b.kind) && d > 0) { discard; } return vec4f(bit_seen(i, b, dx, dy, rim) / h, 1);
+  if (is_piece(b.kind)) { b.at = earlier(b); cut_out(b); let y = cross(b.z, b.x); let o = into(b, y, i.rel - b.at); let d = into(b, y, normalize(i.rel)); let m = meet(o, d, bend(b), b.half.z, jags(b)); if (m.side > 1) { discard; } return with_shares(piece_light(b, y, m, o.xy + d.xy * m.t, i.rel), 1); }
+  if (is_lump(b.kind)) { b.at = earlier(b); let y = cross(b.z, b.x); let m = meet_lump(into(b, y, i.rel - b.at), into(b, y, normalize(i.rel)), b); if (m.side > 1) { discard; } return with_shares(lump_light(b, y, m, i.rel), 1); }
+  if (is_plate(b.kind) && d > 0) { discard; } return with_shares(bit_seen(i, b, dx, dy, rim) / h, 1);
 }
 
 struct ShadeOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @location(1) @interpolate(flat) id: u32 }

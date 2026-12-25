@@ -21,7 +21,7 @@ interface Box { box: Four; vol: Four; height: Four; ground?: Four }
 interface BakedSun { name: string; azimuth: number; elevation: number; dir: number[]; right: number[]; ahead: number[]; fine: Box; wide: Box; mean: Box }
 interface SunMeta { layers: number; step: number; look: number; /** half the width of the disc in degrees; missing = .8, the lamp of the film */ disc?: number; volume: { size: [number, number, number]; file: string; columns: number }; ground: { size: [number, number]; file: string }; height: [number, number]; suns: BakedSun[] }
 
-const AIR: GPUTextureFormat = 'rg16float', GRAY: GPUTextureFormat = 'r8unorm', RAD = Math.PI / 180, CAR_MAP = 1024;
+const AIR: GPUTextureFormat = 'rg16float', GRAY: GPUTextureFormat = 'r8unorm', RAD = Math.PI / 180;
 /** Light camera of CarLayer.prepare (cabin.ts): looks at this point of the car (metres in car space) from 6 m away, picture 5.2 m wide, depth from 3 to 9 m. */
 const CAR = { at: [0, .1, .75], from: 6, half: 2.6, near: 3, far: 9 };
 
@@ -40,18 +40,18 @@ export class Sun implements Piece {
   private layout!: GPUBindGroupLayout; private pipes: Record<'march' | 'small' | 'mean' | 'blur' | 'done', GPURenderPipeline> | null = null; private bufs: GPUBuffer[] = []; private air: GPUTexture[] = []; private steps: { name: 'march' | 'small' | 'mean' | 'blur' | 'done'; out: GPUTextureView; group: GPUBindGroup }[] = []; private bound: GPUTexture | null = null;
   private carMap!: GPUTexture; private shrink!: GPURenderPipeline; private shrinkGroups: GPUBindGroup[] = []; private layers: GPUTextureView[] = [];
 
-  constructor(private R: Renderer) { this.uniform = R.gpu.device.createBuffer({ size: SUN_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'sun' }); }
+  constructor(private R: Renderer) { R.car.mapped.push(() => this.again()); this.uniform = R.gpu.device.createBuffer({ size: SUN_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'sun' }); }
 
   /** What all stages share: the shadow of the car and the shaders of the beams. */
   async load(_: Loader) { await Promise.all([this.car(), this.shafts().catch(e => { this.pipes = null; console.error('no beams in the haze:', String(e)); })]); }
-  attach() { const R = this.R; R.setSun(this.carMap, this.uniform); R.before.unshift((enc, i) => { this.prepare(i); this.encodeCar(enc, i); }); if (this.pipes) R.air.push((enc, i) => this.encode(enc, i)); }
+  attach() { const R = this.R; this.on = true; R.setSun(this.carMap, this.uniform); R.before.unshift((enc, i) => { this.prepare(i); this.encodeCar(enc, i); }); if (this.pipes) R.air.push((enc, i) => this.encode(enc, i)); }
 
   /** What the sun reaches on this stage. */
   async stage(q: Stage, loader: Loader): Promise<StageSet> {
     const R = this.R, d = R.gpu.device, dir = q.sun, p = await loader.pack<SunMeta>(dir + 'sun.pack'), m = p.meta;
     const [volume, ground, heights] = await Promise.all([loader.bytes(dir + m.volume.file).then(b => this.volume(b, m)), loader.bytes(dir + m.ground.file).then(b => this.flat(b, m.ground.size)), p.bytes('height')]);
     const height = d.createTexture({ size: m.height, format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: 'sun, height of the ground' }); d.queue.writeTexture({ texture: height }, heights as BufferSource, { bytesPerRow: m.height[0] * 2 }, m.height);
-    return { free: () => { for (const t of [volume, ground, height]) t.destroy(); }, show: () => { this.meta = m; this.clear = 0; this.active = -1; R.sunBaked = { volume, ground, height }; this.bytes = m.volume.size.reduce((a, b) => a * b) + m.ground.size[0] * m.ground.size[1] * 4 / 3 + m.height[0] * m.height[1] * 2 + CAR_MAP * CAR_MAP * 4; } };
+    return { free: () => { for (const t of [volume, ground, height]) t.destroy(); }, show: () => { this.meta = m; this.clear = 0; this.active = -1; R.sunBaked = { volume, ground, height }; this.bytes = m.volume.size.reduce((a, b) => a * b) + m.ground.size[0] * m.ground.size[1] * 4 / 3 + m.height[0] * m.height[1] * 2 + this.carMap.width ** 2 * 12; } };
   }
   /** Only the car throws a shadow. */
   bare() { this.meta = null; this.clear = 0; this.active = -1; this.R.sunBaked = this.R.noSun; }
@@ -59,9 +59,14 @@ export class Sun implements Piece {
   // ---------------------------------------------------------------- once
   private pipe(label: string, code: string, format: GPUTextureFormat) { const d = this.R.gpu.device, module = shader(d, code, label), depth = format === DEPTH; return d.createRenderPipelineAsync({ label, layout: 'auto', vertex: { module, entryPoint: 'v' }, fragment: { module, entryPoint: 'f', targets: depth ? [] : [{ format }] }, ...(depth ? { depthStencil: { format, depthWriteEnabled: true, depthCompare: 'always' as const } } : {}) }); }
   /** The depth map of the car (in a race also those of the two nearest others, one layer each) goes into a texture of its own: the renderer binds that one in every pass, also in the pass that draws the original. */
-  private async car() {
-    const R = this.R, d = R.gpu.device; this.carMap = target(d, { w: CAR_MAP, h: CAR_MAP, layers: 3, format: DEPTH, label: 'car, seen from the sun' }); this.shrink = await this.pipe('car shadow, half size', SHRINK, DEPTH); [R.car.shadow, ...R.car.rivals.shadows].forEach((t, k) => { this.shrinkGroups.push(d.createBindGroup({ layout: this.shrink.getBindGroupLayout(0), entries: [{ binding: 0, resource: t.createView() }] })); this.layers.push(this.carMap.createView({ dimension: '2d', baseArrayLayer: k, arrayLayerCount: 1 })); });
+  private async car() { this.shrink = await this.pipe('car shadow, half size', SHRINK, DEPTH); this.maps(); }
+  private maps() {
+    const R = this.R, d = R.gpu.device, all = [R.car.shadow, ...R.car.rivals.shadows], n = R.car.shadow.width / 2; this.carMap?.destroy(); this.carMap = target(d, { w: n, h: n, layers: 3, format: DEPTH, label: 'car, seen from the sun' });
+    this.shrinkGroups = all.map(t => d.createBindGroup({ layout: this.shrink.getBindGroupLayout(0), entries: [{ binding: 0, resource: t.createView() }] })); this.layers = all.map((_, k) => this.carMap.createView({ dimension: '2d', baseArrayLayer: k, arrayLayerCount: 1 }));
   }
+  /** The maps of the cars have another size now. */
+  private again() { if (!this.shrink) return; this.maps(); if (this.on) this.R.setSun(this.carMap, this.uniform); }
+  private on = false;
   private async shafts() {
     const R = this.R, d = R.gpu.device, { tex, uni } = entry; this.layout = layoutOf(R.gpu, 'shaft', [tex(0, 'float', '2d', 2), tex(1, 'depth', '2d', 2), tex(2, 'float', '2d', 2), uni(3, false, 2), tex(4, 'float', '2d', 2)]); this.bufs = [0, 1].map(() => d.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     const module = shader(d, SHARED + '\n' + shaftCode, 'shaft'), layout = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.layout] }), pipe = (entryPoint: string) => d.createRenderPipelineAsync({ label: entryPoint, layout, vertex: { module, entryPoint: 'shaft_vs' }, fragment: { module, entryPoint, targets: [{ format: AIR }] } }); const [march, small, mean, blur, done] = await Promise.all(['march', 'small', 'mean', 'blur', 'done'].map(n => pipe('shaft_' + n))); this.pipes = { march, small, mean, blur, done };

@@ -1,0 +1,384 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "rt.glsl"
+
+// Parallax octahedral impostor, evaluated as procedural geometry by the RT hardware.
+//
+// Every far tree is a single AABB in the TLAS. The RT cores do the traversal; this shader runs
+// only for AABBs the ray actually touches and ray-marches the baked depth of the nearest
+// hemi-octahedral frames (a height field per frame, i.e. parallax occlusion mapping in the
+// frame's orthographic space). Primary and shadow rays each choose one of the three
+// closest views stochastically, from the camera or the light respectively.
+
+layout(set = 0, binding = 3) uniform GlobalsUBO { Globals g; };
+#include "roads.glsl"
+#include "wind.glsl"
+layout(set = 0, binding = 5, scalar) readonly buffer Imps { ImpostorInfo imps[]; };
+// BC-compressed atlases: albedo+AO (BC3), depth+coverage (BC5), normal (BC5), visibility (BC3, half res)
+layout(set = 0, binding = 7) uniform sampler2D depthAtlas[MAX_VARIANTS];
+
+layout(set = 0, binding = 6) uniform sampler2D albedoAtlas[MAX_VARIANTS];
+
+layout(set = 0, binding = 23, scalar) readonly buffer Plants { PlantRec plants[]; };
+// Per plant LOD state (renderer.rs): 0 impostor, 1 both (dissolve against the mesh), 2 mesh only.
+layout(set = 0, binding = 24, scalar) readonly buffer PlantState { uint plantState[]; };
+
+hitAttributeEXT ImpHit hit;
+#ifdef PROF
+#include "prof.glsl"
+bool profReport(float t, uint k) {
+    profAdd((gl_IncomingRayFlagsEXT & gl_RayFlagsTerminateOnFirstHitEXT) != 0u ? P_RINTS_HIT : P_RINT_HIT, 1ul);
+    return reportIntersectionEXT(t, k);
+}
+#define reportIntersectionEXT profReport
+#endif
+
+struct Ctx {
+    uint vid;
+    vec3 c;
+    float R;
+    float N;
+    vec2 res;  // texels per frame (across, up)
+    vec2 ext;  // half the frame's width and height (m)
+    float lod;
+    float marchLod;
+    vec2 marchPad;
+    float thr;
+};
+
+vec2 atlasUV(Ctx m, vec2 cell, vec2 uv) {
+    vec2 pad = exp2(max(ceil(m.lod), 1.0)) * 0.5 / m.res;
+    return (cell + clamp(uv, pad, 1.0 - pad)) / m.N;
+}
+
+bool inFrame(vec2 uv) { return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))); }
+
+// Height-field test in frame space: is the point at or behind the first surface seen from the frame?
+// thick > 0 limits the solid to a shell behind the surface (foliage clumps are not infinitely deep),
+// which stops rays seen from below from hitting the extruded underside of protruding clumps.
+// Geometric test only (any foliage in this column): the stochastic coverage decision is made once
+// per surface crossing in marchFrame, not at every step. Testing coverage at every step gave a ray
+// many chances to be blocked (effective coverage = max along the path): impostor crowns came out
+// denser than the real tree and their shadows solid instead of dappled.
+float surfaceCoverage(Ctx m, vec2 cell, vec3 s, float thick) {
+    if (!inFrame(s.xy)) return 0.0;
+    vec2 uv = (cell + clamp(s.xy, m.marchPad, 1.0 - m.marchPad)) / m.N;
+    vec2 dz = textureLod(depthAtlas[nonuniformEXT(m.vid)], uv, m.marchLod).rg;
+    // The filtered front surface is behind most of the rays in a leaf cluster.
+    // Place primary crossings a quarter of an 8-bit depth step towards the viewer
+    // (about 2 cm for a 10 m radius tree). Leave shadow geometry unchanged.
+    float depth = dz.x * 2.0 - 1.0 + (thick > 0.0 ? 0.5 / 255.0 : 0.0);
+    return s.z <= depth && (thick <= 0.0 || s.z >= depth - thick) ? dz.y : 0.0;
+}
+
+// March the ray o + d*t, t in [t0, t1], against frame `cell`.
+// frontOnly: only a free -> solid transition counts as a hit. A ray that enters the box already
+// behind the baked surface (side entry) would otherwise hit the extruded "walls" of the height
+// field, which shows up as stretched trunks and streaks. Shadow rays use frontOnly = false:
+// being inside the frame's solid region is exactly "occluded from the light".
+// layered (shadow rays): after passing a foliage layer, keep marching through the crown volume and
+// re-test coverage every LAYER of depth with a fresh random number (a crown has many leaf layers
+// along the light path; Beer-Lambert-like transmittance).
+bool marchFrame(Ctx m, vec2 cell, vec3 o, vec3 d, float t0, float t1, int steps, bool frontOnly,
+                bool layered, out float tHit, out vec2 uvHit) {
+    vec3 f = frameDir(cell, m.N);
+    vec3 r, u;
+    frameBasis(f, r, u);
+    vec2 s = 0.5 / m.ext;
+    vec3 q0 = o - m.c;
+    // Frame-space coordinates are linear in t: S(t) = A + B t  (uv in [0,1], height in [-1,1]).
+    vec3 A = vec3(dot(q0, r) * s.x + 0.5, dot(q0, u) * s.y + 0.5, dot(q0, f) / m.R);
+    vec3 B = vec3(dot(d, r) * s.x, dot(d, u) * s.y, dot(d, f) / m.R);
+
+    // Primary rays: solid shell of SHELL (in units of R) behind the surface, and enough steps that
+    // one step never moves more than 80% of the shell in depth (binary refinement fixes the rest).
+    const float SHELL = 0.12;
+    const float LAYER = 0.12; // depth between leaf layers along a shadow ray (units of R)
+    float thick = (frontOnly && !layered) ? SHELL : 0.0;
+    if (frontOnly) {
+        float depthSpan = abs(B.z) * (t1 - t0);
+        steps = clamp(int(ceil(depthSpan / (0.8 * SHELL))), 6, steps);
+    }
+
+#ifdef MARCH_SCALE
+    // (diagnostic reference, SI: --view-opts march=ref8 / ref16: the same march in that many
+    // times the steps, for a picture converged in its step count)
+    steps *= MARCH_SCALE;
+#endif
+    float dt = (t1 - t0) / float(steps);
+    float tPrev = t0;
+    bool inside = false;
+    float thr = m.thr;
+    float nextLayerZ = -1e9; // layered: frame depth at which the next leaf layer is tested
+    for (int i = 0; i <= steps; ++i) {
+        float t = t0 + dt * float(i);
+        vec3 S = A + B * t;
+        // Keep the coverage returned with the depth: no second dependent
+        // texture read at a crossing, including the shadow's deeper layers.
+        float cov = surfaceCoverage(m, cell, S, thick);
+        bool s = cov > 0.02;
+        if (layered && inside && s && S.z <= nextLayerZ) {
+            // Another leaf layer deeper in the crown: independent coverage test.
+            thr = fract(thr + 0.6180339887);
+            if (cov > thr) {
+                tHit = t;
+                uvHit = S.xy;
+                return true;
+            }
+            nextLayerZ = S.z - LAYER;
+            continue;
+        }
+        if (frontOnly && (inside || i == 0)) {
+            inside = s;
+            if (layered && s && i == 0) nextLayerZ = S.z - LAYER;
+            tPrev = t;
+            continue;
+        }
+        if (s) {
+            float lo = tPrev, hi = t;
+            if (i > 0) {
+                for (int k = 0; k < 6; ++k) {
+                    float mid = 0.5 * (lo + hi);
+                    float c = surfaceCoverage(m, cell, A + B * mid, thick);
+                    if (c > 0.02) { hi = mid; cov = c; } else lo = mid;
+                }
+            }
+            // One stochastic decision at the crossing: blocked with probability = coverage.
+            vec3 Sc = A + B * hi;
+            if (cov > thr) {
+                tHit = hi;
+                uvHit = Sc.xy;
+                return true;
+            }
+            // Passed through this layer of foliage. Primary rays: behind this surface now; only a
+            // later re-entry can hit. Layered shadow rays: test the next layer deeper in.
+            if (!frontOnly) return false;
+            inside = true;
+            nextLayerZ = Sc.z - LAYER;
+        }
+        tPrev = t;
+    }
+    return false;
+}
+
+// One of the three hemi-octahedral frames around direction v (pointing from the tree towards the
+// viewer), chosen with probability = its sharpened barycentric weight (the nearest view dominates,
+// blending only near view boundaries).
+vec2 pickFrame(Ctx m, vec3 v, float xi) {
+    vec2 gp = hemiOctEncode(v) * (m.N - 1.0);
+    vec2 base = min(floor(gp), vec2(m.N - 2.0));
+    vec2 fr = gp - base;
+    vec2 cells[3];
+    vec3 w;
+    if (fr.x + fr.y < 1.0) {
+        cells[0] = base; cells[1] = base + vec2(1, 0); cells[2] = base + vec2(0, 1);
+        w = vec3(1.0 - fr.x - fr.y, fr.x, fr.y);
+    } else {
+        cells[0] = base + vec2(1, 1); cells[1] = base + vec2(1, 0); cells[2] = base + vec2(0, 1);
+        w = vec3(fr.x + fr.y - 1.0, 1.0 - fr.y, 1.0 - fr.x);
+    }
+    w = w * w;
+    w = w * w;
+    w /= (w.x + w.y + w.z);
+    return cells[xi < w.x ? 0 : (xi < w.x + w.y ? 1 : 2)];
+}
+
+void main() {
+    // ---- LOD selection for this (pixel, tree): dissolve against the mesh copy, then pick the tier.
+    uint tree = gl_InstanceCustomIndexEXT + gl_PrimitiveID; // plant record
+    uint st = plantState[tree];
+#ifdef PROF
+    if ((st & 2u) != 0u) profAdd(P_RE_MESH, 1ul);
+#endif
+    if ((st & 2u) != 0u) return; // the mesh copy draws this plant
+    PlantRec pr = plants[tree];
+    mat3 M = plantMatrix(pr);
+    float s2 = dot(M[0], M[0]); // uniform scale squared
+    // (a plant may be drawn up or squat: a sub-biome's thicket is half as tall as its scan and
+    // as wide, forest.rs SUBS. Its axes stay square to each other, so the inverse is each axis
+    // over its own length squared. One scale for all three bent the rays through any plant
+    // that was not: crowns stretched into the sky.)
+    mat3 Minv = transpose(mat3(M[0] / dot(M[0], M[0]), M[1] / dot(M[1], M[1]), M[2] / dot(M[2], M[2])));
+    vec3 po = plantOrigin(pr);
+    uint vid = plantVariant(pr); // atlas slot = plant variant
+    ImpostorInfo info = imps[vid];
+    // Plant records are in the instance's space: world for the forest scene (identity instances),
+    // tile-local for the globe (instances placed relative to the camera).
+    // (nothing grows on a road)
+    if (g.planet.w > 0.5 && roadsOn()) {
+        RoadHit rh;
+        if (roadAt(roadXY(gl_ObjectToWorldEXT * vec4(po, 1.0)), 0.8, rh)) {
+#ifdef PROF
+            profAdd(P_RE_ROAD, 1ul);
+#endif
+            return;
+        }
+    }
+    vec3 camO = gl_WorldToObjectEXT * vec4(g.camPos.xyz, 1.0);
+    float dTree = distance(camO, M * info.centerRadius.xyz + po);
+    float sc = info.lodScale; // LOD distances scale with plant size
+    if ((st & 1u) != 0u && lodRand(g, tree, 1u) < meshFade(g, dTree / sc)) {
+#ifdef PROF
+        profAdd(P_RE_FADE, 1ul);
+#endif
+        return; // mesh copy wins
+    }
+    // Small plants dissolve away over the last 20% of their draw distance (trans.w; 0 = no limit).
+    float cull = info.trans.w;
+    if (cull > 0.0 && lodRand(g, tree, 3u) >= 1.0 - smoothstep(cull * 0.8, cull, dTree)) {
+#ifdef PROF
+        profAdd(P_RE_CULL, 1ul);
+#endif
+        return;
+    }
+    // Globe trees thin on smoothly with distance (rt.glsl thinLevels): no density step at tiles.
+    if (g.planet.w > 0.5 && g.cloud.z > 0.5) {
+        float extra = thinLevels(dTree) - float(plantThin(pr));
+        if (extra > 0.0 && lodRand(g, tree, 5u) >= exp2(-2.0 * extra)) {
+#ifdef PROF
+            profAdd(P_RE_THIN, 1ul);
+#endif
+            return;
+        }
+    }
+    uint tier = 0u; // single atlas per variant (mips serve the far field)
+
+    // Plant (object) space ray; not normalised, so t stays identical to world-space t.
+    vec3 o = Minv * (gl_ObjectRayOriginEXT - po);
+    vec3 d = Minv * gl_ObjectRayDirectionEXT;
+    // The wind (wind.glsl): the plant leans, sheared from its foot. The ray is taken back into
+    // the plant as it stands at rest, where its baked frames are; the shadow ray likewise, so
+    // the shadow leans and sways with the plant.
+    float wsc = sqrt(s2), whgt = info.bmax.y * wsc, wU = 0.0;
+    uint wseed = plantSeed(pr) ^ (tree * 2654435761u);
+    // (bmin.w = 2: rocks, logs and cacti. The wind does not move them.)
+    if (windOn() && info.bmin.w < 1.5) {
+        wU = windSpeed(groundQ(gl_ObjectToWorldEXT * vec4(po, 1.0)));
+        vec3 lean = (transpose(M) / wsc) * (mat3(gl_WorldToObjectEXT) * fromGround(windLean(wU, wseed, whgt)));
+        lean.y = 0.0;
+        o -= lean * o.y;
+        d -= lean * d.y;
+    }
+
+    vec3 inv = 1.0 / d;
+    vec3 ta = (info.bmin.xyz - o) * inv, tb = (info.bmax.xyz - o) * inv;
+    vec3 tmn = min(ta, tb), tmx = max(ta, tb);
+    float boxExit = min(min(tmx.x, tmx.y), tmx.z);
+    float t0 = max(max(max(tmn.x, tmn.y), tmn.z), gl_RayTminEXT);
+#ifdef FULLSEG
+    // (diagnostic, SI_RINT_FULLSEG: a ray that goes on past its first hit marches the plant's
+    // whole box, not only up to the nearest hit found so far, which depends on the order the
+    // hardware visits the boxes in; a shadow ray ends at its first hit and is left as it is)
+    float t1 = (gl_IncomingRayFlagsEXT & gl_RayFlagsTerminateOnFirstHitEXT) != 0u ? min(boxExit, gl_RayTmaxEXT) : boxExit;
+#else
+    float t1 = min(boxExit, gl_RayTmaxEXT);
+#endif
+    if (t0 >= t1) {
+#ifdef PROF
+        profAdd(P_RE_BOX, 1ul);
+#endif
+        return;
+    }
+    // (and a tree's boughs move on their own: the crown is looked up where it was at rest)
+    if (wU > 0.0) o -= windWarp(windAim(o, d, info.centerRadius.xyz) * wsc, wU, wseed, whgt) / wsc;
+
+    Ctx m;
+    m.vid = vid;
+    m.c = info.centerRadius.xyz;
+    m.R = info.centerRadius.w;
+    m.N = float(info.grid);
+    m.res = vec2(float(info.res & 0xFFFFu), float(info.res >> 16));
+    m.ext = info.frame.xy;
+
+    // Mip selection from the ray footprint at the entry point (ray cone from the camera).
+    vec3 wp = gl_ObjectRayOriginEXT + gl_ObjectRayDirectionEXT * t0;
+    float dist = length(wp - camO);
+    float worldScale = sqrt(s2);
+    float texel = 2.0 * m.ext.x * worldScale / m.res.x;
+    float footprint = dist * g.camFwd.w;
+    // -0.75 mip bias: sharper than the footprint suggests; the extra aliasing is resolved by TAA.
+    float lodExact = log2(max(footprint / texel, 1e-6));
+    m.lod = clamp(lodExact - 0.75, 0.0, float(info.mips - 1u));
+    // Stochastic coverage: one random threshold per (pixel, frame, tree). Partially covered
+    // texels (foliage gaps averaged into mips) are solid with probability = coverage, which
+    // reproduces the see-through and light leakage of the real leaves once frames accumulate.
+    uint seed = hash2(gl_LaunchIDEXT.xy) ^ pcg(g.iparams.z * 7919u + tree * 104729u);
+    m.thr = mix(0.03, 0.97, rnd(seed));
+
+    vec3 dn = normalize(d);
+    bool shadowRay = (gl_IncomingRayFlagsEXT & gl_RayFlagsTerminateOnFirstHitEXT) != 0u;
+
+    if (shadowRay) {
+        // Occlusion only: march the frame looking down the ray direction (towards the light),
+        // from the far end back to the origin. Any solid sample means the segment is blocked.
+        // "Inside the frame's solid region" means occluded only when the segment leaves the box
+        // towards the light (sun shadows). A short segment that ends inside the box (AO rays)
+        // must actually cross the baked surface.
+        // The segment is marched from the light's side like a camera ray from the sun: the same
+        // stochastic choice among the 3 views around the light direction and the same foliage-shell
+        // crossing test. Light gets through gaps layer by layer as with the real leaves, and the
+        // projection error of any single view is averaged out (a single "nearest view" shadow
+        // volume smeared into long streaks on the ground).
+        // (a bare crown, plantLook 8: twigs shade the ground a third as much as leaves)
+        if (plantLook(pr) == 8u && info.bmin.w < 0.5 && lodRand(g, tree, 6u) < 0.65) return;
+        vec2 cellS = pickFrame(m, dn, lodRand(g, tree, 4u));
+        // Crisper, dappled shadows: one mip finer than the receiver footprint.
+        m.lod = clamp(lodExact - 1.0, 0.0, float(info.mips - 1u));
+        m.marchLod = floor(m.lod + 0.5);
+        m.marchPad = exp2(m.marchLod) * 0.5 / m.res;
+        float th;
+        vec2 uvh;
+        if (marchFrame(m, cellS, o, -d, -t1, -t0, 40, true, true, th, uvh)) {
+            hit.uv = vec2(0.0);
+            hit.lod = 0.0;
+            reportIntersectionEXT(clamp(-th, t0, t1), tier);
+        }
+        return;
+    }
+
+    // Stochastic view selection: march ONE of the frames around the view direction (per pixel,
+    // frame and tree). Each sample is a crisp, single-view image of the tree; TAA averages the
+    // choices over time. Blending three views per sample instead mixes slightly misaligned images:
+    // ghosting and a smeared, painterly look. (Also 3x cheaper.)
+    // Resolve the front of separated twigs at the finer of the two colour
+    // levels. Coarser depths average near leaves with the far side of a gap.
+    m.marchLod = floor(m.lod);
+    m.marchPad = exp2(m.marchLod) * 0.5 / m.res;
+    // In magnified views a slanted ray can leave a fine leaf before the
+    // next step. Recover a little of the missing partial coverage. At a
+    // distance mips already account for these gaps.
+    if (info.bmin.w < 0.5) m.thr *= mix(0.90, 1.0, smoothstep(0.0, 1.5, lodExact));
+    vec2 cell = pickFrame(m, -dn, lodRand(g, tree, 3u));
+
+    float th;
+    vec2 uvh;
+    if (!marchFrame(m, cell, o, d, t0, t1, 40, true, false, th, uvh)) return;
+    vec2 auv = atlasUV(m, cell, uvh);
+    if (plantLook(pr) == 8u && info.bmin.w < 0.5) {
+        // A broadleaf in winter (forest.rs look): its leaves are down. Of each leafy texel only a
+        // share stands for the twigs that carried the leaves: streaks that run out from the
+        // crown's middle as twigs do, the rest is sky. Trunk and boughs (bark texels) stay.
+        vec4 a = textureLod(albedoAtlas[nonuniformEXT(vid)], auv, m.lod);
+        vec3 al = a.rgb * a.rgb;
+        if (al.g > 0.85 * al.r) {
+            vec2 c = uvh - vec2(0.5, 0.42);
+            float tw = vnoise(vec2(atan(c.y, c.x) * 22.0 + float(vid) * 7.0, length(c) * 14.0)) * 0.6 + vnoise(uvh * m.res * 0.35) * 0.4;
+            if (rnd(seed) >= smoothstep(0.5, 0.66, tw) * 0.5) return;
+        }
+    }
+    hit.uv = auv;
+    hit.lod = m.lod;
+    reportIntersectionEXT(th, tier); // hit kind carries the tier to the closest-hit shader
+}
+
+#ifdef PROF
+// (build.rs compiles this variant with -Dmain=userMain)
+#undef main
+void main() {
+    uint64_t t0 = profNow();
+    bool sh = (gl_IncomingRayFlagsEXT & gl_RayFlagsTerminateOnFirstHitEXT) != 0u;
+    profAdd(sh ? P_RINTS_N : P_RINT_N, 1ul);
+    userMain();
+    profAdd(sh ? P_RINTS_T : P_RINT_T, profNow() - t0);
+}
+#endif

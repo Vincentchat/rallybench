@@ -4,19 +4,19 @@
  *    node test/made.test.ts granlia              one stage, a minute
  *    node test/made.test.ts granlia people       only the parts whose names begin like that
  *
- *  Parts: fresh road stand people replay apart server.      What only one stage has: climb.test.ts */
+ *  Parts: fresh road stand last people replay apart server.      What only one stage has: climb.test.ts */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { loadTrack, f } from './physics.lib.ts'; import { wideTrack } from './race.track.ts'; import { parsePack } from '../src/core/pack.ts';
 import { ARCADE_STYLES, SIM_STYLES, STYLES, ULTRA_STYLES, planFor } from './physics.drivers.ts';
 import { playGame, watchReplay } from './physics.replay.ts';
 import { Plan, BRISK, WILD } from '../src/physics/ai.ts';
-import { Game } from '../src/game/game.ts'; import { checkRun } from '../src/game/check.ts'; import { fingerprint } from '../src/game/record.ts'; import { STAGES, linesOf } from '../src/world/stages.ts'; import { MADE } from '../src/world/made.ts';
+import { Game } from '../src/game/game.ts'; import { DEFAULT_SETTINGS, askFor } from '../src/types.ts'; import { checkRun } from '../src/game/check.ts'; import { fingerprint } from '../src/game/record.ts'; import { STAGES, linesOf } from '../src/world/stages.ts'; import { MADE } from '../src/world/made.ts';
 import { checkPost, cut } from '../src/net/rules.ts'; import { boardOf } from '../src/net/scores.ts'; import { onRequest } from '../functions/api/scores.ts'; import { openDatabase } from '../tools/scores_server.ts';
 import { litFrom, madeFrom, recipes } from '../pipeline/builder/entry.mjs';
 
 const args = process.argv.slice(2), named = args.filter(a => MADE[a]), only = args.filter(a => !MADE[a]), root = path.join(import.meta.dirname, '..'), node = (script: string, ...more: string[]) => { try { execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', path.join(root, script), ...more], { stdio: 'pipe' }); return true; } catch { return false; } }; let bad = 0, count = 0;
-const PARTS = ['fresh', 'road', 'stand', 'people', 'replay', 'apart', 'server'], unknown = only.filter(o => !PARTS.some(p => p.startsWith(o))); if (unknown.length) { console.log(`no stage and no part has the name ${unknown.join(', ')}. Stages: ${Object.keys(MADE).join(' ')}. Parts: ${PARTS.join(' ')}`); process.exit(1); }
+const PARTS = ['fresh', 'road', 'stand', 'last', 'people', 'replay', 'apart', 'server'], unknown = only.filter(o => !PARTS.some(p => p.startsWith(o))); if (unknown.length) { console.log(`no stage and no part has the name ${unknown.join(', ')}. Stages: ${Object.keys(MADE).join(' ')}. Parts: ${PARTS.join(' ')}`); process.exit(1); }
 const ok = (name: string, good: boolean, info: any = '') => { count++; if (!good) bad++; console.log(`${good ? '  ok  ' : ' FAIL '} ${name.padEnd(66)} ${info}`); };
 const range = (name: string, x: number, a: number, b: number, unit = '', n = 2) => ok(name, x >= a && x <= b, `${f(x, n, 8)} ${unit.padEnd(5)} (${+a.toFixed(3)} … ${+b.toFixed(3)})`);
 const RECIPES = await recipes(), CARS = ['normal', 'simulation', 'arcade', 'boost', 'ultra'];
@@ -48,6 +48,14 @@ for (const id of named.length ? named : Object.keys(MADE)) {
   await part('stand', 'the car stands still until somebody drives', () => {
     const g: any = new Game(track, null), run = (sec: number) => { for (let t = 0; t < sec; t += 1 / 60) g.update(1 / 60); }; g.input.poll = () => {}; run(8); const m = g.car.s; run(4); ok('behind the menu', g.phase === 'menu' && Math.abs(g.car.s - m) < .01 && Math.abs(m - Q.menu.s) < 1, `s = ${m.toFixed(1)} m`);
     g.start(); run(1); const a = g.car.s; run(3.5); ok('in the countdown', g.phase === 'countdown' && Math.abs(g.car.s - a) < .005, `${((g.car.s - a) * 1000).toFixed(1)} mm`);
+  });
+
+  await part('last', 'the last camera sees the car that has stopped, however fast it came', () => {
+    const near: any[] = []; for (const driving of ['arcade', 'ultra']) for (const kmh of [100, 170, 195, 230]) {
+      const g: any = new Game(track, null, { ...DEFAULT_SETTINGS, ...askFor(driving as any) }); g.start(); for (let k = 0; k < 400 && g.phase !== 'drive'; k++) g.update(1 / 60); g.body.place(Q.finish - 12, 0, 0, kmh / 3.6); for (let k = 0; k < 60 * 13; k++) g.update(1 / 60);
+      const m = g.view.matrix, c = g.car, dx = m[12] - c.x, dy = m[13] - c.y, l = Math.hypot(dx, dy), way = track.solidsNear(c.x + dx / 2, c.y + dy / 2, l / 2 + 1, near).filter(q => { const x = q.x - c.x, y = q.y - c.y, a = (x * dx + y * dy) / l; return q.kind === 'fixed' && q.top > c.z + .5 && a > 2 && a < l + .5 && Math.abs(x * dy - y * dx) / l < q.r + .2; });
+      ok(`${driving} at ${kmh} km/h`, g.phase === 'finish' && g.view.shot === 'stop' && l > 5 && l < 32 && !way.length, `${l.toFixed(1)} m away${way.length ? ', behind ' + way[0].type : ''}`);
+    }
   });
 
   await part('people', 'everybody arrives, driven well and less well', () => {

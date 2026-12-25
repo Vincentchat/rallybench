@@ -75,6 +75,8 @@ Main menu            Settings
   Credits
 ```
 
+The picture itself has a plan of its own, with contact shadows, 200 % render scale and five levels for every part already built: [docs/photoreal.md](docs/photoreal.md).
+
 The help for the steering moved to F10 together with the normal car, the only one that has it.
 
 How: `src/ui/settings.ts` already describes every row as data. Rows get a tab and a section, and the page draws itself from that. A mod can add rows in the same way.

@@ -103,30 +103,30 @@ fn car_shade(i: CarOut, m: Mat) -> vec3f {
   if (inside) { mirror = inside_mirror(i.p, r, m.rough) * occ; } else { mirror = outside_mirror(r, m.rough) * occ * sat(L.open * 1.15 + .05); }
   let film = select(.04 + .65 * (1 - m.coat), .06, inside);                                                      // outside the clear coat gets dull where mud lies on it
   // sharp reflections from the picture of the surroundings, wide ones from the lobes, which know what is hidden from this very point
-  let wide = smoothstep(.28, .5, m.rough) * select(.0, 1.0, inside); let F1 = F0 * eb.x + eb.y; var c = body * soft * mix(1, m.cavity, .6) + mix(mirror * F1, L.spec * F0 * mix(1, m.cavity, .8) + mirror * F1 * .35, wide);
-  if (m.coat > .01) { let gn = normalize(mix(m.n, m.g, .7)); let rc = reflect(-v, gn); let NgV = max(dot(gn, v), .02); let f = fresnel1(.04, NgV) * m.coat; var w: vec3f; if (inside) { w = inside_mirror(i.p, rc, film); } else { w = outside_mirror(rc, film) * sat(L.open * 1.3 + .1); } c = c * (1 - f) + w * f * sat(1 + dot(rc, m.g)); }
+  let wide = smoothstep(.28, .5, m.rough) * select(.0, 1.0, inside); let F1 = F0 * eb.x + eb.y; kept = mirror * F1 * mix(1, .35, wide); var c = body * soft * mix(1, m.cavity, .6) + mix(mirror * F1, L.spec * F0 * mix(1, m.cavity, .8) + mirror * F1 * .35, wide);
+  if (m.coat > .01) { let gn = normalize(mix(m.n, m.g, .7)); let rc = reflect(-v, gn); let NgV = max(dot(gn, v), .02); let f = fresnel1(.04, NgV) * m.coat; var w: vec3f; if (inside) { w = inside_mirror(i.p, rc, film); } else { w = outside_mirror(rc, film) * sat(L.open * 1.3 + .1); } w *= f * sat(1 + dot(rc, m.g)); c = c * (1 - f) + w; kept = kept * (1 - f) + w; }
   if (C.sun > 0) {
     let l = C.sunDir; let NoL = dot(n, l); if (NoL > 0 && dot(m.g, l) > -.05) {
-      let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); let e = C.sunColor * C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy); c += e * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); if (m.coat > .01) { let hc = sat(dot(m.g, h)); c += e * m.coat * fresnel1(.04, sat(dot(v, h))) * ggx(hc, max(dot(m.g, l), .01), NoV, max(film, .1)); } }
+      let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); let e = C.sunColor * C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy); direct = e * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); if (m.coat > .01) { let hc = sat(dot(m.g, h)); direct += e * m.coat * fresnel1(.04, sat(dot(v, h))) * ggx(hc, max(dot(m.g, l), .01), NoV, max(film, .1)); } c += direct; }
     }
   }
   // the lamps of the car behind, in a race, and the flame at the own exhaust
-  if (!inside) { c += m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); }
+  if (!inside) { let lamps = m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); c += lamps; kept += lamps; }
   return c;
 }
 /** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. All of another car has the number of that one. */
 fn tag(i: CarOut) -> f32 { if (faded(i.pos.xy)) { discard; } let k = i.id & 255u; return select(select(select(f32(k + 1u) / 64.0, .5, k >= 64u), his_tag(), C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
 
-fn shade_opaque(i: CarOut) -> vec4f { let m = material(i); var c = car_shade(i, m); if (U.emit > 0) { c += textureSample(tEmit, linearClamp, i.uv).rgb * U.emit; } return vec4f(c, tag(i)); }
+fn shade_opaque(i: CarOut) -> vec4f { let m = material(i); var c = car_shade(i, m); if (U.emit > 0) { let e = textureSample(tEmit, linearClamp, i.uv).rgb * U.emit; c += e; kept += e; } return vec4f(c, tag(i)); }
 fn shade_cutout(i: CarOut) -> vec4f { let m = material(i); let a = textureSample(tBase, linearClamp, i.uv).a; let c = car_shade(i, m); if (a < .5) { discard; } return vec4f(c, tag(i)); }
-fn shade_emissive(i: CarOut) -> vec4f { let m = material(i); return vec4f(car_shade(i, m) + textureSample(tEmit, linearClamp, i.uv).rgb * max(U.emit, 1), tag(i)); }
+fn shade_emissive(i: CarOut) -> vec4f { let m = material(i); let c = car_shade(i, m); let e = textureSample(tEmit, linearClamp, i.uv).rgb * max(U.emit, 1); kept += e; return vec4f(c + e, tag(i)); }
 fn shade_screen(i: CarOut) -> vec4f { let c = textureSample(screenTex, linearClamp, i.uv).rgb; let v = normalize(C.cam - i.p); let n = normalize(i.normal); let f = fresnel1(.04, max(dot(n, v), .02)); return vec4f(c * C.screenGain + inside_mirror(i.p, reflect(-v, n), .12) * f, tag(i)); }
 fn shade_led(i: CarOut) -> vec4f {
   let k = (i.id >> 8u) & 255u; let on = f32((C.leds >> k) & 1u); let col = select(select(vec3f(2.2, .033, .011), vec3f(1.8, .576, .018), k < 8u), vec3f(.032, 1.6, .096), k < 5u); let v = normalize(C.cam - i.p); let n = normalize(i.normal); let f = max(dot(n, v), 0.0);
   return vec4f(col * (on * (.35 + .65 * f) + .004) + inside_mirror(i.p, reflect(-v, n), .2) * .05, tag(i));
 }
 fn shade_mirror(i: CarOut) -> vec4f { let v = normalize(C.cam - i.p); let n = normalize(i.normal); return vec4f(outside_mirror(reflect(-v, n), .03) * .75, tag(i)); }
-fn shade_lamp(i: CarOut) -> vec4f { let m = material(i); var c = car_shade(i, m); let q = (i.id >> 8u) & 255u; let on = select(0.0, F.lamps[(q - 1u) & 3u], q > 0u && q < 5u); c += select(textureSample(tEmit, linearClamp, i.uv).rgb * max(U.emit, 1), beside_lens(i.p, normalize(C.cam - i.p)), q == 1u || q == 2u) * on; return vec4f(c, tag(i)); }
+fn shade_lamp(i: CarOut) -> vec4f { let m = material(i); let c = car_shade(i, m); let q = (i.id >> 8u) & 255u; let on = select(0.0, F.lamps[(q - 1u) & 3u], q > 0u && q < 5u); let e = select(textureSample(tEmit, linearClamp, i.uv).rgb * max(U.emit, 1), beside_lens(i.p, normalize(C.cam - i.p)), q == 1u || q == 2u) * on; kept += e; return vec4f(c + e, tag(i)); }
 /** Iridium visor of the helmet: an opaque mirror whose colour changes with the angle. The atlas holds the colour seen straight on, with dust and scratches. */
 fn iridium(facing: f32) -> vec3f { return mix(mix(vec3f(.27, .285, .31), vec3f(.30, .33, .40), sat(facing / .45)), mix(vec3f(.40, .40, .54), vec3f(.62, .60, .66), sat((facing - .78) / .22)), smoothstep(.45, .78, facing)); }
 fn shade_visor(i: CarOut) -> vec4f {
@@ -142,23 +142,26 @@ fn shade_glass(i: CarOut) -> vec4f {
   return vec4f(c, 1 - (1 - cover) * (1 - sat(f)) * select(.91, 1.0, print));
 }
 
-// every kind for one target (world, bonnet) and for two (cabin: colour and movement)
-@fragment fn car_opaque(i: CarOut) -> @location(0) vec4f { return shade_opaque(i); }
+// every kind for one target (world) and for two (cabin and bonnet: colour and movement)
+fn in_world(c: vec4f) -> vec4f { return with_shares(c.rgb, c.a); }
+/** Things that shine by themselves or show a picture: no shade falls on them. */
+fn shining(c: vec4f) -> vec4f { return pack_shares(c.rgb, c.a, 0, 1); }
+@fragment fn car_opaque(i: CarOut) -> @location(0) vec4f { return in_world(shade_opaque(i)); }
 @fragment fn car_opaque_two(i: CarOut) -> Two { return Two(shade_opaque(i), moved(i)); }
-@fragment fn car_cutout(i: CarOut) -> @location(0) vec4f { return shade_cutout(i); }
+@fragment fn car_cutout(i: CarOut) -> @location(0) vec4f { return in_world(shade_cutout(i)); }
 @fragment fn car_cutout_two(i: CarOut) -> Two { return Two(shade_cutout(i), moved(i)); }
-@fragment fn car_emissive(i: CarOut) -> @location(0) vec4f { return shade_emissive(i); }
+@fragment fn car_emissive(i: CarOut) -> @location(0) vec4f { return in_world(shade_emissive(i)); }
 @fragment fn car_emissive_two(i: CarOut) -> Two { return Two(shade_emissive(i), moved(i)); }
-@fragment fn car_screen(i: CarOut) -> @location(0) vec4f { return shade_screen(i); }
+@fragment fn car_screen(i: CarOut) -> @location(0) vec4f { return shining(shade_screen(i)); }
 @fragment fn car_screen_two(i: CarOut) -> Two { return Two(shade_screen(i), moved(i)); }
-@fragment fn car_led(i: CarOut) -> @location(0) vec4f { return shade_led(i); }
+@fragment fn car_led(i: CarOut) -> @location(0) vec4f { return shining(shade_led(i)); }
 @fragment fn car_led_two(i: CarOut) -> Two { return Two(shade_led(i), moved(i)); }
-@fragment fn car_mirror(i: CarOut) -> @location(0) vec4f { return shade_mirror(i); }
+@fragment fn car_mirror(i: CarOut) -> @location(0) vec4f { return shining(shade_mirror(i)); }
 @fragment fn car_mirror_two(i: CarOut) -> Two { return Two(shade_mirror(i), moved(i)); }
-@fragment fn car_lamp(i: CarOut) -> @location(0) vec4f { return shade_lamp(i); }
+@fragment fn car_lamp(i: CarOut) -> @location(0) vec4f { return in_world(shade_lamp(i)); }
 @fragment fn car_lamp_two(i: CarOut) -> Two { return Two(shade_lamp(i), moved(i)); }
-@fragment fn car_visor(i: CarOut) -> @location(0) vec4f { return shade_visor(i); }
+@fragment fn car_visor(i: CarOut) -> @location(0) vec4f { return in_world(shade_visor(i)); }
 @fragment fn car_visor_two(i: CarOut) -> Two { return Two(shade_visor(i), moved(i)); }
 @fragment fn car_glass(i: CarOut) -> @location(0) vec4f { let c = shade_glass(i); if (faded(i.pos.xy)) { discard; } return c; }
 /** Only the alpha of the picture: lettering and thick dirt on the panes move with the car, what one sees through the glass does not. */
-@fragment fn car_print(i: CarOut) -> @location(0) vec4f { if (textureSample(tOrm, linearClamp, i.uv).r < .5 || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, his_tag(), C.rival > 0)); }
+@fragment fn car_print(i: CarOut) -> @location(0) vec4f { if (textureSample(tOrm, linearClamp, i.uv).r < .5 || faded(i.pos.xy)) { discard; } return pack_shares(vec3f(0), select(.5, his_tag(), C.rival > 0), 0, 1); }

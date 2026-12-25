@@ -68,8 +68,10 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 * Too slow for .1–.35 s: the scale goes down to what fits. Enough room for 1.5–8 s: it goes up, large steps sooner than small ones. When the smallest scale is still too slow, `size` goes down, and only when the smallest size is too slow as well, every second refresh is used. 12 % of the time stay free.
 * The machine may have been busy with something else while it was measured. So the three times are kept to shares that a graphics card can have (`shares`). When pictures out of the seat cost less than .8 of the expected time for two seconds, the costs are corrected (`relearn`) and a finer preset may follow, never a coarser one. With room for .1 more, `size` grows during a drive, by .25 at most at once; when a growth has to be taken back, the next one waits longer.
 * Seat, outside and replay have a `load` each: from outside the cabin is missing and everything is cheaper, which says nothing about the next drive.
+* How many pictures a second are enough depends on the level (`rate` in `PRESETS`): 60 up to High, **40 at Very high, 24 at Ultra**. These two are for the eye, so they give up pictures before they get coarser. On a display with 60 Hz that is one picture after one and after two refreshes in turn (`every` = 1.5), or after two and three (2.5). A faster card gets 60 at these levels too.
+* A render scale chosen by hand switches all this off. Above 100 % (`src/core/size.ts`) everything is drawn finer than the screen, the cabin too, and shrunk at the end. The limit is 5120 x 2880 pixels, about 2.6 GB on the graphics card.
 * Displays above 60 Hz: more than 60 pictures a second only when that costs hardly any sharpness.
-* Presets: `PRESETS` holds the limits of scale and size, coarseness of the plants, size of the mirror picture in the road, steps through the sun beams, shape of the car in its shadow. `presetOf(settings)` puts in the parts that somebody wants finer or coarser than the level.
+* Presets: `PRESETS` holds the limits of scale and size, coarseness of the plants, size of the mirror picture in the road, steps through the sun beams, size of the shadow maps and shape of the car in them, levels of contact shadows, ambient occlusion and anti-aliasing, share of the drops, cheap or full film. `presetOf(settings)` puts in the parts that somebody wants finer or coarser than the level.
 * Six seconds of slow pictures at the coarsest size on Windows with a graphics unit inside of the processor: a hint how to choose the real card.
 
 ## Address of the page
@@ -89,8 +91,10 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `auto=1` | the computer drives, starts at once (with `s=` from there) |
 | `keys=ArrowUp:0-9,KeyC:4` | scripted keys, seconds after the start |
 | `out=215&dist=6&up=1.6` | camera around the car: degrees, distance, height |
-| `w= h= scale= quality=` | fixed size, fixed scale, `low medium high very ultra` |
+| `w= h= scale= quality=` | fixed size, fixed scale (up to 2), `low medium high very ultra` |
 | `sun= rain= fog= lod= grain=` | instead of the values of the stage |
+| `shadows= ao=` | strength of contact shadows and ambient occlusion, 0 … 1, instead of that of the light ([near.md](near.md)) |
+| `lights=1` | lamps of the own car on (0 = off); without it as the light of the stage wants it, frames of the film always with lamps |
 | `ui=0 audio=0 stats=1` | without interface, without sound, small table of times |
 | `frames= live=1 step=60 hz=60` | pictures until ready; goes on afterwards; fixed time per picture; refresh rate of a display that does not exist |
 | `no=ground,props,sun,outside,probes,rain,fx,ghost,plants,car,film` | leaves parts out |
@@ -104,6 +108,9 @@ For tests: `__ready`, `__fail`, `__stats`, `__frames` (times of every picture), 
 Unless it says otherwise, they need the development server (or `BASE=` address of a build) and use `tools/browser.mjs`.
 
 * `node tools/bench.mjs [on=local] [hz=60] [s=10] [w= h= dpr=] [quality=] [scale=1]`: the computer drives, prints rate, 1 % low, late and longest pictures with their place, time of every pass. `hz=0` = as fast as possible. Times are only worth something when nobody else uses the graphics card. On Apple the passes overlap, there only `(gpu)` counts.
+* `node tools/cameras.mjs NAME [against=OTHER]`: eight fixed cameras by day and in the evening, with the time of every pass; two runs side by side on a sheet. The yardstick for every change of the picture.
+* `node tools/sets.mjs car,grass ["sets=NAME:key=value,…|…"]`: one place with several settings, pictures and times. Without `sets` the five levels.
+* `node tools/steady.mjs behind,cockpit levels=low,high,ultra`: how whole the picture is while driving, how calm while standing. For the anti-aliasing.
 * `node test/pace.test.ts` (no server, no browser): the speed control with a pretended graphics card, heavy places and other programs that take their share.
 * `node tools/drive.mjs [stage keys sizes tabs pad panel pages memory]`: a robot with real key events plays from the menu to the finish and back, tries wild keys, sizes of the window, other tabs, a gamepad that is pulled out, other cars in the F10 menu, missing WebGPU, missing files, a lost driver, five restarts. Pictures in `shots/app/`, exit code 1 when a check fails. `skip=1250` shortens the stage; `slow=6 "more=&step=40"` for a computer that draws only a few pictures a second. `node tools/drive.mjs release base=http://localhost:8484/` looks at a finished release, see below.
 * `node tools/check_stages.mjs [address]`: chooses all stages of `src/world/stages.ts` one after the other like a player. Right stage everywhere, nothing in the console, no part missing, no late shader program, the same memory on the graphics card as the first time, a download that fails. A new stage needs no change here.
@@ -126,6 +133,7 @@ One browser with WebGPU runs at a time on a computer, whoever comes later waits 
 | | `npm run dev`, `npm run build` | `npm run release`, or `"release": true` |
 |---|---|---|
 | F10 menu (`src/dev`): other cars, numbers of the car, steering help | yes | not even in the files |
+| F8, the [free camera](#the-free-camera) (`src/dev/fly.ts`) | yes | not even in the files |
 | parameters in the address | all | `?race=` with a valid code, `?stage=` and `&light=`, which the menu itself writes, and `?pc=1` |
 | `__app`, `__stats` … for tests and tools | yes | no |
 | online race | yes | yes, with a server that knows rooms |
@@ -139,6 +147,14 @@ node tools/drive.mjs release base=http://localhost:8484/
 ```
 
 Something new that players must not see goes behind `if (!import.meta.env.RELEASE)`, in files that only run in a browser: the tests in Node do not know `import.meta.env`. A larger piece belongs into `src/dev` and comes with `import()` behind that line; then a release does not contain it.
+
+## The free camera
+
+F8 takes the camera out of the car, at any moment: menu, drive, pause, results, replay. Only an online race does not wait, so there it is refused. The game stands still and goes on exactly where it was with F8 or Esc.
+
+* Mouse to look, W A S D or the arrows to fly, Q and E down and up, Shift faster (39 m/s), Space slower (1.2 m/s), wheel to zoom. T looks down from above, Home goes back to the beginning, L switches the lamps, P saves the picture as a PNG without the guide, H hides the guide.
+* The guide shows the place on the road, *Granlia s 267.1 d 2.1*. That is enough to tell somebody where something is wrong: `?stage=granlia&s=267` puts the car there.
+* No time passes in the world (`dt` = 0), so rain and spray hang in the air. Only the exposure goes on (`FrameInput.eye`), because the camera comes into other light. The plane of the mirror in the road follows the camera (`view.s`), not the car.
 
 ## Good to know
 

@@ -41,10 +41,10 @@ fn shade_floor(i: FloorOut) -> vec4f {
   var q: CarOut; q.pos = i.pos; q.p = i.p; q.normal = i.normal; q.tangent = i.tangent; q.uv = i.uv; q.id = i.id; q.rel = i.rel; let m = material(q); let v = normalize(to_car(-i.rel)); var n = m.n; if (dot(n, v) < .02) { n = normalize(n + v * (.02 - dot(n, v)) * 1.02); }
   let NoV = max(dot(n, v), .02); let F0 = mix(vec3f(.04), m.base, m.metal); let body = m.base * (1 - m.metal); let L = floor_light(i, n, m.g, v, m.rough, NoV); let r = reflect(-v, n); let hor = sat(1 + 1.2 * dot(r, m.g)); let eb = env_brdf(m.rough, NoV); let F1 = F0 * eb.x + eb.y;
   // wide reflections of rough metal come from the lobes, which know what is hidden from this point; sharp ones from the picture of the surroundings, as dark as the road is where they meet it
-  let mirror = outside_mirror(r, m.rough) * (m.cavity * hor * hor * sat(L.open * 1.15 + .05) * floor_road(i.p, r)); let wide = smoothstep(.28, .5, m.rough) * .65; var c = body * L.diffuse * mix(1, m.cavity, .6) + mix(mirror * F1, L.spec * F0 * mix(1, m.cavity, .8) + mirror * F1 * .35, wide);
+  let mirror = outside_mirror(r, m.rough) * (m.cavity * hor * hor * sat(L.open * 1.15 + .05) * floor_road(i.p, r)); let wide = smoothstep(.28, .5, m.rough) * .65; kept = mirror * F1 * mix(1, .35, wide); var c = body * L.diffuse * mix(1, m.cavity, .6) + mix(mirror * F1, L.spec * F0 * mix(1, m.cavity, .8) + mirror * F1 * .35, wide);
   if (C.sun > 0) {
-    let l = C.sunDir; let NoL = dot(n, l); if (NoL > 0 && dot(m.g, l) > -.05) { let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); c += C.sunColor * (C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy)) * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); } }
+    let l = C.sunDir; let NoL = dot(n, l); if (NoL > 0 && dot(m.g, l) > -.05) { let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); direct = C.sunColor * (C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy)) * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); c += direct; } }
   }
   c += m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); if (faded(i.pos.xy)) { discard; } return vec4f(c, select(.5, his_tag(), C.rival > 0));
 }
-@fragment fn car_floor(i: FloorOut) -> @location(0) vec4f { return shade_floor(i); }
+@fragment fn car_floor(i: FloorOut) -> @location(0) vec4f { return in_world(shade_floor(i)); }

@@ -27,7 +27,7 @@ export class OtherCar {
   /** A new picture. */
   meet(i: FrameInput, r: RivalInput) {
     const m = i.camera, c = r.car; this.input = r; this.seen = true; this.away = Math.hypot(c[12] - m[12], c[13] - m[13], c[14] - m[14]);
-    this.his = { ...i, car: c, state: r.state, events: r.events, damage: r.damage, speed: r.state.speed, sd: r.sd, cockpit: false, ghost: null, rivals: null, past: r.past, others: null, cut: !!i.cut || r.jumped }; this.flames.step(this.his);
+    this.his = { ...i, lamps: i.theirs ?? i.lamps, car: c, state: r.state, events: r.events, damage: r.damage, speed: r.state.speed, sd: r.sd, cockpit: false, ghost: null, rivals: null, past: r.past, others: null, cut: !!i.cut || r.jumped }; this.flames.step(this.his);
   }
   /** How much of its lamps reaches the world. */
   private get shines() { return this.input.show * Math.max(this.sharp, Math.min(1, Math.max(0, (LAMPS_END - this.away) / (LAMPS_END - LAMPS)))); }

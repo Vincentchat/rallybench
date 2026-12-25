@@ -81,7 +81,7 @@ A new stage has tables of its own for best times by itself: the road is part of 
 | `day` | a light set: both of them once more under another sky and sun ([light.md](light.md)). About a minute and a half and 8.1 MB for 2.2 km. Without step names all sets of the recipe are made |
 | `entry`, `lines` | the entry in the game and the small drawing |
 | `photo` | its picture in the menus and behind the loading page |
-| `check` | `test/made.test.ts NAME`: road, a car that stands still, people in every car, every picture of the replay, separate tables, the server |
+| `check` | `test/made.test.ts NAME`: road, a car that stands still, the last camera behind the finish, people in every car, every picture of the replay, separate tables, the server |
 
 `BUILD_DIR` and `OUT_DIR` put the results elsewhere, for experiments. The same recipe always gives the same files, byte for byte.
 
@@ -89,6 +89,6 @@ A new stage has tables of its own for best times by itself: the road is part of 
 
 * **The surface is borrowed.** Every 40 m of road use the stretch of the first stage that leans the same way (`BLOCKS` in `terrain.mjs`): the same ruts, cracked edges, repairs and puddles, bent around the new line. On a slope most of the water runs off.
 * **The forest near the road is borrowed, the rest grows by rules** (`scatter.mjs`): height, distance to the road, clearings.
-* **Cameras** of the replay are placed by rules (`shots.mjs`): one at every hairpin, tripods outside of the bends, cameras on the car in between. The forest leaves their view free. A recipe may bring its own list, as `stages/climb.ts` does.
+* **Cameras** of the replay are placed by rules (`shots.mjs`): one at every hairpin, tripods outside of the bends, cameras on the car in between. The forest leaves their view free. A recipe may bring its own list, as `stages/climb.ts` does. The last one, for the car that has stopped behind the finish, is placed by the game (`stopFor` in `src/game/cameras.ts`): 16 m behind the place where this car comes to rest at its speed, but always in front of the piles of timber that close the road.
 * **Light** lies on a map of the world, not along the road, because a folded road passes the same trees twice. `check_light.mjs` tries the method on the first stage, where the right answer is known: 5 % off on average.
 * **The evening** is mixed by `weather.sun` alone: 0 = closed sky, 1 = low sun. So a stage may drive into the sun or out of it. A light set (`lights: ['day']`) takes the place of the evening and follows the same curve.
