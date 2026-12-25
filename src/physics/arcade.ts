@@ -96,8 +96,8 @@ export class Arcade {
     h.turn = clamp((A.hold * (this.aim - beta) + A.calm * (path - r)) * on + SURE * c.tyre[2] / p.Iyaw * on, -A.turn, A.turn) + fly * A.air * (5 * (k * .2 - beta) - 3 * r) * sst(3, 9, V);
     h.pitch = fly * A.air * (26 * (sin(c.road.slope) - R[5]) - 7 * c.rot[0]) + A.squat * kick * down; h.roll = fly * A.air * (34 * R[2] - 8 * c.rot[1]);
 
-    // ---- beside the road something soft leans against the car, and it costs speed
-    if (out && forward && V > 4) { const leave = Math.max(0, (c.vel[0] * wx + c.vel[1] * wy) * Math.sign(out)), lean = A.guide > 0 ? Math.min(A.guide * Math.abs(out) + .45 * A.guide * leave, 30) : 0, back = -Math.sign(out) * lean, rub = A.rub * lean * sst(8, 20, V) * iV; h.side += back * (wx * R[0] + wy * R[1]) - rub * vs; h.ahead += back * (wx * R[3] + wy * R[4]) - rub * v; }
+    // ---- beside the road something soft leans against the car. It begins gently (`ease`) and takes little speed: what makes the grass slow are the dirty tyres. It used to push with all its force from the first centimetre on and to brake with more than 1 g, and that felt like a wall
+    if (out && forward && V > 4) { const leave = Math.max(0, (c.vel[0] * wx + c.vel[1] * wy) * Math.sign(out)), lean = A.guide > 0 ? Math.min(A.guide * Math.abs(out) + .45 * A.guide * leave, 30) * sst(0, A.ease, Math.abs(out)) : 0, back = -Math.sign(out) * lean, rub = A.rub * lean * sst(8, 20, V) * iV; h.side += back * (wx * R[0] + wy * R[1]) - rub * vs; h.ahead += back * (wx * R[3] + wy * R[4]) - rub * v; }
 
     // ---- the front wheels: they roll where the front axle goes and add the slip that the stick asks for
     const roll = V > 2 && v > 0 ? atan2(vs - c.rot[2] * (p.yFront - p.cgY), Math.max(v, 3)) : 0, point = clamp(k * p.steerMax * (1 - quick) + (roll + p.tarmac.peakY * k) * quick, -p.steerMax, p.steerMax);

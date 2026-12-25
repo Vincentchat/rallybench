@@ -46,7 +46,7 @@ export class Ghost {
 
 const store = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 /** Every mode has a best run of its own. (Ultra arcade was called Arcade first.) */
-const place = (d: Driving, q: Stage) => KEY + q.key + { normal: '', simulation: '.sim', ultra: '.arcade', arcade: '.arcade2', boost: '.arcade2b' }[d];
+const place = (d: Driving, q: Stage) => KEY + q.key + { normal: '', simulation: '.sim', ultra: '.arcade', arcade: '.arcade3', boost: '.arcade3b' }[d];
 export function loadBest(driving: Driving = 'normal', stage: Stage = FIRST): Best | null {
   try { const o = JSON.parse(store()?.getItem(place(driving, stage)) ?? 'null'); if (!o || !(o.time > 0) || !Array.isArray(o.splits)) return null; let ghost: Ghost | null = null; if (o.ghost) { const b = atob(o.ghost), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); if (u.length % (4 * N) === 0 && u.length > 8 * N) ghost = new Ghost(new Float32Array(u.buffer)); } return { time: o.time, splits: o.splits, ghost }; } catch { return null; }
 }

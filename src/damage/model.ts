@@ -14,7 +14,7 @@ const MOST_DENTS = 160, SPARE = 50, MOST_BURSTS = 4000;
 /** The windscreen never forgets a blow: what each one does to it (`torn`) adds up. So much of that each of its cracks needs; from CRAZED on they go from edge to edge, from OUT on it falls out at once. A pane that is cracked all over never falls by itself: it takes one more blow (AGAIN = speed that gets to it, m/s) or a hard landing (JOLT = speed upwards that the car gets in some hundredths of a second, m/s; the jump of the stage is 1.1 to 2.4, a hole in the road .7). */
 const CRACKS = [.36, .9, 1.7, 2.7], CRAZED = 3.5, OUT = 14, AGAIN = .9, JOLT = 1.1, JOLT_FADES = Math.exp(-1 / 480 / .06), torn = (load: number) => (load / INFO.windscreen.loose) ** 2.5;
 /** Light things that break away hardly slow the car down, but a lamp or a mirror that hits them feels this share of the speed. */
-const SMASH: Record<string, number> = { fence: .12, sign: .1, board: .08, post: .03, pole: .02 };
+const SMASH: Record<string, number> = { stone: .12, fence: .12, sign: .1, board: .08, post: .03, pole: .02 };
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, sst = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, gap = (x: number, a: number, b: number) => x < a ? a - x : x > b ? x - b : 0;
 /** Depth of a dent for the speed that was lost there, and back. Real cars: about .3 m at 8 m/s against a tree. */
 const START = .6, SCALE = .052, POWER = .72; export const crush = (dv: number) => dv <= START ? 0 : SCALE * Math.pow(dv - START, POWER), uncrush = (d: number) => d <= 0 ? 0 : START + Math.pow(d / SCALE, 1 / POWER);
@@ -35,7 +35,7 @@ const BACK = .35;
 /** Edges of the body, car space: middle, half length across and along the car. */
 const EDGES = [...[-1, 1].flatMap(e => [[e * .86, -.36, .90, 0, 1.36], [e * .60, -.58, 1.42, 0, .70], [e * .80, 1.45, .74, 0, .45], [e * .86, 0, .27, 0, 1.2]]), [0, 1.93, .68, .75, 0], [0, .14, 1.42, .55, 0], [0, -1.32, 1.42, .55, 0], [0, -1.74, .92, .72, 0], [0, 1.97, .30, .72, 0], [0, -1.80, .33, .72, 0]];
 const never = (seed: number): Fate => ({ loose: Infinity, gone: Infinity, side: 0, force: 0, x: 0, y: 0, z: 0, seed, off: null });
-const MADE: Record<string, Made> = { tree: 'wood', stump: 'wood', log: 'wood', stack: 'wood', pole: 'wood', post: 'wood', fence: 'wood', board: 'wood', boulder: 'stone', culvert: 'stone', sign: 'metal' };
+const MADE: Record<string, Made> = { tree: 'wood', stump: 'wood', log: 'wood', stack: 'wood', pole: 'wood', post: 'wood', fence: 'wood', board: 'wood', boulder: 'stone', stone: 'stone', culvert: 'stone', sign: 'metal' };
 
 export class Damage implements DamageState {
   version = 1; readonly dents: Dent[] = []; readonly stars: Star[] = []; readonly bursts: Burst[] = []; readonly fate: Fate[] = []; steam = Infinity; leak = 0;

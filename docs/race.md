@@ -44,12 +44,14 @@ It is the race of `src/game/field.ts`, the same code as against bots, with lines
 
 **The others** are driven on from his last word with the same physics and the same feet on the pedals, up to the moment at which the own car is. So they are seen, heard and touched where they are now. How far they are from the truth, a whole stage with two cars (`node test/referee.test.ts drive`):
 
-| Round trip | mean | 95 of 100 pictures | 99 of 100 | worst |
-| --- | --- | --- | --- | --- |
-| at home | 2 cm | below 6 cm | 12 cm | 28 cm |
-| 50 ms | 2 cm | 9 cm | 18 cm | 71 cm |
-| 120 ms | 3 cm | 20 cm | 36 cm | 68 cm |
-| 250 ms, one ordered line | 8 cm | 54 cm | 84 cm | 1.8 m |
+| Round trip | mean | 95 of 100 pictures | 99 of 100 | worst | 99 of 100 on the road |
+| --- | --- | --- | --- | --- | --- |
+| at home | 2 cm | below 7 cm | 15 cm | 18 cm | 7 cm |
+| 50 ms | 3 cm | 8 cm | 15 cm | 32 cm | 10 cm |
+| 120 ms | 4 cm | 16 cm | 26 cm | 48 cm | 26 cm |
+| 250 ms, one ordered line | 8 cm | 49 cm | 79 cm | 1.3 m | 79 cm |
+
+Beside the road the wheels dig, and what a driver does there is harder to guess.
 
 **A hit** is what the page cannot know in advance: the other one has turned the wheel meanwhile. How far a hit moves the own car in the picture, when the referee says how it really was (four fights of two cars and one of four for each line, 2 % of the messages lost, `node test/referee.test.ts table`):
 

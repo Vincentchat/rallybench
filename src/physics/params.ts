@@ -161,8 +161,8 @@ export const ARCADE = {
   stop: 1.5,
   // ---- exit boost: m/s that the brakes have to take for a full one, how long they are kept, s; push, m/s², and seconds; more side force; the nose goes up, rad/s²
   save: 6, keep: 1.1, kickPush: 20, kickTime: .8, kickGrip: .25, squat: 9,
-  // ---- the road: share of a bend that the car follows with the stick let go; share of a mistake that is taken away when it would lead off the road; how hard the edge leans against it, m/s² per metre, how much of that it takes from the speed, how far beside the road it begins, m; dirt on the tyres: grip and drive that it takes, seconds until it has come off; how well the car stays level in the air
-  road: .45, edge: .6, guide: 8, rub: 1.1, verge: .1, mud: .22, bog: .55, clean: 1.8, air: .6,
+  // ---- the road: share of a bend that the car follows with the stick let go; share of a mistake that is taken away when it would lead off the road; how hard the edge leans against it, m/s² per metre, how much of that it takes from the speed, how far beside the road it begins, m, and over how many metres it grows to its full force; dirt on the tyres: grip and drive that it takes, seconds until it has come off; how well the car stays level in the air
+  road: .45, edge: .6, guide: 10, rub: .2, verge: .1, ease: .6, mud: .22, bog: .55, clean: 1.8, air: .6,
   // ---- a key, seconds to full (slowly, and above 130 km/h), back and from side to side; feet; wheelspin that is taken away
   press: .13, pressFast: .26, release: .10, over: .08, gas: .09, gasOff: .05, brake: .07, brakeOff: .06, spin: .6,
 };

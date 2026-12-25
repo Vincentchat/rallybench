@@ -309,7 +309,7 @@ Notes:
 **Look at this**
 
 - **The graphics driver was reset four times** (23:47, 01:25, 01:38, 06:22). The event list of Windows shows such resets before this night as well. No cause was found, and the game is not ruled out.
-- **Signs, posts and tape of Trollkleiva and Granlia cannot be seen**, but one can drive into them. An old mistake in the builder. To mend it, both stages have to be made again, and best times there begin anew (see step 2).
+- **Signs, posts and tape of Trollkleiva and Granlia cannot be seen**, but one can drive into them. An old mistake in the builder. To mend it, both stages have to be made again, and best times there begin anew (see step 2). (Done in the morning, see the end.)
 - `dist` was replaced by the new release.
 - Node on this PC is 22.14, the project asks for 22.18. With `npm run dev` everything works except the world times.
 
@@ -336,3 +336,23 @@ Races with up to eight cars, alone and online
 - The race itself (src/game/field.ts) runs without a picture
 - Builder: width and loop; tools/tests.mjs runs all tests
 ```
+
+## The morning after: signs, and a roadside like a wall
+
+What was found, in the order of how much it did:
+
+1. **An invisible wall.** On Granlia 421 of 422 granite stones at the edge of the road could not be seen, on Trollkleiva all 329, and each of them stopped a car. The cause is the one of the missing signs: they had no direction, their places became "not a number", and one such place takes every other thing within 50 m out of the picture. The timber and the culverts of both stages lay in one heap at metre 0.
+2. **The soft wall braked.** On all stages something leans the car back to the road when it leaves it. It pushed with its full force 10 cm after the edge, and took 1.1 times that push from the speed: 3.2 g at 130 km/h and 14°, with nothing there to be seen.
+3. **Culverts in the lane of Elgring.** Four of them stood 4.3 m from the middle, right for a road of 5 m, but that one is 13 m wide.
+
+What was done:
+
+- `props.mjs`: direction for all things on all stages; the builder stops when a place is not a number; culverts move out with the edge.
+- The granite stones fall over like posts (type `stone`, 30 kg in the physics). Eight of them in a row cost 3 to 13 km/h. In the picture heavy things tumble low to the side and never fly over the bonnet (`heavy` in `render/props.ts`).
+- `arcade.ts`, `params.ts`: the push begins gently (`ease` .6 m), `rub` 1.1 → .2, `guide` 8 → 10. Table in [arcade.md](arcade.md).
+- Granlia, Trollkleiva and Elgring built anew: only `props.pack` and `track.pack` are different, all other files are the same to the byte. Trollvei keeps its files. The menu photos were taken again; `photo.mjs` now lets time pass in even steps, because the car without a driver had rolled into the grass on Granlia while a slow page was drawing.
+- New checks: `made.test.ts road` (everything has a place in the picture, nothing stands in the lane from edge to edge, also on the wide road) and `arcade.test.ts edge` (what the edge may cost). Both fail with the old game.
+- Three old checks met the changes. `climb.test.ts`: the timber that closes the road at both ends really lies there now, so the check asks for it there and for nothing anywhere else. `referee.test.ts drive`: at home 99 of 100 pictures of a rival were below 12 cm, now 15, because the two drivers of the test spend more time beside the road. The limit of 12 cm holds for the road now (measured: 7), and one of 18 cm for everything. `made.test.ts replay`: a clumsy driver who rolled through the stones at hairpin 3 of Trollkleiva was out of the picture of the replay for 3 s. The drone (`cameras.ts`) now looks less far ahead when that would lose the car; on Trollkleiva the car is out of the picture less often now, on the other stages as often as before.
+- All tests: 1860 checks in 62 runs, all fine (`crash` needed its second try, alone, as it measures time). A whole race in the real page and the change between all four stages are fine, too. The things that can be seen again cost about .2 ms a picture.
+- `dist` is older than this: `npm run release` makes a new one.
+- The car drives differently beside the road, so best times, ghosts and world tables of the arcade car begin anew on all four stages. The old best times stay in the browser under their old names (`.arcade2`), nobody reads them any more.

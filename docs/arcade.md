@@ -8,7 +8,7 @@
 * **Throttle again as soon as the nose points out.** The driven wheels dig in, the car holds almost a fifth more than when it only rolls, and pulls itself out of the bend. What the brakes have left comes on top.
 * **Too fast is too fast.** Throttle in a bend that is too tight for the speed pushes the nose wide. The bar at the bottom says so.
 * **Handbrake** for the hairpin: brake, turn in, one short pull (a fifth of a second to half a second), throttle. The tail comes round by about 45°, the car holds more and follows the road until the bend opens, so brake less than without it. Let go of it, throttle to the floor at once, and take the stick back a little: while the tail is out, the throttle pulls and pushes the car to where its nose points. "Handbrake turn" at the bottom of the picture says that the pull counted; without these words nothing of this happens. Held longer it is only a brake, and in every other bend of this stage it costs time. The foot brake alone never throws the tail out.
-* **The grass** makes the tyres dirty: half the grip out there, less grip and less drive for almost two seconds afterwards.
+* **The grass** makes the tyres dirty: half the grip out there, less grip and less drive for almost two seconds afterwards. Something soft leans the car back to the road, but it is no wall: over the edge at 130 km/h and 9° costs next to nothing in the first second.
 
 The bar at the bottom of the picture shows both halves, brake and throttle, and what they add to the grip at this moment.
 
@@ -36,18 +36,18 @@ And the whole stage, driven by people made of code who see late and make mistake
 
 | | |
 |---|---|
-| brakes into the bends, on a pad | 40.4 s |
+| brakes into the bends, on a pad | 40.1 s |
 | the same with keys | 40.9 s |
-| brakes before the bends | 41.4 s |
+| brakes before the bends | 41.3 s |
 | beginner: slow reactions, misjudges speeds | 42.5 s |
 | lifts through every bend | 43.6 s |
-| both pedals at once | 44.7 s |
-| never brakes, only lifts | 45.5 s |
-| flat out, pad; keys | 46.3 s; 46.0 s |
-| handbrake instead of the brake | 46.7 s |
-| flat out with the handbrake | 57.0 s |
-| the first one, with one pull at the hairpin | 39.9 s |
-| the first one, with a pull in every bend | 48.1 s |
+| both pedals at once | 48.7 s |
+| never brakes, only lifts | 44.4 s |
+| flat out, pad; keys | 52.5 s; 44.9 s |
+| handbrake instead of the brake | 44.1 s |
+| flat out with the handbrake | 55.9 s |
+| the first one, with one pull at the hairpin | 39.6 s |
+| the first one, with a pull in every bend | 47.3 s |
 
 **The handbrake** in the three tight bends, the best that a search could find (brake and throttle points, moment of the pull, .35 s long; `pull` in the test, another entry speed than in the table above):
 
@@ -64,7 +64,7 @@ The perfect line is one thing, people are another. Eighteen of them through the 
 Tricks that used to work, and what stopped them:
 
 * *Weaving on a straight* gave the grip and pull of a bend. The pull is only there where the road itself bends (at first it looked at the way back to the middle of the road, and somebody who weaves always has one); the best weave is worth .01 s now.
-* *The soft wall as a brake.* Whoever let it catch him was faster than whoever braked. That is what the dirty tyres are for.
+* *The soft wall as a brake.* Whoever let it catch him was faster than whoever braked. That is what the dirty tyres are for. For a while the wall itself braked as well, with more than 1 g, and that felt like hitting something; the dirty tyres are enough.
 * *Both pedals.* The brake takes the drive away.
 * *Stab the brake and boost* on a straight. The boost gives back less than the brakes took; the more often, the slower.
 
@@ -80,6 +80,15 @@ Tricks that used to work, and what stopped them:
 * **hook, drive**, m/s²: while a hairpin pull counts (`whip` runs) and for up to 1.2 s after it, `hook` turns the way of the car towards its nose without making it slower, and `drive` pushes along the nose: 14.5 is one and a half g more than the engine gives, and takes .3 s off the hairpin. Both need the throttle and no brake, and both go with the angle: at 40 the hook gives 2 g at 33°, 1 g at 20° and nothing below 10°, so it is over after about .7 s. A pull longer than `tug` ends `whip`, and the hook fades from then on, even while the lever is still held. Bends in which the handbrake does not count stay as they are to the last digit, because nothing of this runs there. More than 40 brings nothing reliable: 80 is quicker in some lines, slower in others, and hardly stays on the road. F10 → Handbrake → *Slide: grip to the nose*, *Slide: push out*.
 * **Angle.** A soft spring between the nose and the angle that is asked for (`hold`, `calm`). It lets go slowly while the stick still holds the bend (`back`): it used to snap back after the handbrake.
 * **Help.** With the stick let go the car takes part of the bend by itself (`road`). Where a mistake would lead off the road within half a second, a part of it is taken away (`edge`). Neither can do more than the grip that is there.
+* **Beside the road** something leans against the car (`guide`, m/s² per metre and for every m/s to the outside). It begins `verge` metres after the edge, grows to its full force over `ease` metres, and takes only `rub` of its push from the speed. The numbers are measured on a bare road with grass beside it (`edge` in the test), foot down, in the first second after the edge:
+
+| over the edge at | speed lost, before → now | hardest braking in a tenth of a second |
+|---|---|---|
+| 100 km/h, 9° | gains 3 → gains 9 km/h | .5 → 0 g |
+| 130 km/h, 9° | 10 → gains 3 km/h | 1.4 → .1 g |
+| 160 km/h, 9° | 23 → 4 km/h | 2.2 → .5 g |
+| 130 km/h, 14° | 35 → 7 km/h | 3.2 → .8 g |
+
 * **Exit boost.** `saved` is what the brakes took, `keep` how long it stays; the button turns it into `kick`, one push that fades within `kickTime`. It does not push beyond the top speed.
 
 The rules for the brake and the exit come from a racing game with hovering ships ("brake plant", "boost kick").
@@ -100,6 +109,8 @@ F10 shows Weight, Body, Handbrake, Exit boost (when it is on), Road, and Grip an
 | more, or less, reward for the handbrake in the hairpin | Handbrake → *More grip* |
 | the car darts to the inside after the handbrake | Handbrake → *Slide: grip to the nose* down: 20 is as quick and forgives much more |
 | the car pushes itself out of the hairpin harder, or less | Handbrake → *Slide: push out* |
+| the edge of the road holds the car more, or less | Road → *Soft wall* |
+| leaving the road costs more, or less | Road → *Speed lost at the wall*; above 40 % it feels like hitting something |
 | the handbrake helps in wider bends, too | Handbrake → *Tight means* up: the next bends have 61 m and 66 m |
 | a bigger jump out of the bend | Exit boost → *Push*, *Nose up* up |
 

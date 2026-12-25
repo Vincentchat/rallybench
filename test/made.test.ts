@@ -7,7 +7,7 @@
  *  Parts: fresh road stand people replay apart server.      What only one stage has: climb.test.ts */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
-import { loadTrack, f } from './physics.lib.ts';
+import { loadTrack, f } from './physics.lib.ts'; import { wideTrack } from './race.track.ts'; import { parsePack } from '../src/core/pack.ts';
 import { ARCADE_STYLES, SIM_STYLES, STYLES, ULTRA_STYLES, planFor } from './physics.drivers.ts';
 import { playGame, watchReplay } from './physics.replay.ts';
 import { Plan, BRISK, WILD } from '../src/physics/ai.ts';
@@ -32,11 +32,16 @@ for (const id of named.length ? named : Object.keys(MADE)) {
     ok('so was its entry in the game', node('pipeline/builder/entry.mjs', 'check=1'), 'else: npm run stage NAME entry'); ok('and the drawing on the page of stages', node('pipeline/builder/lines.mjs', 'check=1'), 'else: npm run stage NAME lines');
   });
 
-  await part('road', 'what the stage is made of', () => {
+  await part('road', 'what the stage is made of', async () => {
     ok('the road knows its stage', track.stage === Q && track.length === Q.length, `${track.length} m`); let steep = 0, worst = 0; for (let s = Q.start; s < Q.finish; s += .5) { const p = track.sample(s); steep = Math.max(steep, Math.abs(p.slope)); const q = track.project(p.x, p.y, s + 2); worst = Math.max(worst, Math.hypot(q.s - s, q.d)); } range('steepest place', steep * 100, 0, 17, '%', 1); range('a place on the road finds itself again', worst, 0, .1, 'm', 3);
     // whoever is lost asks without knowing where he was
     let lost = 0; for (let s = 5; s < track.length - 5; s += 7) for (const d of [-3, 0, 3]) { const p = track.toWorld(s, d), q = track.project(p.x, p.y, NaN); lost = Math.max(lost, Math.hypot(q.s - s, q.d - d)); } range('  also without a hint', lost, 0, 1.5, 'm', 2);
-    const near: any[] = []; let blocked = ''; for (let s = 5; s < track.length - 5; s += 1) for (const d of [-1.6, 0, 1.6]) { if (s < 9 || s > track.length - 9) continue; const p = track.toWorld(s, d); for (const q of track.solidsNear(p.x, p.y, .3, near)) if (q.top > p.z + .05) blocked ||= `${q.type} at ${s} m, ${d}`; } ok('nothing stands on the road', !blocked, blocked);
+    // on a circuit the culverts once lay in the lane, 4 m from the middle of a road that is 13 m wide: so every metre from edge to edge is looked at. (At 7 m from both ends a pile of timber closes the road on purpose)
+    const near: any[] = []; for (const [name, T] of [['', track], ...(Q.width ? [] : [[' of the races', await wideTrack(id)]])] as any[]) { let blocked = ''; for (let s = T.loop ? 0 : 11; s < T.length - (T.loop ? 0 : 11); s++) { const e = T.sample(s); for (let d = -e.edgeL + .3; d < e.edgeR - .2; d += .5) { const p = T.toWorld(s, d); for (const q of T.solidsNear(p.x, p.y, .3, near)) if (q.top > p.z + .05) blocked ||= `${q.type} at ${s} m, ${d.toFixed(1)}`; } } ok(`nothing stands on the road${name}`, !blocked, blocked); }
+    // Trollkleiva and Granlia once had 750 stones that stopped every car and that nobody could see: a sign without a direction had taken everything around it out of the picture
+    const props = parsePack(new Uint8Array(fs.readFileSync(path.join(root, 'public/assets', id, 'props.pack')))), pc: any = await props.get('pieces'), N = props.meta.nodes, nowhere = N.filter((n: any) => ![...n.lo, ...n.size].every((x: any) => typeof x === 'number' && Number.isFinite(x))), at = (x: number, y: number) => N.some((n: any) => x > n.lo[0] - .5 && x < n.lo[0] + n.size[0] + .5 && y > n.lo[1] - .5 && y < n.lo[1] + n.size[1] + .5); ok('all things beside the road have a place in the picture', N.length > 0 && !nowhere.length, `${N.length - nowhere.length} of ${N.length} stretches`);
+    const pieces = new Map<number, number>(); let apart = 0; for (let i = 0; i < pc.length / 12; i++) { const q = track.solids[Math.round(pc[i * 12 + 3])]; pieces.set(q?.index, i); if (!q || q.type !== props.meta.pieceTypes[pc[i * 12 + 4]] || !(Math.hypot(q.x - pc[i * 12], q.y - pc[i * 12 + 1]) < .02)) apart++; } ok('  what falls is where one sees it', pieces.size > 50 && !apart, `${pieces.size} pieces`);
+    const unseen = track.solids.filter((q: any) => (q.kind === 'breaks' && !pieces.has(q.index)) || (['stack', 'culvert'].includes(q.type) && !at(q.x, q.y))); ok('  and nothing stops a car that one does not see', !unseen.length, unseen.length ? `${unseen.length}, the first: ${unseen[0].type}` : '');
     let lo = 1, hi = 0; for (let s = Q.start; s < Q.finish; s += 2) { const o = track.sample(s).open; lo = Math.min(lo, o); hi = Math.max(hi, o); } ok('the sound knows how open it is', lo >= 0 && hi <= 1, `${lo.toFixed(2)} … ${hi.toFixed(2)}`);
   });
 

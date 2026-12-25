@@ -16,7 +16,7 @@ const SPLIT = {
 /** Parts that only print something for the docs. */
 const PRINTS = ['table'];
 /** These measure how much time something needs: when they fail among the others they are asked once more, alone, and that answer counts. Both are printed. */
-const TIMED = ['bangs', 'voice', 'leaks', 'crash', 'eight race'];
+const TIMED = ['bangs', 'voice', 'leaks', 'crash', 'eight race', 'rooms'];
 /** Seconds that a run has needed, the longest first: so nobody waits for a long one at the end. Only the order depends on it. */
 const LONG = { arcade: 84, crash: 64, made: 37, duel: 36, body: 35, handling: 31, 'duel agree gaps': 31, physics: 30, climb: 27, bangs: 25, 'duel drive': 22, 'duel hits': 19, 'duel cars same': 18, rooms: 17, damage: 15, scores: 13, stages: 11 };
 

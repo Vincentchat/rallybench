@@ -25,11 +25,11 @@ const KINDS: Kind[] = ['opaque', 'thin', 'tape', 'wire'], ROW = 16, PIECE = 12;
 
 // ---------------------------------------------------------------- flight of things that were hit
 const HZ = 240, PER = 4, G = 9.81;                                         // steps per second, steps per stored picture
-/** Centre of mass (share of the height), corners: across in half widths, up in heights; thickness in metres; braking by the air per metre at right angles to the wind. */
-interface Body { mid: number; corners: [number, number][]; thick?: number; air: number }
+/** Centre of mass (share of the height), corners: across in half widths, up in heights; thickness in metres; braking by the air per metre at right angles to the wind; share of the push that something heavy takes: it tumbles low to the side and never goes over the bonnet. */
+interface Body { mid: number; corners: [number, number][]; thick?: number; air: number; heavy?: number }
 const BODY: Record<string, Body> = {
   post: { mid: .5, corners: [[-1, -.05], [1, -.05], [-1, 1], [1, 1]], thick: .0175, air: .035 }, board: { mid: .68, corners: [[-.65, -.12], [.65, -.12], [-1, .61], [1, .61], [-1, 1], [1, 1]], thick: .01, air: .045 },
-  sign: { mid: .68, corners: [[0, -.06], [-1, .735], [1, .735], [-.5, 1.02], [.5, 1.02]], thick: .03, air: .022 }, pole: { mid: .5, corners: [[0, -.06], [0, 1]], air: .05 }, fence: { mid: .5, corners: [[0, -.09], [0, 1]], air: .018 }, tape: { mid: .5, corners: [[0, -.08], [0, 1]], air: .05 },
+  sign: { mid: .68, corners: [[0, -.06], [-1, .735], [1, .735], [-.5, 1.02], [.5, 1.02]], thick: .03, air: .022 }, pole: { mid: .5, corners: [[0, -.06], [0, 1]], air: .05 }, fence: { mid: .5, corners: [[0, -.09], [0, 1]], air: .018 }, stone: { mid: .42, corners: [[-1, -.25], [1, -.25], [-1, .95], [1, .95]], thick: .12, air: .002, heavy: .45 }, tape: { mid: .5, corners: [[0, -.08], [0, 1]], air: .05 },
 };
 /** Car seen from the side: place along it and height of its upper edge, from the nose to the tail. */
 const HULL = [[2.02, .60], [1.86, .72], [.85, .97], [.15, 1.40], [-1.1, 1.42], [-1.6, 1.06], [-1.95, .95]], WIDE = .86;
@@ -42,14 +42,14 @@ export interface CarAt { x: number; y: number; z: number; yaw: number; v: V3; ag
 export class Flight {
   /** foot x y z and turn (quaternion), 60 times a second */
   private f: number[] = []; private n = 0; done = false;
-  private c: number[]; private q = [0, 0, 0, 1]; private v = [0, 0, 0]; private w = [0, 0, 0]; private R = [1, 0, 0, 0, 1, 0, 0, 0, 1]; private B: number[][]; private spots: number[][] = []; private axes: number[][]; private inv: number[]; private mid: number[]; private r: number; private air: number; private reach: number; private step = 0; private still = 0; private hint = NaN; private sd = { s: 0, d: 0 };
+  private c: number[]; private q = [0, 0, 0, 1]; private v = [0, 0, 0]; private w = [0, 0, 0]; private R = [1, 0, 0, 0, 1, 0, 0, 0, 1]; private B: number[][]; private spots: number[][] = []; private axes: number[][]; private inv: number[]; private mid: number[]; private r: number; private air: number; private heavy: number; private reach: number; private step = 0; private still = 0; private hint = NaN; private sd = { s: 0, d: 0 };
 
   constructor(readonly piece: Piece, readonly hit: Hit, public car: CarAt, private track: Track | null) {
-    const p = piece, H = p.height, b = BODY[p.type] ?? BODY.pole, up = p.top.map(x => x / H), s = p.side, W = p.half, spot = (a: number, h: number) => [0, 1, 2].map(k => s[k] * a * W + p.top[k] * (h - b.mid)); this.r = b.thick ?? W; this.air = b.air; this.reach = H + 2.6; this.mid = p.top.map(x => x * b.mid); this.c = [p.x + this.mid[0], p.y + this.mid[1], p.z + this.mid[2]];
+    const p = piece, H = p.height, b = BODY[p.type] ?? BODY.pole, up = p.top.map(x => x / H), s = p.side, W = p.half, spot = (a: number, h: number) => [0, 1, 2].map(k => s[k] * a * W + p.top[k] * (h - b.mid)); this.r = b.thick ?? W; this.air = b.air; this.heavy = b.heavy ?? 0; this.reach = H + 2.6; this.mid = p.top.map(x => x * b.mid); this.c = [p.x + this.mid[0], p.y + this.mid[1], p.z + this.mid[2]];
     this.B = b.corners.map(([a, h]) => spot(a, h)); this.spots = [...this.B, ...[.12, .24, .36, .48, .6, .72, .86].map(h => spot(0, h))]; const n = cross(up, s), wide = W > .1 ? W * W / 3 : 0; this.axes = [s, n, up]; this.inv = [12 / (H * H), 1 / (H * H / 12 + wide), 1 / (wide + .0025)];
     // the push of the body work: at the height of the bumper, away from the nearest point of the car
     const v = hit.v, sy = Math.sin(car.yaw), cy = Math.cos(car.yaw), dx = p.x - car.x, dy = p.y - car.y, lx = dx * cy - dy * sy, ly = dx * sy + dy * cy, ex = lx - clamp(lx, -.42, .42), ey = ly - clamp(ly, -1.45, 1.6), l = len(ex, ey) || 1, speed = len(v[0], v[1]) || 1; let nx = (ex * cy + ey * sy) / l, ny = (-ex * sy + ey * cy) / l;
-    if (nx * v[0] + ny * v[1] < .15 * speed) { nx = nx * .5 + v[0] / speed; ny = ny * .5 + v[1] / speed; } const m = len(nx, ny, .16), N = [nx / m, ny / m, .16 / m], at = [0, 1, 2].map(k => up[k] * (.44 - H * b.mid)); this.push(at, N, Math.max(v[0] * N[0] + v[1] * N[1], 1) * 1.12); this.keep();
+    if (nx * v[0] + ny * v[1] < .15 * speed) { nx = nx * .5 + v[0] / speed; ny = ny * .5 + v[1] / speed; } const rise = this.heavy ? .03 : .16, m = len(nx, ny, rise), N = [nx / m, ny / m, rise / m], at = [0, 1, 2].map(k => up[k] * (.44 - H * b.mid)); this.push(at, N, Math.max(v[0] * N[0] + v[1] * N[1], 1) * 1.12 * (b.heavy ?? 1)); this.keep();
   }
 
   /** Change the speed of the body point at (seen from the centre of mass) along n by dv. */
@@ -67,7 +67,7 @@ export class Flight {
   private advance() {
     const dt = 1 / HZ, v = this.v, w = this.w, c = this.c, age = this.step++ * dt, speed = len(v[0], v[1], v[2]), long = this.world(this.axes[2]), across = speed > .1 ? Math.sqrt(Math.max(0, 1 - (dot(long, v) / speed) ** 2)) : 1, air = Math.exp(-(.05 + this.air * speed * (.25 + .75 * across)) * dt), slow = Math.exp(-(.3 + this.air * (speed + .4 * len(w[0], w[1], w[2]))) * dt); v[2] -= G * dt; for (let i = 0; i < 3; i++) { v[i] *= air; w[i] *= slow; c[i] += v[i] * dt; }
     const q = this.q, h = dt / 2, [x, y, z, s] = q; q[0] += h * (w[0] * s + w[1] * z - w[2] * y); q[1] += h * (w[1] * s + w[2] * x - w[0] * z); q[2] += h * (w[2] * s + w[0] * y - w[1] * x); q[3] -= h * (w[0] * x + w[1] * y + w[2] * z); const l = 1 / Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (let i = 0; i < 4; i++) q[i] *= l; this.R = matrix(q);
-    this.bump(age); let deep = 0, touch = 0, fast = 0; for (const b of this.B) { const at = this.world(b), g = this.ground(c[0] + at[0], c[1] + at[1]) + this.r - c[2] - at[2]; if (g > 0) { this.touch(at, [0, 0, 1], [0, 0, 0], .28, .6); deep = Math.max(deep, g); touch++; } const e = cross(w, at); fast = Math.max(fast, len(v[0] + e[0], v[1] + e[1], v[2] + e[2])); }
+    this.bump(age); if (this.heavy) { v[2] = Math.min(v[2], 1.6); const o = Math.min(1, 9 / Math.max(len(w[0], w[1], w[2]), 1e-6)); for (let i = 0; i < 3; i++) w[i] *= o; } let deep = 0, touch = 0, fast = 0; for (const b of this.B) { const at = this.world(b), g = this.ground(c[0] + at[0], c[1] + at[1]) + this.r - c[2] - at[2]; if (g > 0) { this.touch(at, [0, 0, 1], [0, 0, 0], .28, .6); deep = Math.max(deep, g); touch++; } const e = cross(w, at); fast = Math.max(fast, len(v[0] + e[0], v[1] + e[1], v[2] + e[2])); }
     // lying in the grass it stops soon; as long as it stands on its foot nothing holds it
     const lies = Math.abs(long[2]) < .55; if (touch) { c[2] += Math.min(deep * .5, .08); if (lies) { const a = Math.exp(-(1.5 + age) * dt), o = Math.exp(-(4 + 2 * age) * dt); for (let i = 0; i < 3; i++) { v[i] *= a; w[i] *= o; } } else if (long[2] > .97 && len(w[0], w[1]) < .5) { const u = this.hit.v, k = .6 * dt / Math.max(len(u[0], u[1]), 1); w[0] -= u[1] * k * 4; w[1] += u[0] * k * 4; } }
     this.still = touch && lies && fast < .3 ? this.still + dt : 0; if (this.still > .3) for (let i = 0; i < 3; i++) { v[i] *= .9; w[i] *= .9; } if (this.still > .4 || age > 9) this.done = true;
@@ -78,6 +78,7 @@ export class Flight {
     for (const b of this.spots) {
       const at = this.world(b), dx = c[0] + at[0] - x, dy = c[1] + at[1] - y, lx = dx * cy - dy * sy, ly = dx * sy + dy * cy, lz = c[2] + at[2] - z; if (Math.abs(lx) > WIDE || ly >= HULL[0][0] || ly <= HULL[6][0] || lz < .16) continue;
       let i = 0; while (ly < HULL[i + 1][0]) i++; const [a0, h0] = HULL[i], [a1, h1] = HULL[i + 1], slope = (h1 - h0) / (a0 - a1), m = 1 / len(1, slope), over = (h0 + slope * (a0 - ly) + this.r - lz) * m, front = HULL[0][0] - ly, flank = WIDE - Math.abs(lx); if (over <= 0) continue;
+      if (this.heavy) { const e = lx < 0 ? -1 : 1, k = this.heavy; this.touch(at, [cy * e, -sy * e, 0], [V[0] * k, V[1] * k, 0], 0, .1); const m = Math.min(flank, .05); c[0] += cy * e * m; c[1] -= sy * e * m; continue; }
       let n: number[], deep: number; if (over < front * 1.5 && over < flank * 1.5) { const a = .3 * lx / WIDE, f = slope * m, u = 1 / len(1, a); n = [(sy * f + cy * a) * u, (cy * f - sy * a) * u, m * u]; deep = over; } else if (front < flank) { n = [sy, cy, 0]; deep = front; } else { const e = lx < 0 ? -1 : 1; n = [cy * e, -sy * e, 0]; deep = flank; } this.touch(at, n, V, .2, .1); held = true; deep = Math.min(deep, .12); for (let j = 0; j < 3; j++) c[j] += n[j] * deep;
     }
     // nothing rides on the car for long: it slides off to the nearer side

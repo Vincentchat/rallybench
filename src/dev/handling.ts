@@ -73,6 +73,7 @@ export const GROUPS: Group[] = [
     one('arcade.guide', 'Soft wall', 'm/s²', 0, 60, 1, 'Per metre beside the road. 0: nothing holds you.'),
     one('arcade.rub', 'Speed lost at the wall', '%', 0, 200, 5, 'Higher: whoever does not brake is slow.', 100),
     one('arcade.verge', 'Room beside the road', 'm', -1, 3, .05, 'From the edge of the road to the soft wall.'),
+    one('arcade.ease', 'Soft wall begins gently', 'm', .05, 2, .05, 'Over so many metres it grows to its full force.'),
     one('arcade.edge', 'Help at the edge', '%', 0, 100, 5, 'Share of a mistake that is taken away when it would lead off the road.', 100),
     one('arcade.mud', 'Dirty tyres: less grip', '%', 0, 70, 1, 'After a trip into the grass.', 100),
     one('arcade.bog', 'Dirty tyres: less drive', '%', 0, 100, 5, 'The same for the engine.', 100),

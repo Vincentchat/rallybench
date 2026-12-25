@@ -1,15 +1,14 @@
 // props.pack: signs, posts, poles, tape, timber of the first stage, put up again along the road, and rows of granite stones where the road falls away.
 //   node --experimental-strip-types pipeline/builder/props.mjs stage=NAME      after terrain.mjs and scatter.mjs; leaves solids_props.json for track.mjs
 import fs from 'node:fs'; import path from 'node:path'; import { BUILD, OUT, RECIPE, clamp, load, log, noise, oct, pack, random, saveJson, snorm, writePack } from './lib.mjs';
-import { LOOP, ROAD, between, headAt, kAt, lap, widen, xy } from './road.mjs'; import { BLOCKS, OLD, drop, edgeAt, ground } from './terrain.mjs'; import { shotsOf, stopOf } from './shots.mjs';
+import { LOOP, MORE, ROAD, between, headAt, kAt, lap, widen, xy } from './road.mjs'; import { BLOCKS, OLD, drop, edgeAt, ground } from './terrain.mjs'; import { shotsOf, stopOf } from './shots.mjs';
 const r = random(8401), THINGS = RECIPE.things ?? {}, START = ROAD.start, FINISH = ROAD.finish, TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- the things of the first stage, one by one, seen from their foot: x to the right, y along the road, z up
 const old = pack('stage/props.pack'), M = old.meta, vb = await old.bytes('vb'), wh = await old.bytes('wh'), ib = await old.get('ib'), pc = await old.get('pieces'), V = new DataView(vb.buffer, vb.byteOffset, vb.byteLength), W = new DataView(wh.buffer, wh.byteOffset, wh.byteLength), T0 = pack('stage/track.pack'), S0 = await T0.get('solids'), TYPES = T0.meta.solidTypes, sd = { s: 0, d: 0 };
 const unoct = (x, y) => { let z = 1 - Math.abs(x) - Math.abs(y); if (z < 0) { const a = x; x = (1 - Math.abs(y)) * (a >= 0 ? 1 : -1); y = (1 - Math.abs(a)) * (y >= 0 ? 1 : -1); } const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
-/** Direction of the road of the first stage. Trollkleiva and Granlia were built while a wrong word stood here (.head): all their signs, posts and tape have no direction, and so no place in the picture. Their files stay as they are until somebody decides otherwise;
- *  without the two names in this line, `npm run stage climb` and `npm run stage granlia` put everything up. Piles and culverts then also stand in the way of the cars, so best times of these stages would have to begin anew. */
-const AS_BEFORE = ['climb', 'granlia'].includes(RECIPE.id), headOf = s => AS_BEFORE ? NaN : OLD.sample(s).heading, at = i => i * 20;
+/** Direction of the road of the first stage. */
+const headOf = s => OLD.sample(s).heading, at = i => i * 20;
 /** Triangles that `take(vertex)` accepts, as one model with its foot at X Y Z and the direction h of the road. */
 function model(take, [X, Y, Z], h) {
   const c = Math.cos(h), s = Math.sin(h), turn = (x, y) => [x * c - y * s, x * s + y * c], parts = [];
@@ -26,7 +25,8 @@ const K = { post: [], pole: [], tape: [] }, SIGN = {}; for (let i = 0; i < pc.le
 log('signs:', Object.keys(SIGN).join(' '), '| posts', K.post.length, 'poles', K.pole.length, 'tape', K.tape.length); for (const n of Object.keys(PICTURES)) if (!SIGN[n]) throw new Error('no sign ' + n);
 const STACK = [fixed(512, 518, -9.8, -5.3, 'stack'), fixed(1102.3, 1107.7, 5.5, 10, 'stack')], PIPE = [[75.2, 76.8, -1], [123.2, 124.8, 1], [343.2, 344.8, -1], [397.1, 398.9, 1], [603.3, 604.8, -1], [1047.2, 1048.8, -1], [1141.3, 1142.8, 1], [1185.3, 1186.8, -1]].map(([a, b, e]) => ({ s: (a + b) / 2, d: 4.3 * e, m: fixed(a - .3, b + .3, 4.3 * e - .5, 4.3 * e + .5, 'culvert') }));
 
-// ---------------------------------------------------------------- granite: posts of rough stone, hewn on four sides
+// ---------------------------------------------------------------- granite: posts of rough stone, hewn on four sides. A car knocks them over like a post, only that they are heavier (track.mjs): they stand where every car touches them that has two wheels in the grass
+const PIECES = [...M.pieceTypes, 'stone'];
 function stone(k) {
   const q = random(900 + k), w = q.range(.135, .175), t = q.range(.11, .14), H = q.range(.56, .78), LEVEL = 200, parts = []; let skin = [.20, .755, .43, .875];
   for (const lod of [0, 1]) {
@@ -36,7 +36,7 @@ function stone(k) {
     for (let j = 0; j < rings.length; j++) for (let i = 0; i <= around; i++) { const [n, g] = N(j, i % around); one(P[j][i % around], n, g, i); } for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < around; i++) { const a = j * (around + 1) + i, b = a + 1, c = a + around + 1, d = c + 1; tri.push(a, b, d, a, d, c); }
     const top = P[rings.length - 1], m = one([0, 0, top.reduce((a, p) => a + p[2], 0) / around + .012], [0, 0, 1], [1, 0, 0], 3), first = v.length; top.forEach((p, i) => { const c = [p[0], p[1], 0], l = Math.hypot(...c) || 1; one(p, [c[0] / l * .45, c[1] / l * .45, .89], [1, 0, 0], i); }); for (let i = 0; i < around; i++) tri.push(m, first + i, first + (i + 1) % around);
     parts.push({ kind: 'opaque', lod, v, t: tri });
-  } return { type: 'boulder', foot: 0, solids: [[0, 0, .17, H]], body: parts };
+  } return { type: 'stone', typeId: PIECES.indexOf('stone'), foot: 0, half: w, top: [0, 0, H], side: [1, 0, 0], r: .17, over: H, body: parts };
 }
 const STONES = Array.from({ length: 9 }, (_, k) => stone(k));
 
@@ -79,8 +79,8 @@ for (const [s0, n, side, out] of [...(THINGS.tape ?? []).map(([name, from, posts
 // snow poles on both sides, marker posts on the outside of the bends
 for (let s = LOOP ? 0 : 22; s < ROAD.length - (LOOP ? 12 : 16); s += 24) for (const side of [-1, 1]) { const q = s + (side > 0 ? 0 : 3) + r.range(-.6, .6); if (inPin(q, 3) || !free(q, side, .5)) continue; put(any(K.pole), q, side * (edge(q, side) + .98 + r.range(-.05, .08)), { lean: [r.normal(0, .02), r.normal(0, .02)] }); hold(q, side, .4); }
 for (let s = LOOP ? 6 : 34; s < ROAD.length - (LOOP ? 0 : 20); s += 12) { const k = kAt(s); if (Math.abs(k) < 1 / 260 || inPin(s, 8)) continue; const side = k > 0 ? -1 : 1; if (!free(s, side, .8)) continue; put(any(K.post), s, side * (edge(s, side) + .82)); hold(s, side, .4); }
-// pipes under the road, where the lent stretch has one
-for (const p of PIPE) BLOCKS.forEach(([s0, o, m]) => { const s = s0 + p.s - o, d = p.d * m; if (p.s < o + 9 || p.s > o + 39 || inPin(s, 18) || drop(s, Math.sign(d)) > .12) return; put(p.m, s, d, { mirror: m < 0 }); });
+// pipes under the road, where the lent stretch has one: their ends lie in the ditch, on a wide road further out
+for (const p of PIPE) BLOCKS.forEach(([s0, o, m]) => { const s = s0 + p.s - o, d = (p.d + Math.sign(p.d) * MORE) * m; if (p.s < o + 9 || p.s > o + 39 || inPin(s, 18) || drop(s, Math.sign(d)) > .12) return; put(p.m, s, d, { mirror: m < 0 }); });
 // timber: one pile at each end closes the road (a circuit has no ends), others wait for the lorry
 const blocked = (x, y, R) => { for (let i = 0; i < trees.length; i += 6) if (Math.hypot(trees[i] - x, trees[i + 1] - y) < R) return true; return false; };
 for (const [s, k] of LOOP ? [] : [[7, 0], [ROAD.length - 7, 1]]) for (const side of [-1, 1]) put(STACK[(k + (side > 0 ? 1 : 0)) % 2], s + side * .25, side * 2.38, { yaw: headAt(s) + Math.PI / 2 + side * .03, name: 'pile across' });
@@ -89,7 +89,7 @@ for (const [near, side] of THINGS.piles ?? []) { let done = false; for (let q = 
 // ---------------------------------------------------------------- writing
 const verts = [], idx = [], out = []; let nv = 0;
 for (const n of [...nodes.keys()].sort((a, b) => a - b)) {
-  const N = nodes.get(n), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const b of N.values()) for (const v of b.v) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v.p[k]); hi[k] = Math.max(hi[k], v.p[k]); } const size = lo.map((a, k) => Math.max(hi[k] - a, .01)), draws = [];
+  const N = nodes.get(n), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const b of N.values()) for (const v of b.v) for (let k = 0; k < 3; k++) { /* one place that is no number takes everything within 50 m out of the picture, and all of it still stops a car */ if (!Number.isFinite(v.p[k])) throw new Error(`a thing near ${n * NODE} m has no place`); lo[k] = Math.min(lo[k], v.p[k]); hi[k] = Math.max(hi[k], v.p[k]); } const size = lo.map((a, k) => Math.max(hi[k] - a, .01)), draws = [];
   for (const b of N.values()) { const used = new Map(), first = idx.length; for (const i of b.t) { let j = used.get(i); if (j === undefined) { used.set(i, j = nv++); verts.push([b.v[i], lo, size]); } idx.push(j); } draws.push({ kind: b.kind, lod: b.lod, first, count: idx.length - first }); } out.push({ name: `s${n * NODE}`, lo, size, draws });
 }
 const B = new ArrayBuffer(nv * 20), H = new ArrayBuffer(nv * 8), D = new DataView(B), E = new DataView(H); verts.forEach(([v, lo, size], i) => {
@@ -98,4 +98,4 @@ const B = new ArrayBuffer(nv * 20), H = new ArrayBuffer(nv * 8), D = new DataVie
 });
 const PC = new Float32Array(pieces.length * 12); pieces.forEach((p, i) => PC.set([p.X, p.Y, p.Z, p.solid, p.type, p.half, ...p.top, ...p.side], i * 12)); if (pieces.length > 1022) throw new Error('too many pieces');
 saveJson('solids_props.json', solids); log(JSON.stringify(count), '| pieces', pieces.length, 'solids', solids.length, 'vertices', nv, 'triangles', idx.length / 3, 'nodes', out.length);
-writePack(path.join(OUT, 'props.pack'), { nodes: out, atlas: M.atlas, lodDistance: M.lodDistance, wireDistance: M.wireDistance, pieceTypes: M.pieceTypes }, { vb: [new Uint8Array(B), [nv, 20], 'vertex'], wh: [new Uint8Array(H), [nv, 8], 'vertex'], ib: [Uint32Array.from(idx), [idx.length], 'index'], pieces: [PC, [pieces.length, 12]] }); void fs; void BUILD; void widen;
+writePack(path.join(OUT, 'props.pack'), { nodes: out, atlas: M.atlas, lodDistance: M.lodDistance, wireDistance: M.wireDistance, pieceTypes: PIECES }, { vb: [new Uint8Array(B), [nv, 20], 'vertex'], wh: [new Uint8Array(H), [nv, 8], 'vertex'], ib: [Uint32Array.from(idx), [idx.length], 'index'], pieces: [PC, [pieces.length, 12]] }); void fs; void BUILD; void widen;

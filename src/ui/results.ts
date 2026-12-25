@@ -7,7 +7,7 @@ import { clock, delta, speed, type Units } from './format';
 export interface Entry { time: number; splits: number[]; penalties: number; topSpeed: number; gearbox: 'auto' | 'manual'; date: number; name?: string; help?: number }
 const KEY = 'trollvei84.times', MAX = 10;
 /** Every stage has lists of its own, and the other cars too, with a name behind that of the stage. (Ultra arcade was called Arcade first.) */
-const place = (q: Stage, d: Driving) => KEY + q.key + { normal: '', simulation: '.sim', ultra: '.arcade', arcade: '.arcade2', boost: '.arcade2b' }[d];
+const place = (q: Stage, d: Driving) => KEY + q.key + { normal: '', simulation: '.sim', ultra: '.arcade', arcade: '.arcade3', boost: '.arcade3b' }[d];
 export const kindName = (d: Driving) => ({ normal: 'Normal', simulation: 'Simulation', arcade: 'Arcade', boost: 'Arcade + exit boost', ultra: 'Ultra arcade' })[d];
 /** The name of a car that players do not have, else nothing. */
 export const otherKind = (d: Driving) => d === carFor(DEFAULT_SETTINGS) ? '' : kindName(d);

@@ -105,7 +105,7 @@ Name, title sign, icons, texts. The code is MIT and the assets are CC BY 4.0: th
 
 **Built (December 2026):** up to eight cars in Single race and Rally cup, with places, laps, dents and a replay of all; the rallycross circuit *Elgring*, 960 m round and 13 m wide; bots in four levels who look ahead, overtake and leave room. The race itself needs no picture (`src/game/field.ts`): the same code drives it in the game, in the tests and on the server. How it was planned and what came of it: [night plan](docs/night-plan.md), [night log](docs/night-log.md).
 
-**Open:** with seven rivals a picture takes 14 to 19 ms at High in full size, so the game makes the inside of the picture smaller; signs and posts of Trollkleiva and Granlia cannot be seen (see the log, step 2).
+**Open:** with seven rivals a picture takes 14 to 19 ms at High in full size, so the game makes the inside of the picture smaller.
 
 ### 6. Cars as mods
 
