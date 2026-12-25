@@ -20,7 +20,7 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 | **First PC** (Fab library, Unreal 5.9, Blender 5.3) | 5 repairs (**done**), 8 summer, later 10 and 11 | needs models from Fab |
 | **Other computer** | **next:** 6 wind, 7 rain, then 9 thunderstorm | needs no Megascans, only shaders and one small simulation in Blender |
 
-Step 5 is in `main`, so the other computer begins there. Steps 6 and 8b both change `place()` in `scatter.wgsl`. If both computers work at the same time, each gets a branch of its own, and the first one that is done goes into `main` before the other goes on.
+**Both work at the same time** (decided on 25 December 2026): the first PC on `main`, the other computer on a branch of its own that starts from `main`. Steps 6 and 8b both change `place()` in `scatter.wgsl`, so 8b waits until the wind is in `main`.
 
 ## Order of work
 
@@ -32,9 +32,9 @@ Step 5 is in `main`, so the other computer begins there. Steps 6 and 8b both cha
 | 8 | **A second theme: summer** | | |
 | 8a | 50 m of Granlia with new models, a reference in Cycles | Blender, Unreal for some trees | game, Cycles and difference on one sheet |
 | 8b | Shade inside the grass | shader, one small map per stage | bright to dark in near grass at least 50 : 1 in the sun (today 21, his 79) |
-| 8c | Dense meadow, and ground that looks like grass from afar | builder, shader | no bare ground up to 60 m in the camera `grass`, no visible edge behind that |
-| 8d | One palette for all plants | data, a bake | grass has a hue of 70 to 90° (today 48 to 56°) |
-| 8e | Sky from a photo, daylight, tone | a sky, a bake | the day looks as real as the evening |
+| 8c | Dense meadow (**built** on Granlia), and ground that looks like grass from afar | builder, shader | no bare ground up to 60 m in the camera `grass`, no visible edge behind that |
+| 8d | One palette for all plants (**built** for today's plants) | shader, a bake | grass has a hue of 70 to 90° (today 48 to 56°) |
+| 8e | Sky from a photo (**built**, on Granlia), daylight, tone | a sky, a bake | the day looks as real as the evening |
 | 9 | **Thunderstorm**, the top level: huge dark sky, lightning, thunder | 6, 7, a sky of its own, sounds of thunder | [weather.md](weather.md#9-storm) |
 | 10 | **Wide view**: forest on far hills | builder, shader | a stage with an open valley, nothing pops |
 | 11 | **Everywhere**: the theme on all stages, softer changes of the trees | time for bakes | all stages pass their tests |
@@ -46,7 +46,7 @@ Step 5 is in `main`, so the other computer begins there. Steps 6 and 8b both cha
 
 ### What was built
 
-Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or one by one: stones, fallen wood, log stacks, leaves, ferns, bark of trees. New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
+Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or one by one: stones, fallen wood, log stacks, leaves, ferns, bark of trees, and in summer the [meadow](#8c-dense-meadow). New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
 
 | | Made of |
 | --- | --- |
@@ -174,6 +174,8 @@ Two things to read from it: our grass lacks the dark, not the bright; and his di
 
 ## 8. A second theme: summer
 
+**A Nordic summer** (decided by Vincent on 25 December 2026): our birches, rowans, spruces and pines stay and turn green, no new tree models. Order: the sky, the green, the meadow; all three are built on Granlia.
+
 **What a theme is:** plants, their mixture, ground, colours, light and sky. The road, the land, the trunks and the stage stay. The autumn is the first theme and does not change.
 
 * `src/world/themes.ts`: name, plant pack, mixture (`FLOOR` of `scatter.mjs` per theme), textures of the ground, palette, its light sets.
@@ -181,20 +183,74 @@ Two things to read from it: our grass lacks the dark, not the bright; and his di
 * Menu: one more line in Single race. A stage without the theme does not offer it.
 * **The same trunks at the same places.** Trees, bushes, stumps, boulders and logs stop the car (`solids` in `scatter.mjs`). A theme may exchange the tree, but not its place or how thick it is at the bottom. Otherwise best times and ghosts belong to one theme only.
 
+### The target of the summer
+
+![The game today by day, the green test with the same plants, two targets](pictures/summer/sheet.jpg)
+
+Four places of Granlia by day: `open`, `valley`, `grass`, `cockpit`, in 1920 x 1080 in [pictures/summer](pictures/summer). Each as `now` (the game), `green` (the test below), `sun` and `soft` (targets). The targets were painted over `now` by an image generator (gpt-image-2.6-sunburst); pictures of [Toni Macaroni's forest](https://www.youtube.com/watch?v=uR5EvBWxN14) went along as the reference for greens, depth of the grass and light, not for the place. Road, car, trunks and posts are the same, so they can be laid over each other.
+
+The same cameras in the game. For `grass` it is `s=960 views=walk:-30:-9:1.5:-2.2`, for `cockpit` `s=600 views=cockpit`:
+
+```sh
+node tools/look.mjs places out=shots/summer/new s=520 "views=chase,walk:-20:-5:1.5:-2.2" w=1920 h=1080 quality=ultra scale=1 browsers=1 "more=&stage=granlia&light=day&sun=1&rain=0&fog=.85"
+```
+
+**Measured.** Hue and saturation of the mean colour; middle = light, linear, 1 = white.
+
+| | Today | Green test | Target, sun | Target, soft |
+| --- | --- | --- | --- | --- |
+| Bank in `grass` | 50°, .60, .147 | 71°, .57, .119 | 80°, .64, .078 | 77°, .58, .090 |
+| Trees in `grass` | 47°, .61, .056 | 71°, .53, .052 | 76°, .54, .062 | 78°, .50, .046 |
+| Trees in `open` | 51°, .34, .067 | 98°, .29, .060 | 83°, .35, .101 | 82°, .33, .088 |
+| Plants in `valley` | 49°, .57, .028 | 79°, .52, .025 | 78°, .51, .073 | 78°, .60, .077 |
+| Far hill in `valley` | 206°, .22, .198 | 206°, .22, .200 | 207°, .40, .178 | 203°, .29, .220 |
+
+What one can read from it:
+
+* **The trees stay** (decided). Birch, rowan, spruce and pine in fresh green are a Nordic summer, and that is what the generator painted. So the meadow is the big work, not the trees.
+* **The meadow is missing.** In the target grass stands everywhere, 30 to 80 cm high, up to the edge of the road; clover, seed heads, a few yellow and white flowers. Today there is bare gravel, 1 m wide, and between the bushes a bare, light green patch of ground.
+* **The plants below the road in `valley` have to become three times as bright.** They stand in the shade of the bake there, and little light goes through the leaves.
+* **The far hill** is a forest of its own with clearings, blue but not grey.
+* **Shadows of trees on the road** are what makes the sun in the targets. Ours are baked and may fall elsewhere: compare the place, do not copy it.
+
+**Do not copy:** the generator is softer than his engine. Bright : dark on the bank is 15 there; his meadow has [71 to 79](#in-numbers). For the dark between the blades his numbers count (8b). It also dried the puddles and painted the road darker; that is a matter of the light set, not of the plants.
+
+### The green test
+
+Today's plants, only their colours changed, in a test page. No file of the game was touched. **It gets the hue right in one go, but not the look:** blueberries and lingonberries are flat, cut-out paper leaves in one colour, and in green one sees it at once; moss shines out as a bare patch; the light that leaves and ground throw back is still that of the autumn. Bracken on the bank is smeared in the distance, in the autumn too.
+
+The formula of that test; what the game has now stands in [8d](#8d-one-palette). It keeps the light of a colour and moves warm colours to green; trunks stay as they are, because no light comes through them:
+
+```wgsl
+fn summer(c: vec3f, trans: f32, height: f32, id: u32) -> vec3f {   // colour, light that comes through, height of the plant, its number
+  let L = dot(c, vec3f(.2126, .7152, .0722)); let hi = max(c.r, max(c.g, c.b)); let strong = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-4);
+  let warm = clamp((c.r / max(c.g, 1e-4) - .80) / .7, 0.0, 1.0); let q = hash1(id * 5u + 1u);
+  var leafy = smoothstep(.02, .10, trans) * smoothstep(.12, .35, strong); if (height < 1.3 && hash1(id * 7u + 3u) > .94) { leafy *= .35; }   // a few stay dry
+  let t = select(mix(vec3f(1.0, 1.06, .30), vec3f(.80, 1.13, .30), q), mix(vec3f(.98, 1.07, .26), vec3f(.80, 1.13, .25), q), height < 1.3);
+  return mix(c, mix(t * L * mix(1.0, select(.9, .6, height < 1.3), warm), c, (1 - warm) * .5), leafy);
+}
+fn summer_ground(c: vec3f, bare: f32) -> vec3f {                    // bare = share of gravel and mud
+  let L = dot(c, vec3f(.2126, .7152, .0722)); let warm = clamp((c.r / max(c.g, 1e-4) - .80) / .7, 0.0, 1.0);
+  return mix(c, vec3f(.88, 1.10, .30) * L * mix(1.0, .8, warm), (1 - bare) * mix(.4, .72, warm));
+}
+```
+
+It went into `leaf_vertex` and `imp_fragment` (`scatter_shade.wgsl`), `card_fragment` (`scatter_near.wgsl`), `land_ground` and `land_color` (`land.wgsl`). Nine of ten fallen leaves were left out in `card_vertex` (`T.height < .1`).
+
 ### 8a. First 50 m
 
 One place of Granlia, one light, few models. Same place in Cycles as a yardstick: it shows how dark a meadow really is between its blades.
 
 #### What to take
 
-About twenty models are enough:
+About fifteen models are enough. The first two rows are not needed any more, since our own trees stay:
 
 | | Which | Where from |
 | --- | --- | --- |
-| Trees (2 or 3) | [European Hornbeam](https://www.fab.com/listings/c6f917b6-ffcb-4b86-9d9f-5274ba7f6a8e) (10 forest trees, 4 field trees, 8 saplings, 5 seedlings), European Beech; Black Alder beside water | Vincent's Fab library, Unreal only |
-| Bush at the edge (1) | Common Hazel | the same |
+| ~~Trees (2 or 3)~~ | [European Hornbeam](https://www.fab.com/listings/c6f917b6-ffcb-4b86-9d9f-5274ba7f6a8e) (10 forest trees, 4 field trees, 8 saplings, 5 seedlings), European Beech; Black Alder beside water | Vincent's Fab library, Unreal only |
+| ~~Bush at the edge (1)~~ | Common Hazel | the same |
 | Ferns (2) | [Lady Fern](https://www.fab.com/listings/3eead001-af7f-4b65-afcc-89c368f089bc), [Bracken Fern](https://www.fab.com/listings/b4bf4ef7-f341-48ee-b851-c3297909485d) | Fab |
-| Grass (3 or 4) | three of the ten [Wild Grass](https://www.fab.com/sellers/Quixel%20Megascans?q=wild%20grass) sets: short, tall, dry | Fab |
+| Grass (3 or 4) | [Tall Grass](https://www.fab.com/listings/d0e4e978-f881-4cc0-865e-faeb15ec70b9), [Cock's-foot Grass](https://www.fab.com/listings/237bfa58-1039-4835-8970-be9505d47e07), [Velvet Grass](https://www.fab.com/listings/19845a7b-bc09-4a34-8837-666f4d5f3e15), [Wild Grass](https://www.fab.com/listings/50d9a417-73ed-4132-9421-6be3d4f7432e), [Clover Varieties](https://www.fab.com/listings/8747f1bc-1309-45f1-bf82-8d82338e9e61) | Fab, **on the first PC** in `private/fab/` |
 | Flowers, weeds (3) | [dandelion_01](https://polyhaven.com/a/dandelion_01), [nettle_plant](https://polyhaven.com/a/nettle_plant), [celandine_01](https://polyhaven.com/a/celandine_01) | Poly Haven, CC0 |
 | Mushrooms (2) | [Bolete Mushrooms](https://www.fab.com/listings/83c5683b-19c3-483f-bf9e-1e2c35de1ba8), one Gilled Mushroom | Fab |
 | Rocks (3 or 4) | [Cluster Rock Small](https://www.fab.com/listings/f186c225-178a-482b-a122-5508a318a4f0), [Rock Medium](https://www.fab.com/listings/b826d7ef-30e3-4cd4-831c-f548e8aa3288), [Rock Large](https://www.fab.com/listings/58697649-903a-484b-b6a7-90ea78b0c131), [Ledge Rock](https://www.fab.com/listings/034fcd08-2e37-407f-9e32-26291a8d18a3), all *Nordic Forest* | Fab |
@@ -243,7 +299,32 @@ sun   = exp(−k · density · depth / max(sunDir.z, .15))
 
 ### 8c. Dense meadow
 
-**Today**, plants per m² by the distance from the middle of the road (`FLOOR` in `scatter.mjs`; in a clearing 1.5 times the grass):
+#### The meadow that was built
+
+![Left our own grass, right with the meadow](pictures/summer/meadow.jpg)
+
+Five plants from Fab stand along Granlia, only in the light set `summer`. Evening and autumn day load none of their files and have the same plants as before. F10, *Post effects*, *Models*, **Meadow** switches: *Old* is our own grass alone.
+
+| | Plants | Grows | Height in the game |
+| --- | --- | --- | --- |
+| Wild Grass | 140,417 | nearly everywhere, fills | 10 to 70 cm |
+| Velvet Grass | 107,233 | patches of 6 m | 15 to 75 cm |
+| Clover | 77,751 | patches of 5 m, there our grass makes room | 8 to 15 cm |
+| Tall Grass | 31,966 | from 1.1 m beside the road | 60 cm to 1.1 m |
+| Cock's-foot | 21,443 | from 1.3 m, only in the light | 60 cm to 1.3 m |
+
+* **Where** (`pipeline/builder/meadow.mjs`, `npm run stage granlia meadow`, half a minute): dense on the verge up to 15 m and in the clearings up to 58 m, thin under spruces, nothing tall in front of the replay cameras. A quarter of our own grass gives way (76,862 of 307,422 tufts); the rest stays as the fine floor. Without it the meadow looked poorer than before: bare ground between single tufts.
+* **Plants** (`pipeline/veg/meadow.mjs`, a minute): five steps. First step *mid* up to 5 m, then the two steps of *low* up to about 25 m, then the flat picture of the plant, crossed. The first step has 700 to 7,000 triangles, the last 6 to 18.
+* **Colour.** The scans have yellow stalks. Setting only the mean colour made the blades blue-green, so each picture is first pulled to one hue (`EVEN`). Normals turned halfway up and lighter feet make a tuft take light as a whole.
+* **In the game:** `src/render/meadow.ts` puts the plants behind those of the stage; they are drawn by the shader of the ferns. `meadow: true` in a recipe gives a stage one.
+* **Cost** in ms per picture at 1920 x 1080, first PC: Ultra + 2.4 to 3.7 (24 to 29 in all), High + 1.0 to 2.1 (12 to 16), Low + .7 to 1.3 (8 to 13). 8.3 MB more to load, only in summer.
+* **Whoever changes `scatter.pack`** has to make the meadow again: it knows by number which tufts give way. The builder does it by itself, the test `stages meadow` says so if not.
+
+**Still open:** steps 2, 4 and 5 of the plan below: filling on the graphics card for wide meadows, ground that looks like grass from afar, a row for the reach. Wild and Velvet Grass end at 62 m, clover at 34 m; behind that stands our own grass. No flowers yet. The baked light still counts our own grass only.
+
+#### The plan
+
+**Before the meadow**, plants per m² by the distance from the middle of the road (`FLOOR` in `scatter.mjs`; in a clearing 1.5 times the grass):
 
 | | 9 m | 13 m | 20 m | 27 m | 34 m |
 | --- | --- | --- | --- | --- | --- |
@@ -259,9 +340,37 @@ Granlia has 1,148,453 things in 12 MB; 224,722 of them are short grass. Making t
 4. **Let the ground be grass.** From about 60 m on `land.wgsl` shows the mean colour of the tufts, their soft light from behind and the shade of 8b, taken from the **same** numbers as the plants. He says himself that the border shows as soon as the two differ. Under the near tufts the ground gets the same colour, only darker, so gaps do not matter.
 5. **Row on the settings page:** *Ground and plants close by* = how far the dense meadow reaches: 20 / 30 / 45 / 60 / 80 m.
 
-**Watch out:** the pictures are limited by triangles at Low. The tufts of level 0 have 5,800 triangles and are used up to 6 m; dense meadow needs a lighter level 0 for the filling. The physics does not know the grass, so nothing changes for best times.
+**The five plants from Fab** (raw and low of each, of Wild Grass also high and mid). Triangles of the heaviest variant, first step:
+
+| | raw | high | mid | low |
+| --- | --- | --- | --- | --- |
+| Wild Grass, 11 to 40 cm | 104,155 | 11,966 | 6,240 | 2,328 |
+| Tall Grass, 1 m, a group of tufts | 53,729 | | | 3,050 |
+| Cock's-foot Grass, up to 1.5 m | 62,560 | | | 4,188 |
+| Velvet Grass, 20 to 55 cm | 5,047 | | | 312 |
+| Clover Varieties, 15 cm | 65,087 | | | 1,961 |
+
+Our own `grass_tall_a` has 5,260 up to 6 m, then 1,262, 237 and 58. Rendered side by side, raw, high and mid of Wild Grass look alike; low has flat blades, and in Tall Grass kinked stalks. So: raw never goes into the game, mid is for the first metres (for the other four made out of raw), low from there on.
+
+**Watch out:** the pictures are limited by triangles at Low. The tufts of level 0 have 5,800 triangles and are used up to 6 m; more of them than now need a lighter level 0. The physics does not know the grass, so nothing changes for best times.
 
 ### 8d. One palette
+
+#### What was built
+
+![Autumn day, summer in the game, painted target](pictures/summer/green.jpg)
+
+The light set `summer` has `green: 1`: our own plants in green, near and far, in sun and rain, with fallen leaves gone and the light baked anew. How it works: [light.md](light.md#green-plants). Autumn by day and in the evening is as it was.
+
+| | Autumn day | Summer now | Target, sun |
+| --- | --- | --- | --- |
+| Bank in `grass` | 50°, .60, .147 | 78°, .54, .142 | 80°, .64, .078 |
+| Trees in `open` | 51°, .34, .067 | 93°, .36, .099 | 83°, .35, .101 |
+| Plants in `valley` | mean light .028 | 86°, .52, .035 | 78°, .51, .074 |
+
+Hue, saturation, mean light. Measured before the [meadow](#8c-dense-meadow). **What is still missing:** better leaves on blueberries and lingonberries, and the trees below the road in `valley` are half as bright as in the target. The painted bank in `grass` lies in the shade, ours in the sun; that explains its number.
+
+#### The plan for new plants
 
 The most important trick of his engine is a cheap one: all plants take their colour from one family.
 
@@ -269,13 +378,22 @@ The most important trick of his engine is a cheap one: all plants take their col
 2. A table *kind → colour* for the theme (`src/world/themes.ts`) gives the colour back, with small differences from plant to plant. Greens within 70 to 100°, little saturation. Bright yellow is for flowers.
 3. What leaves throw back is part of the soft light (`throwBack` in `pipeline/builder/light.mjs`), so the palette is baked with the theme.
 
-**A quick try before any new model:** today's plants with a green table. It shows what the green alone does.
-
 ### 8e. Sky and daylight
+
+#### What was built
+
+![Left the day with its painted sky, right the summer light under a real one](pictures/summer/sky.jpg)
+
+A light set of its own, `summer`, beside `day`: `?stage=granlia&light=summer&sun=1&rain=0&fog=.85`, in the menu under *Time*. Evening, day and rain are as they were. How it works: [light.md](light.md#a-real-sky).
+
+* **Photo:** [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) (CC0): scattered clouds, the sun in a gap, 48° high, as in Norway in June. It was slightly purple, so its green is raised by 6 % and its red lowered by 4 %.
+* **Sky against sun.** In four real skies the sun gives a level plate 1.2 to 3.4 times as much light as the sky, in our `day` 6.4 times: one reason why its shade is so dark. `summer` has 2.8. The plants below the road in `valley` went from .028 to .037 (target .073): the rest has to come from leaves that let light through (8d).
+* **Haze:** thicker and bluer. The far hill in `valley` now has 207°, .37, .182; the target 207°, .40, .178.
+* **Still open:** Elgring (`lights: ['day', 'summer']` in its recipe, then `npm run stage elgring summer entry`), and the tone, step 4 below. The meadow stands now on Granlia; its plants are not in the bake.
 
 #### What we have
 
-Three skies, described in [light.md](light.md#sky-and-fog):
+Before the summer there were three skies, described in [light.md](light.md#sky-and-fog):
 
 | | Made of |
 | --- | --- |
@@ -307,9 +425,9 @@ So the day has the weakest sky, and it shows.
 
 #### Steps
 
-1. **Sky from a picture.** The light set of the theme gets `sky: { picture: 'sky/day.pack' }`. The game reads it in `set_sky`, the bake in `setSky` (`pipeline/builder/wood.mjs`). `closedSky()` beside it shows how a picture is read there. The two have to stay twins.
-2. **The photo for the day:** scattered clouds, sun 35 to 45° high, name ending in *puresky* (nothing but sky). The sun itself is painted out, ours stands there (`face`, `sun`). Azimuth and elevation of the set follow the photo. Exposure: like the present sky on average, or every other number has to change.
-3. **Haze:** thinner nearby, bluer far away (see [the numbers](#in-numbers)). `haze` in `lights.ts`, may be changed without a bake.
+1. **Done. Sky from a picture.** The light set of the theme gets `sky: { picture: 'sky/day.pack' }`. The game reads it in `set_sky`, the bake in `setSky` (`pipeline/builder/wood.mjs`). `closedSky()` beside it shows how a picture is read there. The two have to stay twins.
+2. **Done. The photo for the day:** scattered clouds, sun 35 to 45° high, name ending in *puresky* (nothing but sky). The sun itself is painted out, ours stands there (`face`, `sun`). Azimuth and elevation of the set follow the photo. Exposure: like the present sky on average, or every other number has to change.
+3. **Done. Haze:** thinner nearby, bluer far away (see [the numbers](#in-numbers)). `haze` in `lights.ts`, may be changed without a bake.
 4. **Tone:** try AgX in F10 by day against our film, with more contrast. Then *Save to game*.
 5. **Painter:** a small page in the DreamP project draws `captureLink` of the sky and of the clouds (`packages/world/sky`, `packages/world/clouds`) into 4096 x 2048 instead of its small cube, without the disc of the sun, and saves it. `npm run` in RallyBench turns that into a `.pack`.
 6. Blue cabin behind the windscreen: look at it after step 2, it may come from the formula.
@@ -342,7 +460,7 @@ His pictures are half landscape: three rows of hills, each paler than the one be
 
 **Before the first model goes into git:**
 
-1. **Close the repository.** The copy on GitHub (`Vincentchat/rallybench`) has to be private before anything from Fab is pushed. What was pushed once stays in the history. If it is a fork, GitHub does not let it become private by itself: then make a new private repository and push there. Until then the models lie in `private/`, which git ignores.
+1. **Close the repository. Done:** Vincent says it is private (25 December 2026). The copy on GitHub (`Vincentchat/rallybench`) has to be private before anything from Fab is pushed. What was pushed once stays in the history. If it is a fork, GitHub does not let it become private by itself: then make a new private repository and push there. Until then the models lie in `private/`, which git ignores.
 2. **Keep the credits.** What we have from Trollvei 84 stays MIT (code) and CC BY 4.0 (models, textures, sound), also in a closed game: the notice, "Trollvei 84 by @matthewabides", the link and what we changed. `CREDITS.md` then says which files are not CC BY.
 3. **Pack the models in our own format**, as the plants are today. No loose glTF or FBX files in the finished game.
 
@@ -407,7 +525,7 @@ The last one makes the pictures that every later step is compared with. Times fr
 ## What is known and what is not
 
 * His description of the grass is short. How many cards per m² he draws, and what they cost, he has not said; he has announced more videos.
-* The formula of 8b and the filling of 8c are ideas that fit our code. Neither has been tried.
-* Nothing from Fab was downloaded yet, and I know some of it by name only. Step 5 did without it.
+* The formula of 8b and the filling of 8c on the graphics card are ideas that fit our code. Neither has been tried.
+* From Fab only the five grasses of 8c are here; some of the rest I know by name only. Step 5 did without it.
 * Whether the tree packs load in Unreal 5.9 has not been tried.
 * DreamP's times come from its own notes and were not measured again.

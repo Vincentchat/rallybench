@@ -72,8 +72,13 @@ async function setSky(L) {
     const clear = mx(S.zenith, mx(S.horizon, S.sunny, c ** S.side), low).map((q, n) => q + glow[n]), cloud = mx(S.lit, S.belly, thick).map((q, n) => mx([q], [S.horizon[n]], low * .5)[0] + glow[n] * (1 - thick)); return mx(clear, cloud, cover * sst(.012, .12, v[2]));
   };
 }
+/** The photo that is the sky of a light set, photo_uv() and set_sky() of ambient.wgsl: mean of the picture around a direction (cells of 8 x 8 pixels). */
+async function photoSky({ sky }) {
+  const p = pack(sky.picture + '.pack'), a = await p.get('rgb9e5'), [h, w] = p.shape('rgb9e5'), W = w / 8, H = h / 8, m = new Float64Array(W * H * 3), c = [0, 0, 0], l = SUN.dir, f = Math.hypot(l[0], l[1]), ah = [l[0] / f, l[1] / f]; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { unpack(a[j * w + i], c); const k = 3 * ((j >> 3) * W + (i >> 3)); for (let q = 0; q < 3; q++) m[k + q] += c[q] / 64 * sky.strength; }
+  return v => { const u = .5 + Math.atan2(v[0] * ah[1] - v[1] * ah[0], v[0] * ah[0] + v[1] * ah[1]) / (2 * Math.PI), i = Math.min(W - 1, Math.floor(u * W)), j = Math.min(H - 1, Math.floor((1 - Math.asin(Math.min(1, Math.max(0, v[2]))) / (Math.PI / 2)) * H)), k = 3 * (j * W + i); return [m[k], m[k + 1], m[k + 2]]; };
+}
 /** The bright sky that is baked: evening, or that of the light set. */
-export const brightSky = () => LIGHT ? setSky(LIGHT) : eveningSky();
+export const brightSky = () => !LIGHT ? eveningSky() : 'picture' in LIGHT.sky ? photoSky(LIGHT) : setSky(LIGHT);
 /** The evening's sun, or that of the light set: direction to it, light on a plate that faces it. */
 export const SUN = LIGHT ? { dir: towards(LIGHT.azimuth, LIGHT.elevation), light: LIGHT.sun } : (() => { const m = pack('sky/evening.pack').meta.sun, a = m.azimuth * Math.PI / 180, e = m.elevation * Math.PI / 180; return { dir: [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)], light: m.color.map(c => c * m.power) }; })();
 

@@ -54,6 +54,8 @@ export interface Stage {
   readonly warm: readonly [number, number, number, number, number, number];
   /** Light sets that are baked for it besides the evening (lights.ts). */
   readonly lights?: readonly LightId[];
+  /** A meadow stands beside the road when a light is green (src/render/meadow.ts). */
+  readonly meadow?: boolean;
   /** The set it is shown in, only on a stage that inLight() has made. Missing = the evening. */
   readonly light?: LightId;
   /** The road is wide enough for several cars (wide.ts): only on a stage that forRace() has made. */

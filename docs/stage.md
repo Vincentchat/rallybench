@@ -9,7 +9,7 @@ Coordinates: `s` = metres along the centre line, 0…1604; `d` = metres to the r
 | `run.pack` | 1.0 | the drive of the film at 120 Hz and all its cameras at 30 Hz, with exposure and sun |
 | `scatter.pack` | 8.1 | 695,696 plants, trees, stones, leaves: place, turn, size, variant in 16 bytes, and (s, d) |
 | `litter.pack` | .17 | shapes of the small things on the road |
-| `props.pack` + 3 pictures | 1.6 | posts, snow poles, tape, boards, signs, fences, culverts, timber: 96,533 vertices |
+| `props.pack` + 3 pictures | 1.4 | posts, snow poles, tape, boards, signs, fences, timber: 71,013 vertices. The concrete pipe ends in the ditches (culverts) are gone since 25 December 2026, on all stages: `pipeline/stage/no_pipes.mjs`. Their patch in the picture stays, the old look of the edge stones borrows it |
 
 ## `src/world/track.ts`
 `Track.load(url)`; no function makes objects when it gets an `out`. `sample(s)` centre line · `toWorld(s, d)` · `project(x, y, hint)` → (s, d), exact and continuous even in the hairpin · `height`, `normal`, `surface` (water, dirt, soft) · `solidsNear(x, y, r)` · `runAt(t)`, `runAtS(s)`, `filmCamera(shot, frame)` the film.
@@ -23,7 +23,7 @@ The film ends at s = 0 and s = 1604. The game shows both ends, so the world goes
 * Nothing of light, sun, water or ground had to be made again: look it up at the folded place (`world_fold(p)`, `stage_fold(s)`; `foldS(s)`). Meshes are drawn once more with `world_image(rel, end)`; a reflection turns the winding of triangles round.
 * `Track` goes on by itself: `project` gives s < 0 or > 1604 there, all other functions take such an s. `track.length` stays 1604.
 * `scatter.pack` holds 74,000 images (small plants only as far as they can be seen), its first 10 m cell begins at `10 · meta.firstCell` = −300 m. `sd` of an image is that of its original. Seventy metres of dense spruces close the view 225 m behind each end: of 241 rays at eye height within 20° of the road none leaves the world, from seven places between s = 1380 and 1600 and four at the start, looking back. The game draws trees up to 320 m away: with that limit, too, a tree stands in every direction within 6° of the road while a car rolls out from s = 1545 to 1720.
-* `solids` 10121… are the images: trees, stones, bushes for 130 m, posts, poles and culverts for 230 m. No boards, signs, fences and stacks.
+* `solids` 10065… are the images: trees, stones, bushes for 130 m, posts and poles for 230 m. No boards, signs, fences and stacks.
 * The images of posts and signs are turned, not reflected, so that their reflectors look at the driver.
 
 ## The wide stage of a race (`src/world/wide.ts`, `src/render/wide.ts`, `WideTrack` in `track.ts`)

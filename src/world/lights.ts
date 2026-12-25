@@ -10,6 +10,17 @@ import type { FilmLook } from '../render/post/looks.ts';
 type RGB = readonly [r: number, g: number, b: number];
 
 export interface Shade { readonly contact: number; readonly ao: number }
+/** A sky made of numbers. */
+export interface Painted {
+  /** overhead; at the horizon away from the sun and below it. low: how quickly the one becomes the other, side: how narrow the sunny part of the horizon is */
+  readonly zenith: RGB; readonly horizon: RGB; readonly sunny: RGB; readonly low: number; readonly side: number;
+  /** glow around the sun, wide and narrow: colour and exponent of the cosine */
+  readonly glow: RGB; readonly glowPower: number; readonly near: RGB; readonly nearPower: number;
+  /** Clouds: colour of thin edges and of thick bellies. The picture is that of the evening, whose sky is nearly closed. They begin where it has the density cover[0] and are closed where it has cover[1]. If the first number is the greater one, the gaps of the evening become the clouds: few and torn, a fair sky. */
+  readonly lit: RGB; readonly belly: RGB; readonly cover: readonly [from: number, to: number];
+}
+/** A real sky: the photo public/assets/PICTURE.pack and .avif (pipeline/light/sky_photo.mjs), turned so that its sun stands where the light has it. The height of the sun has to be that of the photo. strength: factor on its brightness; at 1 it is as bright as the photo. */
+export interface Photo { readonly picture: string; readonly strength: number }
 export interface Light {
   /** for the menu */
   readonly name: string;
@@ -21,14 +32,9 @@ export interface Light {
   readonly disc: number;
   /** its light on a plate that faces it (irradiance, film units) */
   readonly sun: RGB;
-  readonly sky: {
-    /** overhead; at the horizon away from the sun and below it. low: how quickly the one becomes the other, side: how narrow the sunny part of the horizon is */
-    readonly zenith: RGB; readonly horizon: RGB; readonly sunny: RGB; readonly low: number; readonly side: number;
-    /** glow around the sun, wide and narrow: colour and exponent of the cosine */
-    readonly glow: RGB; readonly glowPower: number; readonly near: RGB; readonly nearPower: number;
-    /** Clouds: colour of thin edges and of thick bellies. The picture is that of the evening, whose sky is nearly closed. They begin where it has the density cover[0] and are closed where it has cover[1]. If the first number is the greater one, the gaps of the evening become the clouds: few and torn, a fair sky. */
-    readonly lit: RGB; readonly belly: RGB; readonly cover: readonly [from: number, to: number];
-  };
+  readonly sky: Painted | Photo;
+  /** 1 = the plants are green as in summer, whatever the weather is; missing = the autumn in which all models were made. The colours: summer() in ambient.wgsl. Baked in because leaves and ground throw back other light. */
+  readonly green?: number;
 
   // ---- these can be changed at any time
   /** the disc as the camera sees it */
@@ -55,11 +61,26 @@ export const LIGHTS = {
     face: [34, 32, 28], haze: { color: [.30, .37, .46], sunny: [.10, .095, .08], thick: .55, mist: 0 }, tone: .3, glitter: .5, carpet: 1.2, dry: .8, shade: { contact: .7, ao: .75 },
     look: { outside: { contrast: 1.48, open: .28, temp: .03 }, inside: { contrast: 1.75, open: .12, temp: .04 } },
   },
+  /** Early afternoon in June under a real sky with fair-weather clouds. The light of the summer theme (docs/nature.md); in the photo the sun gives a level plate 2.2 times as much light as the sky, here 2.8 times. */
+  summer: {
+    name: 'Summer', azimuth: 232, elevation: 47.9, disc: .35, sun: [4.1, 3.85, 3.4],
+    sky: { picture: 'sky/summer', strength: .7 }, green: 1,
+    face: [34, 32, 28], haze: { color: [.20, .31, .46], sunny: [.10, .095, .08], thick: .75, mist: 0 }, tone: .3, glitter: .5, carpet: 1.2, dry: .8, shade: { contact: .7, ao: .75 },
+    look: { outside: { contrast: 1.48, open: .28, temp: .03 }, inside: { contrast: 1.75, open: .12, temp: .04 } },
+  },
 } as const satisfies Readonly<Record<string, Light>>;
 export type LightId = keyof typeof LIGHTS;
 export const lightOf = (id: LightId | null | undefined): Light | null => id ? LIGHTS[id] : null;
 /** null = no set has this name */
 export const lightId = (id: unknown): LightId | null => typeof id === 'string' && Object.hasOwn(LIGHTS, id) ? id as LightId : null;
+
+/** The files of the sky that this light brings along: true brightness, and the fine picture for the eye. None if its sky is made of numbers. */
+export const skyFiles = (q: Light | null): readonly string[] => q && 'picture' in q.sky ? [q.sky.picture + '.pack', q.sky.picture + '.avif'] : [];
+const SKIES = new Set(Object.values(LIGHTS).flatMap(skyFiles));
+/** The plants of the meadow (src/render/meadow.ts) lie in this folder of assets/. Only a green light has use for them. */
+export const MEADOW = 'meadow/';
+/** Is this file, which no stage owns, of use in this light? All are, except the skies of the other ones, and the meadow where nothing is green. */
+export const useful = (id: LightId | null | undefined, path: string) => path.startsWith(MEADOW) ? !!lightOf(id)?.green : !SKIES.has(path) || skyFiles(lightOf(id)).includes(path);
 
 /** Unit vector to the sun: x = east, y = north, z = up. */
 export function towards(azimuth: number, elevation: number): [number, number, number] { const a = azimuth * Math.PI / 180, e = elevation * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)]; }
@@ -73,7 +94,7 @@ export function shadeOf(q: Light | null, sun: number, out: { contact: number; ao
 /** Rows of AmbientParams behind those of the stage: what the bright light of a stage is like. */
 export const LIGHT_ROWS = 12;
 export function lightRows(q: Light | null): number[] {
-  const e = q ?? EVENING, s = q?.sky, none = [0, 0, 0];
-  return [-e.tone, e.glitter, e.carpet, q ? 1 : 0, ...e.haze.color, e.haze.thick, ...e.haze.sunny, e.haze.mist, e.dry, 0, 0, 0,
-    ...s?.zenith ?? none, s?.low ?? 0, ...s?.horizon ?? none, s?.side ?? 0, ...s?.sunny ?? none, 0, ...s?.glow ?? none, s?.glowPower ?? 0, ...s?.near ?? none, s?.nearPower ?? 0, ...s?.lit ?? none, s?.cover[0] ?? 0, ...s?.belly ?? none, s?.cover[1] ?? 0, ...q?.face ?? none, q?.disc ?? 0];
+  const e = q ?? EVENING, s = q && !('picture' in q.sky) ? q.sky : null, photo = q && 'picture' in q.sky ? q.sky.strength : 0, none = [0, 0, 0];
+  return [-e.tone, e.glitter, e.carpet, q ? 1 : 0, ...e.haze.color, e.haze.thick, ...e.haze.sunny, e.haze.mist, e.dry, q?.green ?? 0, 0, 0,
+    ...s?.zenith ?? none, s?.low ?? 0, ...s?.horizon ?? none, s?.side ?? 0, ...s?.sunny ?? none, photo, ...s?.glow ?? none, s?.glowPower ?? 0, ...s?.near ?? none, s?.nearPower ?? 0, ...s?.lit ?? none, s?.cover[0] ?? 0, ...s?.belly ?? none, s?.cover[1] ?? 0, ...q?.face ?? none, q?.disc ?? 0];
 }

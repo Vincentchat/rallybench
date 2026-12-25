@@ -6,7 +6,7 @@ export const ROOT = path.join(import.meta.dirname, '../..'), ASSETS = path.join(
 
 // ---------------------------------------------------------------- which stage
 /** Names that stages cannot have: these folders in public/assets belong to everybody. */
-const TAKEN = ['audio', 'car', 'grade', 'rain', 'sky', 'stage', 'sun', 'ui', 'veg', 'valley', 'recipe'];
+const TAKEN = ['audio', 'car', 'grade', 'meadow', 'rain', 'sky', 'stage', 'sun', 'ui', 'veg', 'valley', 'recipe'];
 export async function recipeOf(id) {
   if (!/^[a-z][a-z0-9_]{1,30}$/.test(id)) throw new Error(`"${id}" is no name for a stage: small letters, digits and _ only`); if (TAKEN.includes(id)) throw new Error(`the name "${id}" is taken`);
   const f = path.join(STAGES, id + '.ts'); if (!fs.existsSync(f)) throw new Error(`there is no stages/${id}.ts`); const R = (await import(pathToFileURL(f).href)).default; if (R?.id !== id) throw new Error(`stages/${id}.ts says id: '${R?.id}', it has to be the name of the file`); return R;
@@ -50,6 +50,8 @@ const hash = (i, j, k) => { let h = Math.imul(i, 0x9E3779B1) ^ Math.imul(j, 0x85
 /** Smooth noise, -1 … 1, one bump per metre of x, y. */
 export function noise(x, y, seed = 0) { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * u * (u * (u * 6 - 15) + 10), b = v * v * v * (v * (v * 6 - 15) + 10), p = hash(i, j, seed), q = hash(i + 1, j, seed), r = hash(i, j + 1, seed), s = hash(i + 1, j + 1, seed); return 2 * (p + (q - p) * a + (r - p) * b + (p - q - r + s) * a * b) - 1; }
 export function fbm(x, y, seed = 0, n = 3) { let v = 0, a = 1, t = 0; for (let k = 0; k < n; k++) { v += a * noise(x, y, seed + k * 17); t += a; a *= .5; x = x * 2.03 + 11.7; y = y * 2.03 - 5.3; } return v / t; }
+/** Place on a curve that fills the plane (Hilbert), so that neighbours in the list are neighbours in the world. */
+export const hil = (x, y, n = 1024) => { let d = 0; for (let s = n / 2; s > 0; s = s >> 1) { const rx = x & s ? 1 : 0, ry = y & s ? 1 : 0; d += s * s * ((3 * rx) ^ ry); if (!ry) { if (rx) { x = n - 1 - x; y = n - 1 - y; } [x, y] = [y, x]; } } return d; };
 /** Reads a table [[x, y], …] with straight lines in between. */
 export function table(T, x) { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x < T[i][0]) return mix(T[i - 1][1], T[i][1], (x - T[i - 1][0]) / (T[i][0] - T[i - 1][0])); return T[T.length - 1][1]; }
 /** Bilinear value of a grid with w columns. */

@@ -1,6 +1,6 @@
 // Plants, trees, stones: instanced geometry with colours in the vertices, light per vertex (the triangles are as small as pixels).
 struct Inst { x: f32, y: f32, z: f32, w: u32 }
-struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, pad: f32, bright: vec2f, first4: u32, count4: u32 }
+struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, season: f32, bright: vec2f, first4: u32, count4: u32 }
 @group(1) @binding(0) var<storage, read> inst: array<Inst>;
 @group(1) @binding(1) var<storage, read> list: array<u32>;
 @group(1) @binding(2) var<storage, read> variants: array<Variant>;

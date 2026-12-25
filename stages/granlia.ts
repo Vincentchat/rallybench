@@ -43,6 +43,6 @@ export default {
     rain: [[0, 0], [1000, 0], [1700, .85]],
     fog: [[0, .9], [1200, 1], [1900, 1.4]], sky: [[0, 1]],
   },
-  lights: ['day'],
+  lights: ['day', 'summer'], meadow: true,
   menu: { s: 330, d: 0, steer: 0 },
 } satisfies Recipe;

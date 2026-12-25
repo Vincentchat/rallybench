@@ -69,6 +69,8 @@ One *set* = one `.pack` + its atlas pictures. Sets: `cabin`, `driver`, `wheel`, 
 
 **`veg/near.pack`**: second models of stones, logs, log stacks, leaves and ferns ([nature.md](nature.md#what-was-built)). Like `veg.pack`, with these differences: byte 11 = layer (low 3 bits) and moss or light that comes through (5 bits); bytes 12–15 = tint (sRGB 188 = as in the picture) and roughness (128 = as in the picture); bytes 16–19 = unorm16x2, place in the layer. `meta.variants[name].group` = `stones | logs | leaves | ferns | posts | timber`; names are those of `veg.pack`, `posts` are the nine stones at the edge of the road, `timber` the five shapes of a log in a stack (x = 0..1 along it, y and z in radii). `meta.layers` = names of the layers.
 `veg/near_base.avif`: colour, A = height or cover. `veg/near_nrm.avif`: normal xy, B = roughness, A = hollows or light that comes through. Layers of 2048 x 2048, stacked vertically.
+**`meadow/plants.pack`**, `base.avif`, `nrm.avif`: the five plants of the [meadow](nature.md#8c-dense-meadow), in the formats of `veg/near.pack` and its two pictures. Six layers (`meta.layers`): one for each plant, the last one holds the flat pictures of four of them. Material `blade`. Loaded only in a light that is green. **From Fab, not free**: see [CREDITS.md](../CREDITS.md#meadow-fab).
+**`STAGE/summer/meadow.pack`**: where they stand. `inst` as in `scatter.pack`, variants count from 0 in `meta.variants`, tilt in steps of `meta.tilt`; `meta.classes` with their cells, `meta.near`. `hide` u8: one bit for every plant of `scatter.pack`, 1 = gives way; `meta.of` = how many plants that were.
 `STAGE/logs.bin`: the logs of the stacks, finished: place, thickness, bend, light, 128 bytes each (`struct Log` in `timber.wgsl`), once for the road as it is and once for the wide road of the races. Made out of `props.pack` by `pipeline/builder/logs.mjs`, carries its fingerprint; without a file that fits the game works it out itself, up to half a second.
 `veg/bark_pbr_base.avif`, `veg/bark_pbr_nrm.avif`: the tiles of `bark_base` and `bark_nrm` once more, same order. Base: same colour, A = hollows (1 = open). Nrm: R, G = normal, **B = roughness**, A = height.
 
@@ -101,7 +103,7 @@ A = depth 0…1 over the diameter (1 = nearest). `imp_ao` R = sky visibility, G 
 `sd` i16 `[n, 2]`: round(s · 20), round(d · 200) of every instance. Sorted by class, inside a class by `s`. `meta.variants = [names]`, `meta.classes = [{name, first, count, cell: [start index of every 10 m of s, one more at the end]}]`, `meta.big` = names of tree classes (they reach out to 125 m).
 The first cell begins at −300 m (`meta.firstCell` = −30, 221 cells of `meta.cellSize` = 10 m): behind both ends of the stage stand mirror images, their `sd` is that of the original.
 
-**`stage/props.pack`** + `props_base.avif` …: posts, tape, boards, signs, fences, culverts, timber: vertex format and atlas like a car set (world space, chunks of 50 m as nodes).
+**`stage/props.pack`** + `props_base.avif` …: posts, tape, boards, signs, fences, timber: vertex format and atlas like a car set (world space, chunks of 50 m as nodes).
 
 **`stage/light.pack`**: `amb` u32 `[S, D, H, 6]` RGB9E5 ambient cube (+X −X +Y −Y +Z −Z = light arriving *from* that side, irradiance / π in units where the open overcast sky of the film gives its true value), grid `meta.amb = {ds, d:[…], h:[…]}` (d and h may be uneven; h above ground).
 **`stage/ground_light.avif`** (+ `meta.ground` in `light.pack`): sky light on road and ground divided by that of an open horizontal surface, `sqrt` encoded, strips of the (s, d) plane stacked into one picture.
@@ -109,6 +111,8 @@ The first cell begins at −300 m (`meta.firstCell` = −30, 221 cells of `meta.
 **`stage/tex/*.avif`**: textures of road and ground, list and tile sizes in `stage/tex.json`.
 
 **`sky/sky.pack`**: `rgb9e5` u32 `[h, w]` equirectangular sky of the film (`meta.scale` applied by the reader), `sh` f32 `[9, 3]`.
+
+**`sky/summer.pack`**, **`sky/summer.avif`**: a photo as the sky of a light set. `rgb9e5` u32 `[512, 2048]`, only the upper half, sun in the middle column and taken out; `meta.elevation`, `meta.up`, `meta.ratio`. The `.avif` (8192 x 2048) is the same sky divided by the first picture, `.5 + log2 / 3` ([light.md](light.md#a-real-sky)).
 
 ---
 

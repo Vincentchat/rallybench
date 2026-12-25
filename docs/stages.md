@@ -79,7 +79,8 @@ A new stage has tables of its own for best times by itself: the road is part of 
 | `logs` | `logs.bin`: the logs of the stacks, pushed apart so that none lies in another one. Runs by itself after `props` and `track` |
 | `roadmesh`, `land` | `road.pack`, `land.pack`: tarmac and ground as meshes |
 | `light`, `sun` | light of the closed sky and of the evening; what the low sun reaches |
-| `day` | a light set: both of them once more under another sky and sun ([light.md](light.md)). About a minute and a half and 8.1 MB for 2.2 km. Without step names all sets of the recipe are made |
+| `day` | a light set: both of them once more under another sky and sun ([light.md](light.md)). About a minute and a half and 8.1 MB for 2.2 km. `summer` is another one, under [a real sky](light.md#a-real-sky). Without step names all sets of the recipe are made |
+| `meadow` | `summer/meadow.pack`: the [meadow](nature.md#8c-dense-meadow) of a stage with `meadow: true` and a light set that is green. Runs by itself after `scatter` |
 | `entry`, `lines` | the entry in the game and the small drawing |
 | `photo` | its picture in the menus and behind the loading page |
 | `check` | `test/made.test.ts NAME`: road, a car that stands still, the last camera behind the finish, people in every car, every picture of the replay, separate tables, the server |

@@ -3,10 +3,10 @@
  *    node test/stages.test.ts            everything, a few seconds
  *    node test/stages.test.ts wish       only the parts whose names begin like that
  *
- *  Parts: data names files progress wish.      In a real browser: tools/check_stages.mjs */
+ *  Parts: data names files meadow progress wish.      In a real browser: tools/check_stages.mjs */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
 import fs from 'node:fs'; import path from 'node:path';
-import { FIRST, STAGES, forRace, inLight, isWide, linesOf, needs, ownerOf, stageOf } from '../src/world/stages.ts'; import { LIGHTS, LIGHT_ROWS, lightId, lightOf, lightRows } from '../src/world/lights.ts'; import { ROADS } from '../src/ui/roads.ts'; import { shotsOf, stopOf } from '../src/game/cameras.ts';
+import { FIRST, STAGES, forRace, inLight, isWide, linesOf, needs, ownerOf, stageOf } from '../src/world/stages.ts'; import { LIGHTS, LIGHT_ROWS, lightId, lightOf, lightRows, skyFiles, useful } from '../src/world/lights.ts'; import { season } from '../src/world/season.ts'; import { ROADS } from '../src/ui/roads.ts'; import { shotsOf, stopOf } from '../src/game/cameras.ts';
 import { parsePack } from '../src/core/pack.ts'; import { Files } from '../src/app/files.ts'; import { FIRST_PLAN, Loading, NEXT_PLAN } from '../src/app/loading.ts'; import { Stager } from '../src/app/stager.ts'; import { LENGTH } from '../src/world/ends.ts';
 
 const only = process.argv.slice(2), root = path.join(import.meta.dirname, '..'), assets = path.join(root, 'public/assets'), list = Object.values(STAGES), sleep = (ms: number) => new Promise(r => setTimeout(r, ms)); let bad = 0, count = 0;
@@ -31,7 +31,8 @@ await part('data', 'every stage is complete', async () => {
     ok('  weather in the order of the road', Object.values(q.weather).every(c => c.length && c.every((p, i) => !i || p[0] >= c[i - 1][0])));
     const S = shotsOf(q); ok('  cameras for the replay from start to finish', S.length > 5 && S.every((x, i) => x.to > x.from && (!i || x.from <= S[i - 1].to)) && S[0].from <= q.start && S.at(-1).to >= q.finish - 60 && !!stopOf(q), `${S.length}, ${S[0].from} … ${S.at(-1).to} m`); ok('  the drawing of its road', ROADS[id]?.d.startsWith('M'));
   }
-  const twice = (k: string) => list.length - new Set(list.map(q => q[k])).size; ok('no two have the same name, number, folder, photo or place for best times', !['id', 'name', 'no', 'dir', 'sun', 'photo', 'key'].some(twice)); ok('a light that a stage does not have is the evening, and so is nonsense', inLight(FIRST, 'moon') === FIRST && lightId('moon') === null && lightId('toString') === null && lightOf(null) === null); ok('every light fills its rows of the shader', [null, ...Object.values(LIGHTS)].every(q => { const r = lightRows(q); return r.length === 4 * LIGHT_ROWS && r.every(Number.isFinite); }));
+  const twice = (k: string) => list.length - new Set(list.map(q => q[k])).size; ok('no two have the same name, number, folder, photo or place for best times', !['id', 'name', 'no', 'dir', 'sun', 'photo', 'key'].some(twice)); ok('a light that a stage does not have is the evening, and so is nonsense', inLight(FIRST, 'moon') === FIRST && lightId('moon') === null && lightId('toString') === null && lightOf(null) === null); { const kinds = Object.fromEntries([...fs.readFileSync(path.join(root, 'src/render/wgsl/ambient.wgsl'), 'utf8').matchAll(/const ([A-Z]+) = (\d+)u;/g)].map(m => [m[1], +m[2]])), want: Record<string, string> = { birch_a: 'BIRCH', small_birch_b: 'BIRCH', shrub_c: 'BIRCH', rowan_a: 'ROWAN', sapling_a: 'ROWAN', blueberry_a: 'BLUEBERRY', lingonberry_c: 'LINGONBERRY', fern_d: 'FERN', bracken_a: 'FERN', grass_tall_a: 'GRASS', grass_short_d: 'GRASS', heather_b: 'HEATHER', sprout_3: 'SPROUT', leaf_a: 'FALLEN', leaf_00: 'FALLEN', leaf_back_14: 'FALLEN', leaves_d: 'FALLEN' }, wrong = Object.keys(want).filter(k => !kinds[want[k]] || season(k) !== kinds[want[k]]); ok('in summer every plant gets its own green', !wrong.length, wrong.join(' ')); ok('  spruces, pines, moss, stones and wood stay as they are', !['spruce_edge_a', 'young_spruce_b', 'pine_a', 'moss_a', 'moss_0', 'stick_b', 'spray_1', 'twig_0', 'stump_a', 'log_a', 'boulder_c', 'stone_a', 'root_plate_a'].some(season)); }
+ok('every light fills its rows of the shader', [null, ...Object.values(LIGHTS)].every(q => { const r = lightRows(q); return r.length === 4 * LIGHT_ROWS && r.every(Number.isFinite); }));
   ok('whoever has not chosen gets the first one, and so does nonsense', stageOf(undefined) === FIRST && stageOf('moon') === FIRST && list[0] === FIRST);
 });
 
@@ -56,11 +57,27 @@ await part('files', 'only what the wanted stage needs comes over the network', a
   const lit = list.find(q => q.lights?.length); if (lit) {
     const day = inLight(lit, lit.lights[0]), more = [lit.sun + 'sun.pack', day.sun + 'sun.pack', day.sun + 'light.pack']; names.push(...more); const { F } = await make(); F.want(day); await sleep(60); ok('a stage in another light: the files of that light, not the evening sun', asked.length === 7 && asked.includes(more[1]) && asked.includes(more[2]) && !asked.includes(more[0]), asked.slice(2).join(' '));
     F.want(lit); await sleep(60); ok('  back in the evening: only its sun is fetched', asked.length === 8 && asked[7] === more[0], asked.slice(7).join(' ')); names.length -= more.length;
+    const real = lit.lights.find(l => skyFiles(lightOf(l)).length); if (real) {
+      const sky = skyFiles(lightOf(real)), q = inLight(lit, real); ok('the photo of a real sky is there', sky.length === 2 && sky.every(f => here.includes(f)), sky.join(' ')); names.push(...sky); const { F } = await make(); F.want(lit); await sleep(60); ok('  nobody fetches it who does not see it', !asked.some(f => sky.includes(f)) && !useful(null, sky[0]) && useful(real, sky[0]) && useful(null, 'sky/sky.pack'), asked.join(' '));
+      F.want(q); await sleep(60); ok('  whoever drives under it does', sky.every(f => asked.includes(f))); names.length -= sky.length;
+    }
   }
   { const { F } = await make({ has: (p: string) => p === 'veg/b.pack' }); F.want(FIRST); await sleep(60); ok('a file whose picture was unpacked on an earlier visit is not fetched', !asked.includes('veg/b.pack') && asked.length === 4); }
   { const { F } = await make(); const e = await F.bytes('moon/track.pack').catch(String); ok('a file that is not in the list does not exist, nobody asks for it', /404/.test(e) && !asked.length); }
   { const { F } = await make(); F.want(FIRST); await sleep(60); broken = other.dir; F.want(other); await sleep(60); const e = await F.bytes(other.dir + 'track.pack').catch(String); broken = ''; const b = await F.bytes(other.dir + 'track.pack'); ok('a file that did not arrive can be asked for again', /404/.test(e) && b.length === size);
   const c = await F.bytes(other.dir + 'land.pack').catch(String); ok('  and so can the others that were fetched ahead with it', c.length === size && typeof c !== 'string', String(c).slice(0, 60)); }
+});
+
+await part('meadow', 'the plants of the summer', async () => {
+  const read = async (f: string) => parsePack(new Uint8Array(fs.readFileSync(path.join(root, 'public/assets', f))), f), with_ = list.filter(q => q.meadow); ok('a stage has one', with_.length > 0); const plants = await read('meadow/plants.pack'), shapes = plants.meta.variants;
+  ok('five kinds, each shape in five steps, the coarser the lighter', new Set(Object.values(shapes).map((m: any) => m.kind)).size === 5 && Object.values(shapes).every((m: any) => m.lods.length === 5 && m.lods.every((l: any, i: number) => l.tris > 0 && (!i || l.tris <= m.lods[i - 1].tris && l.until > m.lods[i - 1].until))));
+  for (const q of with_) for (const l of [null, ...q.lights ?? []]) {
+    const s = inLight(q, l), f = s.sun + 'meadow.pack', green = !!lightOf(l)?.green; if (!green) { ok(`${q.name}, ${l ?? 'evening'}: nothing of it is there, and nothing is fetched`, !here.includes(f) && !useful(l, 'meadow/plants.pack') && !useful(l, 'meadow/base.avif') && !list.some(o => o.lights?.some(m => lightOf(m)?.green && needs(s, o.dir + m + '/meadow.pack')))); continue; }
+    const m = await read(f), own = await read(q.dir + 'scatter.pack'), n = own.shape('inst')[0], I = await m.bytes('inst'), W = new Uint32Array(I.buffer, I.byteOffset, I.byteLength / 4), H = await m.bytes('hide'); ok(`${q.name}, ${l}: it is there and is fetched`, needs(s, f) && ['plants.pack', 'base.avif', 'nrm.avif'].every(k => useful(l, 'meadow/' + k) && here.includes('meadow/' + k)));
+    ok('  made for the plants that stand there now', m.meta.of === n && H.length === Math.ceil(n / 8), `${m.meta.of} of ${n}: npm run stage ${q.id} meadow`); ok('  its shapes are known, and one byte is enough for all', m.meta.variants.every((k: string) => shapes[k]) && own.meta.variants.length + m.meta.variants.length <= 256);
+    let bad = 0; for (let i = 3; i < W.length; i += 4) if (W[i] >>> 24 >= m.meta.variants.length || !(W[i] >>> 8 & 255)) bad++; ok('  every plant has a shape and a size', !bad && m.meta.classes.reduce((a: number, c: any) => a + c.count, 0) === W.length / 4, `${bad} of ${W.length / 4}`);
+    const grass = own.meta.classes.filter((c: any) => /^grass_/.test(c.name)), may = (i: number) => grass.some((c: any) => i >= c.first && i < c.first + c.count); let gone = 0, wrong = 0; for (let i = 0; i < n; i++) if (H[i >> 3] >> (i & 7) & 1) { gone++; if (!may(i)) wrong++; } ok('  only grass gives way to it', gone > 0 && !wrong, `${gone}, wrong ${wrong}`);
+  }
 });
 
 await part('progress', 'one number for everything', async () => {

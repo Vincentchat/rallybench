@@ -48,15 +48,15 @@ fn land_ground(i0: LandIn) -> Ground {
   let foot = max(vec2f(length(vec2f(p.dx.x, p.dy.x)), length(vec2f(p.dx.y, p.dy.y))), vec2f(1e-6)); let lg = log2(foot);
   let fine = textureSampleGrad(noiseTex, softRepeat, p.xy * .1 + fract(p.origin * .1), N_FINE, p.dx * .1, p.dy * .1); let big = textureSampleLevel(noiseTex, softRepeat, (p.xy + p.origin) / 75, N_COARSE, 0);
   let vf = .0042 * (1 - keep(lg, vec4f(1.44, 1.57, 1.40, 1.40), vec4f(.23, -.02, -.01, -1.85), vec4f(.20, -.05, -.25, -1.96))) * near; p.cut = cov(fine.x, .46, .54, vf.x);
-  let turf = i.m.x; let moss = i.m.y; let bare = i.m.z; let mud = i.m.w; let wet = i.k.x; let f = fine.w - .5; let px = in_pixel(fine.w);
+  let grown = i.m.z * A.dry.y; let turf = i.m.x + .75 * grown; let moss = i.m.y; let bare = i.m.z - .75 * grown; let mud = i.m.w; let wet = i.k.x * (1 - .95 * A.dry.y * evening()); let f = fine.w - .5; let px = in_pixel(fine.w);
 
   // litter: wet brown leaves and needles over humus
-  let L = scan2(p, T_LITTER, 1.26, 1.31); var c = mix(saturate_color(L.color, .92) * .84, vec3f(.046, .031, .017), cov(fine.y, .30, .70, vf.y) * .55); var g = L.slope; var vs = .159;
+  let L = scan2(p, T_LITTER, 1.26, 1.31); var c = mix(saturate_color(L.color, .92) * .84, vec3f(.046, .031, .017), cov(fine.y, .30, .70, vf.y) * .55); var g = L.slope; var vs = .159; c = summer_ground(c, .45);
   // moss: a green carpet with yellow tips, dark between the shoots
-  let va = moss + f * 1.25; var a = 0.0;
-  if (va > .30) { let M = scan2(p, T_MOSS, 2.6, 1.31); a = cov(va + (M.h - .65) * .7, .37, .63, 1.5625 * (vf.w + px)); c = mix(c, M.color * (.87 + (big.x - .5) * vec3f(1.4, 1.17, 1.09)), a); g = mix(g, M.slope, a); vs = mix(vs, .087, a); }
-  // turf: short green and dead blades under the grass
-  let vg = turf + f; if (vg > .30) { let t = cov(vg, .32, .68, vf.w + px); let M = scan2(p, T_TURF, 2.0, 1.31); c = mix(c, M.color, t); g = mix(g, M.slope, t); vs = mix(vs, .066, t); a *= 1 - t; }
+  let va = moss + f * 1.25 + .14 * A.dry.y; var a = 0.0;
+  if (va > .30) { let M = scan2(p, T_MOSS, 2.6, 1.31); a = cov(va + (M.h - .65) * .7, .37, .63, 1.5625 * (vf.w + px)); c = mix(c, summer_ground(M.color * (.87 + (big.x - .5) * vec3f(1.4, 1.17, 1.09)), .5) * mix(1, .25 + .75 * M.h, A.dry.y), a); g = mix(g, M.slope, a); vs = mix(vs, .087, a); }
+  // turf: short green and dead blades under the grass. In summer it also covers most of the bare earth on the banks (grown); the shoulder of the road stays gravel
+  let vg = turf + f + .20 * A.dry.y; if (vg > .30) { let t = cov(vg, .32, .68, vf.w + px); let M = scan2(p, T_TURF, 2.0, 1.31); c = mix(c, summer_ground(M.color, .75) * mix(1, .25 + .8 * M.h, A.dry.y), t); g = mix(g, M.slope, t); vs = mix(vs, .066, t); a *= 1 - t; }
   // bare gravel like the shoulder of the road, and mud with stones in it
   let edge = i.k.y; let vb = max(bare, edge) + f * .7; let vu = mud + f * .8; var b = 0.0; var u = 0.0;
   if (vb > .34 || vu > .28) {
@@ -65,16 +65,16 @@ fn land_ground(i0: LandIn) -> Ground {
     if (edge > 0) { gc = mix(gc, pow(saturate_color(mix(saturate_color(M.color, .70) * 1.35, vec3f(.128, .092, .056), .30), 1.12) * .74, vec3f(1.05)) * .78, smoothstep(.0, .25, edge)); }
     c = mix(c, mix(gc, mc, u), b); g = mix(g, M.slope * mix(.75, 1, u), b); c = mix(c, mc, u * .5); vs = mix(vs, .056, b); a *= 1 - b;
   }
-  // wet ground at the water, damp patches everywhere
+  // wet ground at the water, damp patches everywhere. The ditches are stored as wet as after days of rain; under the sun of the summer they are dry (wet, above), or their film of water makes a green bank look like pale cement
   c = mix(c, saturate_color(c, 1.1) * .42, wet * .7); c *= mix(1, .78, cov(big.y, .35, .75, 0)) * 1.44; let damp = cov(fine.z, .42, .68, vf.z); let bu = b * u; let gloss = max(wet, bu);
   let kept = .5 * (keep(lg, vec4f(1.35), vec4f(-7.6), vec4f(-6.3)).x + keep(lg, vec4f(1.35), vec4f(-6.3), vec4f(-7.6)).x); let lost = vs * (1 - kept) * near;
-  var o: Ground; var s = surface_default(); let east = world_image_dir(select(vec3f(1, 0, 0), vec3f(0, 1, 0), side == 1), i.end); let T = normalize(east - geo * dot(geo, east)); let B = cross(geo, T) * hand(i.end) * select(select(1.0, -sign(geo.y), side == 2), sign(geo.x), side == 1); s.geo = geo; s.albedo = c * mix(shot_tone(.9), 1, smoothstep(.1, .7, edge) * b); s.normal = seen(normalize(tilt(geo, g, T, B) - screen_slope(i0.rel, geo, a) * (.020 * near)), geo, normalize(-i.rel), 1); s.rough = mix(.85, .62, damp); s.f0 = .034 * 2 * mix(.16, .20, gloss);
+  var o: Ground; var s = surface_default(); let east = world_image_dir(select(vec3f(1, 0, 0), vec3f(0, 1, 0), side == 1), i.end); let T = normalize(east - geo * dot(geo, east)); let B = cross(geo, T) * hand(i.end) * select(select(1.0, -sign(geo.y), side == 2), sign(geo.x), side == 1); s.geo = geo; s.albedo = c * mix(shot_tone(.9), 1, smoothstep(.1, .7, edge) * b); s.normal = seen(normalize(tilt(geo, g, T, B) - screen_slope(i0.rel, geo, a) * (.020 * near)), geo, normalize(-i.rel), 1); s.rough = mix(.85, .62, damp); s.f0 = .034 * 2 * mix(.16, .20, gloss) * (1 - .92 * A.dry.y * (1 - b));   // blades that stand upright swallow the gloss of the ground
   s.coatNormal = normalize(mix(s.normal, geo, .4)); s.coat = gloss; s.coatRough = mix(.34, .18, wet); s.ao = 1 - .5 * min(lost, .5); o.s = s; o.sheet = 0; o.sheetNormal = vec3f(0, 0, 1); o.lost = lost; o.coatLost = lost * .36; o.glitter = 1; return o;
 }
 fn land_surface(i: LandIn) -> Surface { return land_ground(i).s; }
 
 /** Mean colours by the masks, for the mirror, the cube around the car and far away. */
-fn land_color(m: vec4f, wet: f32) -> vec3f { var c = vec3f(.128, .078, .034); c = mix(c, vec3f(.070, .079, .020), smoothstep(.3, .7, m.y)); c = mix(c, vec3f(.107, .108, .041), smoothstep(.3, .7, m.x)); c = mix(c, vec3f(.104, .083, .056), smoothstep(.35, .65, m.z)); return c * mix(1, .6, wet) * (1.25 * shot_tone(.9)); }
+fn land_color(m0: vec4f, wet: f32) -> vec3f { let grown = .75 * m0.z * A.dry.y; let m = m0 + vec4f(grown, 0, -grown, 0); var c = vec3f(.128, .078, .034); c = mix(c, vec3f(.070, .079, .020), smoothstep(.3, .7, m.y)); c = mix(c, vec3f(.107, .108, .041), smoothstep(.3, .7, m.x)); c = summer_ground(c, .6); c = mix(c, vec3f(.104, .083, .056), smoothstep(.35, .65, m.z)); return c * mix(1, .6, wet) * (1.25 * shot_tone(.9)); }
 
 @vertex fn land_vs(v: LandVertex, @builtin(instance_index) id: u32) -> LandIn { return land_vertex(v, id); }
 @fragment fn land_fs(i: LandIn) -> @location(0) vec4f { return with_shares(shade_ground(land_ground(i), i.rel, i.k.zw, i.pix.xy, 0), 1); }

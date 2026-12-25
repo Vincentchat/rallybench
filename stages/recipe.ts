@@ -72,6 +72,8 @@ export interface Recipe {
   weather: { sun: Curve; rain: Curve; fog: Curve; sky: Curve };
   /** Other times of the day than the evening, by their names in src/world/lights.ts. Each is baked for the whole road and adds some megabytes. */
   lights?: LightId[];
+  /** true: in every light that is green (summer) a meadow of five grasses and clovers stands on the verges and in the clearings. A step of its own: npm run stage NAME meadow */
+  meadow?: boolean;
 
   /** where the car stands behind the menu: best in front of a view */
   menu: { s: number; d: number; steer: number };

@@ -2,7 +2,7 @@
 //   node --experimental-strip-types pipeline/builder/scatter.mjs stage=NAME      after terrain.mjs; leaves solids_veg.json (trunks, stones) and trees.f32 (for the light) in the build folder
 // Up to 9 m from the road the plants and the litter of the first stage stand again, stretch by stretch like the surface of the road (terrain.mjs, BLOCKS). Behind that the wood grows by rules: what stands where depends on the height, on the distance to the road and on the clearings.
 import path from 'node:path'; import { clearing, inside, seen } from './clearings.mjs';
-import { OUT, RECIPE, clamp, fbm, log, mix, noise, pack, random, save, saveJson, sst, table, writePack } from './lib.mjs';
+import { OUT, RECIPE, clamp, fbm, hil, log, mix, noise, pack, random, save, saveJson, sst, table, writePack } from './lib.mjs';
 import { LOOP, MORE, ROAD, between, headAt, lap, nearest, widen, xy, zAt } from './road.mjs'; import { BLOCKS, EDGE, GRID, OLD, drop, edgeAt, ground, mountain, slope } from './terrain.mjs'; import { NET } from './mountain.mjs';
 
 const old = pack('stage/scatter.pack'), veg = pack('veg/veg.pack').meta.variants, lit = pack('stage/litter.pack').meta.variants, names = old.meta.variants, SHAPE = names.map(v => veg[v] ?? lit[v]), bytes = await old.bytes('inst'), W = new Uint32Array(bytes.buffer, bytes.byteOffset), F = new Float32Array(bytes.buffer, bytes.byteOffset), SD = await old.get('sd');
@@ -78,7 +78,6 @@ LIE.forEach(([name, dens], k) => { const st = name === 'stone' ? 1.4 : 5; for (c
 } });
 
 // ---------------------------------------------------------------- order: cells on a curve that fills the plane, so that neighbours in the list are neighbours in the world
-const hil = (x, y, n = 1024) => { let d = 0; for (let s = n / 2; s > 0; s = s >> 1) { const rx = x & s ? 1 : 0, ry = y & s ? 1 : 0; d += s * s * ((3 * rx) ^ ry); if (!ry) { if (rx) { x = n - 1 - x; y = n - 1 - y; } [x, y] = [y, x]; } } return d; };
 const BIG = new Set(['spruce_edge', 'spruce_deep', 'pine', 'birch']), total = [...out.values()].reduce((a, l) => a + l.length, 0), I = new ArrayBuffer(total * 16), IU = new Uint32Array(I), IF = new Float32Array(I), list = []; let first = 0;
 for (const c of classes) {
   const l = out.get(c.name), size = BIG.has(c.name) ? 48 : 16, key = l.map(q => hil(Math.floor((q[0] - NET.x0 + 1229) / size), Math.floor((q[1] - NET.y0 + 576) / size))), order = l.map((_, i) => i).sort((a, b) => key[a] - key[b] || a - b), cell = [first]; order.forEach((i, k) => { const q = l[i]; IF.set(q.slice(0, 3), (first + k) * 4); IU[(first + k) * 4 + 3] = q[3]; if (k && key[i] !== key[order[k - 1]]) cell.push(first + k); }); cell.push(first + l.length); if (!l.length) cell.length = 1;

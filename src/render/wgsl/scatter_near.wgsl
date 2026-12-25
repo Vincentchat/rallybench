@@ -12,10 +12,10 @@ struct ScanOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @locati
   return with_shares(o + g, 1);
 }
 
-struct CardOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @location(1) normal: vec3f, @location(2) color: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat) layer: u32, @location(5) e: vec3f, @location(6) g: vec4f, @location(7) vis: vec2f, @location(8) @interpolate(flat) more: vec3f }
+struct CardOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @location(1) normal: vec3f, @location(2) color: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat) layer: u32, @location(5) e: vec3f, @location(6) g: vec4f, @location(7) vis: vec2f, @location(8) @interpolate(flat) more: vec3f, @location(9) @interpolate(flat) plant: vec2u }
 @vertex fn card_vertex(v: VegIn) -> CardOut {
   let p = place(v); let T = variants[p.variant]; var o: CardOut; o.pos = V.viewProj * vec4f(p.rel, 1); o.rel = p.rel; o.normal = p.normal; o.uv = v.uv; let b = u32(v.light.y * 255 + .5); o.layer = b & 7u; o.vis = vec2f(v.light.x, f32(b >> 3u) / 31);
-  let low = select(0.0, 1.0, T.height < 1.3); o.color = vec4f(srgb_to_linear(v.color.rgb) * 2 * vary(p.id, T) * shot_tone(mix(.5, 1, low)), v.color.a * 2); let s = soft_fetch(p.sd, p.height); o.e = s.e; o.g = s.g; o.more = vec3f(s.tint, low); return o;
+  let low = select(0.0, 1.0, T.height < 1.3); o.color = vec4f(srgb_to_linear(v.color.rgb) * 2 * vary(p.id, T) * shot_tone(mix(.5, 1, low)), v.color.a * 2); let s = soft_fetch(p.sd, p.height); o.e = s.e; o.g = s.g; o.more = vec3f(s.tint, low); o.plant = vec2u(u32(T.season), p.id); return o;
 }
 /** Cover of a cut-out: its edge is as sharp as a pixel. In the small pictures leaflets and gaps are one number: there it is the share of the pixel, so a frond far away stays airy. */
 fn card_cover(a: f32, du: vec2f, dv: vec2f) -> f32 {
@@ -24,7 +24,7 @@ fn card_cover(a: f32, du: vec2f, dv: vec2f) -> f32 {
 @fragment fn card_fragment(i: CardOut) -> @location(0) vec4f {
   let du = dpdx(i.uv); let dv = dpdy(i.uv); let dx = dpdx(i.rel); let dy = dpdy(i.rel); let c = textureSampleGrad(nearBase, linearClamp, i.uv, i.layer, du, dv); let m = textureSampleGrad(nearNormal, linearClamp, i.uv, i.layer, du, dv); let cover = card_cover(c.a, du, dv);
   if (cover < select(.5, clamp(noise4(i.pos.xy, F.frame + 3).x, .04, .96), V.kind == 0)) { discard; }
-  let n0 = normalize(i.normal); let n = normalize(n0 + near_bent(n0, m.rg * 2 - 1, dx, dy, du, dv)); let q = card_light(c.rgb * i.color.rgb, n, i, m.a * i.vis.y, clamp(m.b * i.color.a, .12, 1), sun_visible(i.rel, n0 * sign(dot(n0, F.sunDir)), i.pos.xy)); return pack_shares(q.rgb, 1, q.w, 0);
+  let n0 = normalize(i.normal); let n = normalize(n0 + near_bent(n0, m.rg * 2 - 1, dx, dy, du, dv)); let q = card_light(summer(c.rgb * i.color.rgb, i.plant.x, 1, i.plant.y), n, i, m.a * i.vis.y, clamp(m.b * i.color.a, .12, 1), sun_visible(i.rel, n0 * sign(dot(n0, F.sunDir)), i.pos.xy)); return pack_shares(q.rgb, 1, q.w, 0);
 }
 @fragment fn card_depth(i: CardOut) { let du = dpdx(i.uv); let dv = dpdy(i.uv); if (textureSampleGrad(nearBase, linearClamp, i.uv, i.layer, du, dv).a < .4) { discard; } }
 /** leaf_light() of scatter_shade.wgsl for every pixel: the same formulas, so that both models of a plant stand in the same light. The light of the forest and the shadow of the sun come from outside.

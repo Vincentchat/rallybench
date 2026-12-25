@@ -5,6 +5,7 @@
  * Without a list (development) this is the plain Loader: a file is fetched when somebody asks for it.
  */
 import { Loader } from '../core/loader.ts';
+import { useful } from '../world/lights.ts';
 import { needs, ownerOf, type Stage } from '../world/stages.ts';
 
 interface Item { path: string; bytes: number; hash: string; /** cut into so many pieces: path.0, path.1 … */ parts?: number }
@@ -41,7 +42,7 @@ export class Files extends Loader {
 
   /** Fetches ahead what all stages share and what this one needs, as far as it is not here yet. Files of another stage that nobody has started to fetch are forgotten. The progress counts from here. */
   want(stage: Stage) {
-    const list = this.items.filter(q => { const o = ownerOf(q.path); return (o ? needs(stage, q.path) : !this.complete.has(q.path)) && !this.made?.has(q.path, q.hash); }), coming = (q: Item) => this.here.has(q.path) || this.busy.has(q.path);
+    const list = this.items.filter(q => { const o = ownerOf(q.path); return (o ? needs(stage, q.path) : !this.complete.has(q.path) && useful(stage.light, q.path)) && !this.made?.has(q.path, q.hash); }), coming = (q: Item) => this.here.has(q.path) || this.busy.has(q.path);
     this.counted = new Set(list.map(q => q.path)); this.sum = list.reduce((n, q) => n + (coming(q) ? this.got.get(q.path) ?? 0 : 0), 0); this.wire &&= this.busy.size > 0; this.all = list.reduce((n, q) => n + q.bytes, 0); this.queue = list.filter(q => !coming(q)).sort((a, b) => rank(a.path) - rank(b.path)); while (this.lanes < LANES && this.queue.length) this.next();
   }
 

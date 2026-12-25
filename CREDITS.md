@@ -11,7 +11,7 @@ From [Poly Haven](https://polyhaven.com), public domain ([CC0](https://polyhaven
 
 | In the game | Scans |
 | --- | --- |
-| Sky (`public/assets/sky`) | [mud_road_puresky](https://polyhaven.com/a/mud_road_puresky) |
+| Sky (`public/assets/sky`) | [mud_road_puresky](https://polyhaven.com/a/mud_road_puresky), summer: [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
 | Verge, ditch and forest floor (`public/assets/stage/tex`) | [leaves_forest_ground](https://polyhaven.com/a/leaves_forest_ground), [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01), [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02), [brown_mud_rocks_01](https://polyhaven.com/a/brown_mud_rocks_01), [rocky_gravel](https://polyhaven.com/a/rocky_gravel) |
 | Bark, timber, stones (`public/assets/veg`) | [pine_bark](https://polyhaven.com/a/pine_bark), [knotted_pine_bark](https://polyhaven.com/a/knotted_pine_bark), [bark_brown_02](https://polyhaven.com/a/bark_brown_02), [mossy_rock](https://polyhaven.com/a/mossy_rock) |
 | Boulders, logs, stumps, sticks (`public/assets/veg/near*`) | [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02), [dead_tree_trunk](https://polyhaven.com/a/dead_tree_trunk), [dead_tree_trunk_02](https://polyhaven.com/a/dead_tree_trunk_02), [tree_stump_01](https://polyhaven.com/a/tree_stump_01), [tree_stump_02](https://polyhaven.com/a/tree_stump_02), [dry_branches_medium_01](https://polyhaven.com/a/dry_branches_medium_01) |
@@ -19,6 +19,10 @@ From [Poly Haven](https://polyhaven.com), public domain ([CC0](https://polyhaven
 From [ambientCG](https://ambientcg.com), public domain ([CC0](https://docs.ambientcg.com/license/)), in the same files: fallen leaves [LeafSet007](https://ambientcg.com/a/LeafSet007), [LeafSet008](https://ambientcg.com/a/LeafSet008), [LeafSet015](https://ambientcg.com/a/LeafSet015), and the grain of the boulders, [Rock046S](https://ambientcg.com/a/Rock046S). Thank you!
 
 They were cropped, mixed, tinted and packed anew. The tarmac, the paint, the mud on the car, the cloth of the suit and everything else were computed.
+
+## Meadow: Fab
+
+The five plants of the summer meadow (`public/assets/meadow`) are Quixel Megascans from [Fab](https://www.fab.com), made lighter and recoloured: [Wild Grass](https://www.fab.com/listings/50d9a417-73ed-4132-9421-6be3d4f7432e), [Tall Grass](https://www.fab.com/listings/d0e4e978-f881-4cc0-865e-faeb15ec70b9), [Cock's-foot Grass](https://www.fab.com/listings/237bfa58-1039-4835-8970-be9505d47e07), [Velvet Grass](https://www.fab.com/listings/19845a7b-bc09-4a34-8837-666f4d5f3e15), [Clover Varieties](https://www.fab.com/listings/8747f1bc-1309-45f1-bf82-8d82338e9e61). They are **not free**: the [licence of Fab](https://www.fab.com/eula) allows them inside a finished game, not as files for others. So this folder must never be in a public repository.
 
 ## Crashes and backfires: Freesound
 
@@ -34,7 +38,7 @@ Crashes and backfires sound from recordings by people on [Freesound](https://fre
 
 ## Generated pictures
 
-The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. The same goes for the targets for the rain in `docs/pictures/rain`, which are not part of the game. So were the fronds of the ferns, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
+The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. The same goes for the targets for rain and summer in `docs/pictures/rain` and `docs/pictures/summer`, which are not part of the game; for the summer, pictures of Toni Macaroni's forest were given to the generator as a reference for colour and light. So were the fronds of the ferns, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
 
 ## Code
 
@@ -56,4 +60,4 @@ Written for this game, but not invented for it: GGX reflection, ambient cubes, p
 ## Licence of what is ours
 
 Code (`src`, `pipeline`, `test`, `tools`, `functions`): MIT, see [LICENSE](LICENSE). Scripts that use Blender's Python interface (`bpy`) may also be used under the [GNU GPL](https://www.gnu.org/licenses/gpl-3.0.html), version 3 or later.
-Everything in `public/assets`, the pictures in `docs/` and the film: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Name "Trollvei 84 by @matthewabides" and link to this repository.
+Everything in `public/assets` except the plants from [Fab](#meadow-fab) in `public/assets/meadow`, the pictures in `docs/` and the film: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Name "Trollvei 84 by @matthewabides" and link to this repository.

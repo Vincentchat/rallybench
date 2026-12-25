@@ -8,6 +8,7 @@ Everything soft in the picture: the light that a cloudy sky throws through the t
 | `public/assets/stage/ground_light.avif` | sky light on road and ground, 12.5 cm per texel, used up to 13 m on both sides |
 | `public/assets/sky/sky.pack` | the film's sky without the sun, 2048 x 1024 |
 | `public/assets/sky/evening.pack` | clouds, ground mist and light volume of the evening, see there |
+| `public/assets/sky/summer.pack`, `summer.avif` | a real sky for a light set, see [there](#a-real-sky) |
 | `src/render/wgsl/ambient.wgsl` | all functions that read them; the bindings are listed at its top |
 | `test/light.html` | proof pages, see below |
 
@@ -73,11 +74,36 @@ A stage has two lights: the closed sky, and a bright one that shines as far as `
 * **In the game** `inLight(stage, 'day')` (`src/world/stages.ts`) gives the same stage with another `sun` folder. Whoever loads or draws it sees another stage, best times and tables find the same one: light changes nothing about the driving.
 * **In the shaders** `evening()` means "how much of the bright light there is", for the evening as for a set. What differs stands in the last rows of `AmbientParams` (`lightRows()`); no shader knows a set by its name. `set_sky` is the sky of a set and has a twin in JavaScript, `setSky` in `pipeline/builder/wood.mjs`: the bake has to see the same sky as the player.
 * **Shade close by**: `shade: { contact, ao }` says how strong contact shadows and ambient occlusion are in this light ([near.md](near.md#day-and-evening)). The day has more occlusion than the evening, whose shade is nearly black already.
-* **The clouds** are the picture of the evening read the other way round: its sky is nearly closed, so its gaps make the few torn clouds of a fair day. No further file. This is the weakest of our skies; a real picture is planned, and why the live sky of DreamP is not the answer stands in [nature.md](nature.md#8e-sky-and-daylight).
+* **The sky** of a set is either numbers or a photo. `day` has numbers: its clouds are the picture of the evening read the other way round, whose sky is nearly closed, so its gaps make the few torn clouds of a fair day. No further file, but the weakest of our skies. `summer` has [a real one](#a-real-sky).
 * **Try it**: `?stage=granlia&light=day`, and with `&sun=1&rain=0&fog=.85` in clear weather all the way.
 * **A new set** is an entry in `lights.ts`, its name in `lights` of a recipe, and `npm run stage NAME SET`. The upper half of an entry is baked in, the lower half may be changed at any time.
 
-Measured for `day` on `granlia` (2.2 km): 8.1 MB to download, 92 MB of graphics memory in place of the 37 MB that the evening sun takes there, 90 to 160 s to bake on a desktop with 16 threads.
+Measured for `day` on `granlia` (2.2 km): 8.1 MB to download, 92 MB of graphics memory in place of the 37 MB that the evening sun takes there, 55 to 160 s to bake on a desktop with 16 threads.
+
+### A real sky
+
+`sky: { picture: 'sky/summer', strength: .7 }` instead of the numbers makes a photo the sky of a light set: for the eye, for puddles and paint, for the light on road and trees. Made by `pipeline/light/sky_photo.mjs` out of an HDR photo, which stays out of the repository:
+
+```sh
+node --experimental-strip-types pipeline/light/sky_photo.mjs build/sky/kloofendal_48d_partly_cloudy_puresky_8k.hdr summer tint=.96,1.06,1 from=https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+npm run stage granlia summer
+```
+
+* **Two pictures.** `.pack`: the true brightness, 2048 all round, for the bake, for mirrors and as the ground of the visible sky. `.avif`: 8192 all round, how much brighter or darker every pixel is than the first picture there (8 bits, ±1.5 stops), for the eye alone. Together 4.3 MB; one fine picture with true brightness would be more than ten times as much. Only whoever drives under this sky fetches them (`useful()` in `lights.ts`).
+* **The sun** of the photo is taken out and stands in the middle column. The light set turns the sky with its own `azimuth`; its `elevation` has to be that of the photo (`meta.elevation`), or the glow does not fit the disc.
+* **Near the horizon** the lowest degrees go over into their own mean. The makers of a pure sky paint out hills there, and because we look down from a mountain, the last row is drawn far below the horizon: each painted patch became a tall box.
+* **`strength`** says how bright the sky is against the sun. `meta.ratio` is the truth of that day: the sun gave 2.2 times as much light to a level plate as the sky. `day` has 6.4, `summer` 2.8. Baked in, like `azimuth`, `elevation` and `sun`.
+* **Twins:** `photo_uv()` and `set_sky()` in `ambient.wgsl`, `photoSky()` in `wood.mjs`.
+
+### Green plants
+
+`green: 1` in a light set turns the autumn into summer, in sun and rain. No model is made anew: `summer()` in `ambient.wgsl` gives the leaves another colour while they are drawn.
+
+* **Which plant gets which green** says `src/world/season.ts` by the name of the model: birch, rowan, blueberry, lingonberry, fern, grass, heather, sprouts. Spruces, pines, moss, stones and wood stay. A new plant needs its line there.
+* **The colours** are the table `GREENS`: colour at brightness 1, and the brightness to which the leaves are pulled, because yellow and red ones are not equally bright. Twigs stay brown, since no light comes through them.
+* **Fallen leaves:** 94 % are left out (`scatter_cull.wgsl`). The car throws up less, and torn grass instead of leaves.
+* **The ground** (`land.wgsl`) gets more moss and turf, also over the bare earth of the banks. Under the sun its ditches are dry. They are stored as wet as after days of rain, and that film of water made a green bank look like pale cement; it still does by `day`.
+* **Baked in:** leaves and ground throw back other light (`throwBack` in `pipeline/builder/light.mjs`). The fingerprint in `made.txt` knows the number `green`, but not these colours: whoever changes them has to run `npm run stage granlia summer` himself.
 
 ## Running the pipeline
 
@@ -93,6 +119,7 @@ python pipeline/light/fit_ground.py tag=raw out=ground_fit.npz
 python pipeline/light/make_pack.py                                        -> light.pack, ground_light.avif
 B pipeline/light/plant_sky.py                                             -> plant_sky.npz (for the plants)
 B pipeline/light/bake_evening.py -- part=ground,floor gspp=1024 spp=16 ; ... part=volume n=1500000 spp=16 batch=0,1,2,3,4       alone on the card
+node --experimental-strip-types pipeline/light/sky_photo.mjs PHOTO.hdr NAME ...     -> public/assets/sky/NAME.pack, NAME.avif (Node, no Blender)
 python pipeline/light/evening_pack.py                                     -> evening.pack, fifth strip of ground_light.avif (after make_pack.py)
 B pipeline/light/ref_evening.py                                           checks evening.py against the film's nodes
 ```

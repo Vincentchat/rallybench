@@ -3,8 +3,9 @@
 // Group 0:  10 uniform AmbientParams  (from the meta of light.pack and evening.pack, see ambient.ts)
 //           11 ambientVolume  texture_3d  rgb9e5ufloat   [s, d, 6 x (h + 1)], the six sides stacked along the third axis: +X -X +Y -Y +Z -Z; last layer: sky light on the ground. Behind the end of the stage: the same for the evening, s 1040 .. 1604
 //           12 openMap        texture_2d  rg8unorm       how open the sky is, density of the banks of mist in the evening; world xy, 3 m
-//           13 skyMap         texture_2d  rgb9e5ufloat   upper half: sky of the film without sun, equirectangular; lower half: clouds of the evening on their plane
+//           13 skyMap         texture_2d  rgb9e5ufloat   upper half: sky of the film without sun, equirectangular; lower half: clouds of the evening on their plane, or in its first 512 rows the photo of the sky of a light set
 //           14 groundMap      texture_2d  rgba8unorm     sky light on the ground / a number for the strip, square root, strips of (s, d); the last strip is for the evening
+//           18 skyFine        texture_2d  rgba8 (BC7)    the same photo as fine as it is, against the coarse one: SKY_STOPS. Only for the eye, see sky_seen(); without a photo one white pixel
 // All of it works in vertex, fragment and compute shaders (explicit levels). Light comes back as irradiance / pi in film units: multiply with the albedo.
 // F.sky scales everything; F.sun also dims the sky as in the film (x .75 when the first sun is fully out).
 //
@@ -30,10 +31,10 @@ struct AmbientParams {
   tone: vec4f,       // stops on the colours of plants and land; share of the sun's mirror image that the wet road loses; gain of small plants in the sun; 1 = a light set, 0 = the evening of the film
   air: vec4f,        // colour of its haze; density against the film
   airSun: vec4f,     // what the haze gives towards the sun; share of the ground mist
-  dry: vec4f,        // x = how dry the road looks, 0 = as wet as it was made
+  dry: vec4f,        // x = how dry the road looks, 0 = as wet as it was made; y = how green the plants are, 0 = autumn, 1 = summer, in every weather
   zenith: vec4f,     // the sky of a set, see set_sky(). w = how quickly it changes above the horizon
   horizon: vec4f,    // away from the sun; w = exponent of the sunny side
-  sunny: vec4f,      // below the sun
+  sunny: vec4f,      // below the sun; w = strength of the photo that is the sky of this set, 0 = there is none, the numbers around here are its sky
   glow: vec4f,       // around the sun, w = exponent
   near: vec4f,
   lit: vec4f,        // edges of the clouds; w = at which density of the picture they begin
@@ -45,6 +46,7 @@ struct AmbientParams {
 @group(0) @binding(12) var openMap: texture_2d<f32>;
 @group(0) @binding(13) var skyMap: texture_2d<f32>;
 @group(0) @binding(14) var groundMap: texture_2d<f32>;
+@group(0) @binding(18) var skyFine: texture_2d<f32>;
 
 // ---------------------------------------------------------------- the last part of the stage: the evening of the film's last shot
 /** How much of the evening (or of the light set in its place) there is: strength of the second sun, 0..1. The two suns never shine at the same time, the direction tells which one it is. */
@@ -53,6 +55,21 @@ fn evening() -> f32 { return select(0.0, F.sun, F.sunDir.x < -.8 || A.tone.w > 0
 fn sun_glitter() -> f32 { return 1.0 - A.tone.y * evening(); }
 /** Factor on the colours of plants and land. The film paints them brighter in the cockpit shot (the game's colours) than in its last shot. k: small plants, ferns and moss 1, land beside the road .9, leaves of trees and shrubs .55, needles .4, bark, stone and road 0. */
 fn shot_tone(k: f32) -> f32 { return exp2(A.tone.x * k * evening()); }
+
+// ---------------------------------------------------------------- summer
+// All models were made in autumn. A light set can turn them green (green in src/world/lights.ts); which plant gets which green says src/world/season.ts.
+const BIRCH = 1u; const ROWAN = 2u; const BLUEBERRY = 3u; const LINGONBERRY = 4u; const FERN = 5u; const GRASS = 6u; const HEATHER = 7u; const SPROUT = 8u; const FALLEN = 9u;
+/** Colour of the leaves at brightness 1; w = brightness to which they are pulled, because yellow and red leaves are not equally bright. */
+const GREENS = array<vec4f, 10>(vec4f(1), vec4f(.92, 1.09, .27, .34), vec4f(.83, 1.12, .27, .26), vec4f(.86, 1.11, .27, .15), vec4f(.76, 1.14, .29, .10), vec4f(.85, 1.11, .32, .11), vec4f(.95, 1.08, .32, .23), vec4f(1.04, 1.04, .52, .12), vec4f(.86, 1.11, .30, .08), vec4f(1.50, .92, .42, .10));
+/** c = the colour in autumn, kind = one of the names above (0 = stays as it is), trans = light that comes through: twigs have none and stay brown, id = number of the plant. */
+fn summer(c: vec3f, kind: u32, trans: f32, id: u32) -> vec3f {
+  if (kind == 0u || A.dry.y <= 0) { return c; } let L = max(lum(c), 1e-5); let warm = sat((c.r / max(c.g, 1e-5) - .8) / .9); let G = GREENS[min(kind, 9u)];
+  var g = G.rgb; g.r *= 1 + .16 * (hash1(id * 5u + 1u) - .5) + .14 * (warm - .5);                    // no two plants, and no two leaves, have the same green
+  var o = g * (L * pow(G.w / L, .6)); if (kind == GRASS) { o = mix(o, c, .22 * warm); }                // some straw is left between the blades
+  return mix(c, o, A.dry.y * select(smoothstep(.02, .10, trans), 1.0, kind >= SPROUT));
+}
+/** The same for the ground: k = how much grows there. Darker than in autumn, because fresh green throws back less than yellow grass. */
+fn summer_ground(c: vec3f, k: f32) -> vec3f { return mix(c, vec3f(.62, .80, .27) * lum(c), k * A.dry.y); }
 
 // ---------------------------------------------------------------- light from the six sides
 /** Light that arrives from +X, -X, +Y, -Y, +Z, -Z (world axes): irradiance / pi on small plates that face these sides. */
@@ -122,7 +139,7 @@ fn sky_color(dir: vec3f) -> vec3f {
   return c * F.sky;
 }
 /** The sky as the camera sees it. */
-fn sky_seen(dir: vec3f) -> vec3f { return sky_color(dir) + low_sun(dir); }
+fn sky_seen(dir: vec3f) -> vec3f { var c = sky_color(dir); let w = evening(); if (w > 0.0 && A.sunny.w > 0) { c *= mix(vec3f(1), photo_fine(dir), w); } return c + low_sun(dir); }
 
 /** Bright clouds around the first sun, part of sky_color. */
 fn sun_glow(dir: vec3f) -> vec3f {
@@ -145,14 +162,20 @@ fn evening_sky(dir: vec3f) -> vec3f {
   let cloud = mix(vec3f(.25, .30, .39), mix(vec3f(.34, .38, .44), vec3f(.46, .43, .42), side), low) * .65 + light * ((1.0 - den) * .70 + .18) + vec3f(1, .6, .26) * (den * (1.0 - den) * 4.0 * (near * 1.6 + c16 * .8 + .05));
   return mix(clear, cloud, den * (smoothstep(.012, .09, dir.z) * .82 + .15)) * .315;
 }
-/** The sky of a light set: from the zenith to the horizon, brighter towards the sun, and the clouds of the same picture as in the evening, as many of them as the set wants. setSky() in pipeline/builder/wood.mjs says the same for the bake. */
+/** The sky of a light set: from the zenith to the horizon, brighter towards the sun, and the clouds of the same picture as in the evening, as many of them as the set wants. setSky() in pipeline/builder/wood.mjs says the same for the bake. Or a photo of a real sky. */
 fn set_sky(dir: vec3f) -> vec3f {
+  if (A.sunny.w > 0) { let q = photo_uv(dir, 512.0); return textureSampleLevel(skyMap, linearRepeat, vec2f(q.x, q.y * .25 + .5), 0.0).rgb * A.sunny.w; }
   let l = F.sunDir; let ahead = normalize(l.xy); let z = max(dir.z, .012); let q = clamp(vec2f(dir.x * ahead.y - dir.y * ahead.x, dot(dir.xy, ahead)) * (A.lateUp.w / (z + .055)), vec2f(-.999), vec2f(.999));
   let den = textureSampleLevel(skyMap, linearClamp, vec2f(q.x * .5 + .5, q.y * .25 + .75), 0.0).r; let much = (den - A.lit.w) / (A.belly.w - A.lit.w); let thick = smoothstep(.5, 2.0, much);
   let c = max(dot(dir, l), 1e-4); let low = exp(-A.zenith.w * z); let glow = A.glow.rgb * pow(c, A.glow.w) + A.near.rgb * pow(c, A.near.w);
   let clear = mix(A.zenith.rgb, mix(A.horizon.rgb, A.sunny.rgb, pow(c, A.horizon.w)), low) + glow; let cloud = mix(mix(A.lit.rgb, A.belly.rgb, thick), A.horizon.rgb, low * .5) + glow * (1 - thick);
   return mix(clear, cloud, smoothstep(0.0, 1.0, much) * smoothstep(.012, .12, dir.z));
 }
+/** A real sky as the sky of a light set (pipeline/light/sky_photo.mjs, photoSky() in wood.mjs for the bake): only its upper half, with the sun in the middle column. Below the horizon it stays what it is there. rows = height of the picture. */
+fn photo_uv(dir: vec3f, rows: f32) -> vec2f { let ahead = normalize(F.sunDir.xy); return vec2f(.5 + atan2(dir.x * ahead.y - dir.y * ahead.x, dot(dir.xy, ahead)) * .15915494, clamp(1.0 - asin(clamp(dir.z, 0.0, 1.0)) * .63661977, .5 / rows, 1.0 - .5 / rows)); }
+/** By how much the photo is brighter or darker here than its coarse picture. */
+const SKY_STOPS = 1.5;
+fn photo_fine(dir: vec3f) -> vec3f { return exp2((textureSampleLevel(skyFine, linearRepeat, photo_uv(dir, 2048.0), 0.0).rgb * 255.0 / 127.5 - 1.0) * SKY_STOPS); }
 /** The second sun itself with its aureole in the haze, for the camera alone: what road and car mirror of it is the light of the sun. */
 fn low_sun(dir: vec3f) -> vec3f {
   let w = evening(); if (w <= 0.0) { return vec3f(0); } let a = asin(min(length(dir - F.sunDir) * .5, 1.0)) * 114.59156;                       // degrees from its middle

@@ -187,7 +187,7 @@ fn stuff(t: Throw, h: u32, size: f32, livery: u32) -> vec4f {
     case BARK: { return vec4f(mix(vec3f(.095, .074, .058), vec3f(.045, .036, .031), m) * own, .7); }
     case CLOD: { return vec4f(DIRT * (.6 + .7 * r), .75); }
     case CHIP: { return vec4f(vec3f(.17, .165, .155) * own, .6); }
-    default: { return vec4f(select(mix(vec3f(.42, .24, .025), vec3f(.30, .10, .015), r), vec3f(.13, .15, .02), m > .72) * own, .45); }
+    default: { return vec4f(mix(select(mix(vec3f(.42, .24, .025), vec3f(.30, .10, .015), r), vec3f(.13, .15, .02), m > .72), mix(vec3f(.17, .23, .06), vec3f(.13, .20, .06), r), A.dry.y) * own, .45); }
   }
 }
 

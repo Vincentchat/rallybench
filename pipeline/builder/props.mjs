@@ -1,7 +1,7 @@
 // props.pack: signs, posts, poles, tape, timber of the first stage, put up again along the road, and rows of granite stones where the road falls away.
 //   node --experimental-strip-types pipeline/builder/props.mjs stage=NAME      after terrain.mjs and scatter.mjs; leaves solids_props.json for track.mjs
 import fs from 'node:fs'; import path from 'node:path'; import { BUILD, OUT, RECIPE, clamp, load, log, noise, oct, pack, random, saveJson, snorm, writePack } from './lib.mjs';
-import { LOOP, MORE, ROAD, between, headAt, kAt, lap, widen, xy } from './road.mjs'; import { BLOCKS, OLD, drop, edgeAt, ground } from './terrain.mjs'; import { shotsOf, stopOf } from './shots.mjs';
+import { LOOP, ROAD, between, headAt, kAt, lap, widen, xy } from './road.mjs'; import { OLD, drop, edgeAt, ground } from './terrain.mjs'; import { shotsOf, stopOf } from './shots.mjs';
 const r = random(8401), THINGS = RECIPE.things ?? {}, START = ROAD.start, FINISH = ROAD.finish, TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- the things of the first stage, one by one, seen from their foot: x to the right, y along the road, z up
@@ -23,7 +23,7 @@ const PICTURES = { moose: [.16, 0, .5, .31], chevron: [.53, 0, .78, .25], left: 
 const shows = m => { const area = {}; for (const p of m.body) if (!p.lod && p.kind === 'opaque') for (let i = 0; i < p.t.length; i += 3) { const [a, b, c] = [0, 1, 2].map(e => p.v[p.t[i + e]].uv.map(x => x / 65535)), u = (a[0] + b[0] + c[0]) / 3, v = (a[1] + b[1] + c[1]) / 3, w = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])); for (const [n, q] of Object.entries(PICTURES)) if (u > q[0] && u < q[2] && v > q[1] && v < q[3]) area[n] = (area[n] ?? 0) + w; } return Object.entries(area).sort((a, b) => b[1] - a[1])[0]?.[0]; };
 const K = { post: [], pole: [], tape: [] }, SIGN = {}; for (let i = 0; i < pc.length / 12; i++) { const t = M.pieceTypes[pc[i * 12 + 4]]; if (t === 'sign' || t === 'board') { const m = piece(i), n = shows(m); if (n && !SIGN[n]) SIGN[n] = m; } else if (K[t] && K[t].length < 9 && i % 5 === 1) { const m = piece(i); if (t !== 'tape' || m.span.length) K[t].push(m); } }
 log('signs:', Object.keys(SIGN).join(' '), '| posts', K.post.length, 'poles', K.pole.length, 'tape', K.tape.length); for (const n of Object.keys(PICTURES)) if (!SIGN[n]) throw new Error('no sign ' + n);
-const STACK = [fixed(512, 518, -9.8, -5.3, 'stack'), fixed(1102.3, 1107.7, 5.5, 10, 'stack')], PIPE = [[75.2, 76.8, -1], [123.2, 124.8, 1], [343.2, 344.8, -1], [397.1, 398.9, 1], [603.3, 604.8, -1], [1047.2, 1048.8, -1], [1141.3, 1142.8, 1], [1185.3, 1186.8, -1]].map(([a, b, e]) => ({ s: (a + b) / 2, d: 4.3 * e, m: fixed(a - .3, b + .3, 4.3 * e - .5, 4.3 * e + .5, 'culvert') }));
+const STACK = [fixed(512, 518, -9.8, -5.3, 'stack'), fixed(1102.3, 1107.7, 5.5, 10, 'stack')];
 
 // ---------------------------------------------------------------- granite: posts of rough stone, hewn on four sides. A car knocks them over like a post, only that they are heavier (track.mjs): they stand where every car touches them that has two wheels in the grass
 const PIECES = [...M.pieceTypes, 'stone'];
@@ -79,8 +79,6 @@ for (const [s0, n, side, out] of [...(THINGS.tape ?? []).map(([name, from, posts
 // snow poles on both sides, marker posts on the outside of the bends
 for (let s = LOOP ? 0 : 22; s < ROAD.length - (LOOP ? 12 : 16); s += 24) for (const side of [-1, 1]) { const q = s + (side > 0 ? 0 : 3) + r.range(-.6, .6); if (inPin(q, 3) || !free(q, side, .5)) continue; put(any(K.pole), q, side * (edge(q, side) + .98 + r.range(-.05, .08)), { lean: [r.normal(0, .02), r.normal(0, .02)] }); hold(q, side, .4); }
 for (let s = LOOP ? 6 : 34; s < ROAD.length - (LOOP ? 0 : 20); s += 12) { const k = kAt(s); if (Math.abs(k) < 1 / 260 || inPin(s, 8)) continue; const side = k > 0 ? -1 : 1; if (!free(s, side, .8)) continue; put(any(K.post), s, side * (edge(s, side) + .82)); hold(s, side, .4); }
-// pipes under the road, where the lent stretch has one: their ends lie in the ditch, on a wide road further out
-for (const p of PIPE) BLOCKS.forEach(([s0, o, m]) => { const s = s0 + p.s - o, d = (p.d + Math.sign(p.d) * MORE) * m; if (p.s < o + 9 || p.s > o + 39 || inPin(s, 18) || drop(s, Math.sign(d)) > .12) return; put(p.m, s, d, { mirror: m < 0 }); });
 // timber: one pile at each end closes the road (a circuit has no ends), others wait for the lorry
 const blocked = (x, y, R) => { for (let i = 0; i < trees.length; i += 6) if (Math.hypot(trees[i] - x, trees[i + 1] - y) < R) return true; return false; };
 for (const [s, k] of LOOP ? [] : [[7, 0], [ROAD.length - 7, 1]]) for (const side of [-1, 1]) put(STACK[(k + (side > 0 ? 1 : 0)) % 2], s + side * .25, side * 2.38, { yaw: headAt(s) + Math.PI / 2 + side * .03, name: 'pile across' });

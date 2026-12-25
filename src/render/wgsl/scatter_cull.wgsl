@@ -1,6 +1,6 @@
 // Which plants and trees are in the picture, and with which level of detail. One dispatch per range of instances and view.
 struct Inst { x: f32, y: f32, z: f32, w: u32 }
-struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, pad: f32, bright: vec2f, first4: u32, count4: u32 }  // misc: class, largest distance, impostor or -1, step of the tilt
+struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, season: f32, bright: vec2f, first4: u32, count4: u32 }  // misc: class, largest distance, impostor or -1, step of the tilt
 struct Part { zlo: f32, zhi: f32, base: u32, cap: u32 }
 struct Range { first: u32, count: u32, lodMin: u32, lodMax: u32, maxDist: f32, minSize: f32, useMask: f32, small: u32 }                 // small: coarsest level allowed to be the finest for plants without impostor
 @group(1) @binding(0) var<storage, read> inst: array<Inst>;
@@ -27,6 +27,7 @@ fn in_window(rel: vec3f, r: f32) -> bool {
 @compute @workgroup_size(64) fn cull(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= R.count) { return; }
   let id = R.first + g.x; let I = inst[id]; let vi = I.w >> 24u; let v = variants[vi]; let scale = f32((I.w >> 8u) & 255u) * .01;
+  if (u32(v.season) == FALLEN && hash1(id * 3u + 9u) < .94 * A.dry.y) { return; }                          // in summer hardly a leaf lies on the ground
   let foot = vec3f(I.x, I.y, I.z) - V.cam; let rad = v.radius * scale; let mid = foot + vec3f(0, 0, (v.lo.z + v.size.z * .5) * scale); let dist = length(mid);
   if (dist - rad > min(R.maxDist, v.misc.y) || rad < R.minSize * dist) { return; }
   if (!in_view(mid, rad)) { return; }

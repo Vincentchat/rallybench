@@ -49,7 +49,7 @@ export const MADE: Readonly<Record<string, Stage>> = {
       fog: [[0, 0.9], [1200, 1], [1900, 1.4]],
       sky: [[0, 1]],
     },
-    late: 0, lights: ['day'], haze: [1260, 1015], menu: { s: 330, d: 0, steer: 0 }, shortcut: 30, probe: [[729, 0, 20], [1514, 0.5, 24]], probeArcade: [1942, 0, 22], warm: [70, 733, 1295, 1710, 1917, 110], key: '.granlia',
+    late: 0, lights: ['day', 'summer'], meadow: true, haze: [1260, 1015], menu: { s: 330, d: 0, steer: 0 }, shortcut: 30, probe: [[729, 0, 20], [1514, 0.5, 24]], probeArcade: [1942, 0, 22], warm: [70, 733, 1295, 1710, 1917, 110], key: '.granlia',
     shots: [
       { name: 'start', kind: 'stand', from: -99, to: 98, s: 53.4, d: 3, h: 0.62, fov: 24, fov2: 54, near: 9 },
       { name: 'chase', kind: 'ride', lead: -7.6, x: -0.5, z: 0.95, fov: 46, from: 98, to: 185 },

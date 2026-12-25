@@ -4,11 +4,11 @@ import type { Gpu } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import type { Textures } from '../core/textures';
 import { AMBIENT, BRIGHT, ENDS, endAt, endRows, reflect } from '../world/ends';
-import { lightOf, lightRows } from '../world/lights';
+import { lightOf, lightRows, skyFiles } from '../world/lights';
 import { shortLight } from './short';
 import type { Stage } from '../world/stages';
 
-export interface Ambient { params: GPUBuffer; numbers: Float32Array; volume: GPUTexture; open: GPUTexture; sky: GPUTexture; ground: GPUTexture; meta: any; haze: number; /** openness 0..1 at a place of the world */ openAt(x: number, y: number): number; /** the stage is not drawn any more */ free(): void }
+export interface Ambient { params: GPUBuffer; numbers: Float32Array; volume: GPUTexture; open: GPUTexture; sky: GPUTexture; ground: GPUTexture; /** the sky of the light set as fine as its photo is, if it has one */ fine?: GPUTexture | null; meta: any; haze: number; /** openness 0..1 at a place of the world */ openAt(x: number, y: number): number; /** the stage is not drawn any more */ free(): void }
 
 /** Destroys what a stage alone had on the graphics card. */
 const release = (...all: (GPUTexture | GPUBuffer)[]) => () => { for (const q of all) q.destroy(); };
@@ -33,16 +33,16 @@ const reader = (open: Uint8Array, w: number, h: number, o: { x0: number; y0: num
 /** Clouds as numbers of the sky picture: red alone, steps of 1/256. */
 const cloudy = (clouds: Uint8Array) => { const cover = new Uint32Array(clouds.length), step = new Uint32Array(256); for (let i = 0; i < 256; i++) step[i] = (0x80000000 | Math.round(i * 256 / 255)) >>> 0; for (let i = 0; i < cover.length; i++) cover[i] = step[clouds[i]]; return cover; };
 
-/** The same for a stage whose light lies on a map of the world (pipeline/builder/light.mjs): both skies side by side in one volume, one picture for the ground. Skies and clouds are those of the first stage. In the light of a set its volume takes the place of the evening. */
+/** The same for a stage whose light lies on a map of the world (pipeline/builder/light.mjs): both skies side by side in one volume, one picture for the ground. Skies and clouds are those of the first stage. In the light of a set its volume takes the place of the evening, and the photo of its sky, if it has one, that of the clouds. */
 async function loadMap(gpu: Gpu, loader: Loader, textures: Textures, stage: Stage): Promise<Ambient> {
-  const { dir, map } = stage, L = lightOf(stage.light), d = gpu.device, [p, s, q, g, own] = await Promise.all([loader.pack(dir + 'light.pack'), loader.pack('sky/sky.pack'), loader.pack('sky/evening.pack'), textures.file(loader, dir + 'ground_light.avif', { kind: 'data', label: 'ground light' }), L ? loader.pack(stage.sun + 'light.pack') : null]);
-  const shape = p.shape('amb'), [z, y, x] = shape, [h, w] = p.shape('open'), [sh, sw] = s.shape('rgb9e5'), o = p.meta.open, m = p.meta, upLate = own ? own.meta.up : m.upLate, W = map!.x1 - map!.x0, H = map!.y1 - map!.y0, [closed, late, open, banks, clouds] = await Promise.all([p.get<Uint32Array>('amb'), own ? own.get<Uint32Array>('amb') : p.get<Uint32Array>('amb_late'), p.get<Uint8Array>('open'), p.get<Uint8Array>('banks'), q.get<Uint8Array>('clouds')]);
+  const { dir, map } = stage, L = lightOf(stage.light), [photo, detail] = skyFiles(L), d = gpu.device, [p, s, q, g, own, fine] = await Promise.all([loader.pack(dir + 'light.pack'), loader.pack('sky/sky.pack'), loader.pack(photo ?? 'sky/evening.pack'), textures.file(loader, dir + 'ground_light.avif', { kind: 'data', label: 'ground light' }), L ? loader.pack(stage.sun + 'light.pack') : null, detail ? textures.file(loader, detail, { kind: 'data', mips: false, label: 'sky, fine' }) : null]);
+  const shape = p.shape('amb'), [z, y, x] = shape, [h, w] = p.shape('open'), [sh, sw] = s.shape('rgb9e5'), o = p.meta.open, m = p.meta, upLate = own ? own.meta.up : m.upLate, W = map!.x1 - map!.x0, H = map!.y1 - map!.y0, [closed, late, open, banks, clouds] = await Promise.all([p.get<Uint32Array>('amb'), own ? own.get<Uint32Array>('amb') : p.get<Uint32Array>('amb_late'), p.get<Uint8Array>('open'), p.get<Uint8Array>('banks'), photo ? q.get<Uint32Array>('rgb9e5') : q.get<Uint8Array>('clouds').then(cloudy)]), below = new Uint32Array(sw * sh); below.set(clouds);
   // the rows of AmbientParams (ambient.wgsl). The scale across is as good as even: asinh of very small numbers
-  const tiny = 1e-5, numbers = new Float32Array(AMBIENT); numbers.set(endRows(stage), ENDS); numbers.set(lightRows(L), BRIGHT); numbers.set([.5 / W, 0, 1 / 9, 0, tiny, 1 / (tiny * H), 0, 0, ...m.heights, ...m.depth, o.x0, o.y0, 1 / (w * o.step), 1 / (h * o.step), 1e9, 1, 1 / m.ground.texel, H / 2, 1 / W, 0, 1 / H, .5, ...m.up, .8, 0, .5 / W, .5, 0, ...upLate, 1e9, ...upLate, 1 / q.meta.clouds.reach]);
+  const tiny = 1e-5, numbers = new Float32Array(AMBIENT); numbers.set(endRows(stage), ENDS); numbers.set(lightRows(L), BRIGHT); numbers.set([.5 / W, 0, 1 / 9, 0, tiny, 1 / (tiny * H), 0, 0, ...m.heights, ...m.depth, o.x0, o.y0, 1 / (w * o.step), 1 / (h * o.step), 1e9, 1, 1 / m.ground.texel, H / 2, 1 / W, 0, 1 / H, .5, ...m.up, .8, 0, .5 / W, .5, 0, ...upLate, 1e9, ...upLate, photo ? 1 : 1 / q.meta.clouds.reach]);
   numbers[12] /= 1.5; numbers[13] /= 1.5; const params = d.createBuffer({ size: numbers.byteLength, usage: 72, label: 'ambient' }); d.queue.writeBuffer(params, 0, numbers); const both = new Uint8Array(w * h * 2); for (let i = 0; i < w * h; i++) { both[2 * i] = open[i]; both[2 * i + 1] = banks[i]; }
   await breathe(); const day = shortLight(closed, shape as [number, number, number]); await breathe(); const evening = shortLight(late, shape as [number, number, number]); await breathe();
-  const volume = upload(d, '3d', 'rgb9e5ufloat', 4, 'light volume', [day, evening].map(data => ({ size: [x, y, z * 1.5], data }))), wide = upload(d, '2d', 'rg8unorm', 2, 'openness, mist', [{ size: [w, h, 1], data: both }]), sky = upload(d, '2d', 'rgb9e5ufloat', 4, 'sky, clouds', [{ size: [sw, sh, 1], data: await s.get('rgb9e5') }, { size: [sw, clouds.length / sw, 1], data: cloudy(clouds) }]);
-  return { params, numbers, meta: m, haze: numbers[31], openAt: reader(open, w, h, o), volume, open: wide, sky, ground: g, free: release(params, volume, wide, sky, g) };
+  const volume = upload(d, '3d', 'rgb9e5ufloat', 4, 'light volume', [day, evening].map(data => ({ size: [x, y, z * 1.5], data }))), wide = upload(d, '2d', 'rg8unorm', 2, 'openness, mist', [{ size: [w, h, 1], data: both }]), sky = upload(d, '2d', 'rgb9e5ufloat', 4, 'sky, clouds', [{ size: [sw, sh, 1], data: await s.get('rgb9e5') }, { size: [sw, sh, 1], data: below }]);
+  return { params, numbers, meta: m, haze: numbers[31], openAt: reader(open, w, h, o), volume, open: wide, sky, ground: g, fine, free: release(params, volume, wide, sky, g, ...(fine ? [fine] : [])) };
 }
 
 /** The light of a stage, on the graphics card and ready to be bound. */
