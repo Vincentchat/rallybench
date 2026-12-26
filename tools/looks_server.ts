@@ -20,7 +20,7 @@ export function goodNumbers(q: unknown): boolean {
   return !!q && typeof q === 'object' && !Array.isArray(q) && Object.entries(q).every(([k, v]) => ['look', 'grade', 'shade', 'focus', 'hood', 'models'].includes(k) && typeof v === 'object' && plain(v, 1));
 }
 /** Wind and rain as in src/render/weather/tuned.ts: only names that are known there, numbers, and one of the two styles. */
-export const WEATHER_NAMES: Record<string, string[]> = { wind: ['style', 'speed', 'to', 'gusts', 'length', 'pause', 'lean', 'trees', 'branches', 'leaves'], rain: ['style', 'amount', 'size', 'drops', 'sheets', 'veil', 'dark', 'curtains', 'splashes', 'splash', 'life', 'rings', 'water', 'mist', 'drips', 'spray'], storm: ['style', 'dark', 'clouds', 'shafts', 'gap', 'often', 'flash', 'bolts', 'thunder', 'leaves', 'gusts'] };
+export const WEATHER_NAMES: Record<string, string[]> = { wind: ['style', 'speed', 'to', 'gusts', 'length', 'pause', 'lean', 'trees', 'branches', 'leaves'], rain: ['style', 'amount', 'size', 'drops', 'sheets', 'veil', 'dark', 'curtains', 'splashes', 'splash', 'life', 'rings', 'water', 'mist', 'beside', 'drips', 'spray'], storm: ['style', 'dark', 'clouds', 'shafts', 'gap', 'often', 'flash', 'bolts', 'thunder', 'leaves', 'gusts'] };
 export function goodWeather(q: unknown): boolean {
   const table = (v: any) => !!v && typeof v === 'object' && !Array.isArray(v);
   return table(q) && Object.entries(q as object).every(([part, v]) => Object.hasOwn(WEATHER_NAMES, part) && table(v) && Object.entries(v).every(([k, x]) => WEATHER_NAMES[part].includes(k) && (k === 'style' ? x === 'now' || x === 'new' : typeof x === 'number' && x >= 0 && x <= 360)));

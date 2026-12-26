@@ -3,7 +3,7 @@ import type { Gpu } from '../core/gpu';
 
 const ALL = 7 /* vertex | fragment | compute */, VF = 3;
 export const HDR: GPUTextureFormat = 'rgba16float', DEPTH: GPUTextureFormat = 'depth32float'; /** movement of the cabin in the picture */ export const MOVE: GPUTextureFormat = 'rg16float';
-export const VIEW_BYTES = 512, /** with seven other cars, see others.ts */ FRAME_BYTES = 1008, /** where the four rows of the new wind stand in it (weather/wind.ts), in numbers, those of the new rain (weather/pour.ts) and the seven of the thunderstorm (weather/storm.ts) */ AIR = 192, POUR = 208, STORM = 224, SUN_BYTES = 416;
+export const VIEW_BYTES = 512, /** with seven other cars, see others.ts */ FRAME_BYTES = 1024, /** where the four rows of the new wind stand in it (weather/wind.ts), in numbers, those of the new rain (weather/pour.ts) the seven of the thunderstorm (weather/storm.ts) and the one for the water beside the road (weather/pour.ts) */ AIR = 192, POUR = 208, STORM = 224, SOAK = 252, SUN_BYTES = 416;
 
 const tex = (binding: number, sampleType: GPUTextureSampleType = 'float', viewDimension: GPUTextureViewDimension = '2d', visibility = ALL): GPUBindGroupLayoutEntry => ({ binding, visibility, texture: { sampleType, viewDimension } });
 const smp = (binding: number, type: GPUSamplerBindingType = 'filtering'): GPUBindGroupLayoutEntry => ({ binding, visibility: ALL, sampler: { type } });

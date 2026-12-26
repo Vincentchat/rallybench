@@ -127,6 +127,8 @@ fn road_ground(i0: RoadIn) -> Ground {
     var sc = mix(saturate_color(c, .70) * 1.35, vec3f(.128, .092, .056), .30); let lip = cov(over + (r2 - .5) * .07, .075, 0, .0049 * v2.x + po); sc = mix(sc, vec3f(.022, .018, .013), lip * .75); let mo = cov(moss + (g2 - .5) * .7 + (b2 - .5) * .35, .52, .66, .49 * v2.y + .1225 * v2.z) * .92;
     sc = mix(mix(mix(sc, mcol, mo), gv.color, gm), lv.color, lm); sc = pow(saturate_color(sc, 1.12) * .74, vec3f(1.05)); sc = mix(sc, vec3f(.020, .0145, .010) * (.7 + .8 * b2), tyre.z * .85); let lk = keep(lg, vec4f(1.37), vec4f(-7.53), vec4f(-6.07)).x; let sls = m * .8 + mix(gv.slope * gm, lv.slope * .8, lm) * lod; let vm = .036 * (1 - lk) * near + mix(.22 * gv.lost * gm, .07 * lv.lost, lm);
     u.albedo = mix(u.albedo, sc, off); u.normal = normalize(mix(u.normal, seen(tilt(geo, sls, T, B), geo, i.rel / -dist, 1), off)); u.rough = mix(u.rough, mix(mix(.72, .50, cov(g1 + (r2 - .5) * .4, .4, .7, v1.y + .16 * v2.x)), .85, mo), off); o.lost = mix(o.lost, vm, off); u.f0 = mix(u.f0, .034 * 2 * mix(.22, .45, gm), off); u.coat *= 1 - off; o.sheet *= 1 - off; u.ao = mix(u.ao, 1 - .5 * min(vm, .5), off);
+    // the new rain: what runs off the road goes down here
+    if (soaks()) { o.s = u; o = soak_film(o, geo, T, B, i.rel, vec2f(baked_d(d), s0 + p.y), dx, dy, over, off); u = o.s; }
   }
   o.s = u; o.glitter = sun_glitter(); return o;
 }

@@ -4,16 +4,18 @@ import { Pipes } from '../core/pipes';
 import { bufferOf, shader } from '../core/gpu';
 import { depthState, entry, layoutOf } from './layouts';
 import type { Renderer } from './renderer';
-import type { Piece, StageSet, WorldPart, WorldView } from './parts';
+import type { FrameInput, Piece, StageSet, WorldPart, WorldView } from './parts';
 import { LENGTH, REACH, reflect, type End } from '../world/ends';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
-import { WIDE_CODE } from '../world/wide';
+import { WIDE_CODE, widen } from '../world/wide';
 import { SHARED_GROUND } from './shared';
 import { wideLand, wideRoad, wideWater } from './wide';
 import { trackTexture } from './outside_tracks';
+import { ACROSS, REACH as ASIDE, STEP, WIDE, landRows, placeLand, runoff } from './weather/runoff';
 import boil from '../rain/boil.wgsl?raw';
 import rings from '../rain/rings.wgsl?raw';
+import besideCode from '../rain/runoff.wgsl?raw';
 import trackCode from './wgsl/outside_tracks.wgsl?raw';
 import common from './wgsl/road_common.wgsl?raw';
 import roadCode from './wgsl/road.wgsl?raw';
@@ -21,7 +23,7 @@ import landCode from './wgsl/land.wgsl?raw';
 import waterCode from './wgsl/water.wgsl?raw';
 
 /** Text of the shader module of the ground, without SHARED_GROUND in front of it. */
-export const GROUND_CODE = [rings, trackCode, WIDE_CODE, common, boil, roadCode, landCode, waterCode].join('\n');
+export const GROUND_CODE = [rings, trackCode, WIDE_CODE, common, boil, besideCode, roadCode, landCode, waterCode].join('\n');
 
 interface TexInfo { file: string; size: [number, number]; layers: number; srgb: boolean; compress?: boolean }
 interface RoadMeta { rows: number; cols: number; lods: { first: number; count: number; until: number }[] }
@@ -53,7 +55,7 @@ const BUFFERS: Record<Kind, GPUVertexBufferLayout> = {
 };
 
 /** The ground of one stage. */
-interface Laid { group: GPUBindGroup; vb: Record<Kind, GPUBuffer>; ib: Record<Kind, GPUBuffer>; roadMeta: RoadMeta; landMeta: LandMeta; landChunks: Float32Array; roads: Ball[]; lands: Box[]; waters: Ball[] }
+interface Laid { group: GPUBindGroup; vb: Record<Kind, GPUBuffer>; ib: Record<Kind, GPUBuffer>; roadMeta: RoadMeta; landMeta: LandMeta; landChunks: Float32Array; roads: Ball[]; lands: Box[]; waters: Ball[]; /** works out where the water goes that runs off the road, when it rains in the new way for the first time (weather/runoff.ts) */ soak: (() => void) | null }
 
 export class Ground implements WorldPart, Piece {
   readonly name = 'ground'; readonly atEnd = true; readonly layout: GPUBindGroupLayout; readonly module: GPUShaderModule; private now: Laid | null = null; /** samplers and textures: the first bindings of the group */ private surfaces: GPUBindingResource[] = [];
@@ -96,10 +98,15 @@ export class Ground implements WorldPart, Piece {
       if (first[i + 1] <= first[i]) continue; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, z = 0; for (let k = first[i]; k < first[i + 1]; k++) { const o = wi[k] * 6; x0 = Math.min(x0, wv[o]); x1 = Math.max(x1, wv[o]); y0 = Math.min(y0, wv[o + 1]); y1 = Math.max(y1, wv[o + 1]); z = wv[o + 2]; }
       for (const end of twice(i * cell, (i + 1) * cell)) waters.push({ i, end, ...reflect(end, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }), z, r: Math.hypot(x1 - x0, y1 - y0) / 2 + 1 });
     }
-    const pieces = [bufferOf(d, rc, U.STORAGE, 'road chunks'), bufferOf(d, lc, U.STORAGE, 'land chunks')], group = d.createBindGroup({ layout: this.layout, label: 'ground', entries: [...this.surfaces, ...pieces.map(buffer => ({ buffer })), trackTexture(this.R.gpu).createView()].map((resource, binding) => ({ binding, resource })) });
-    const all: Laid = { group, vb, ib, roadMeta: road.meta, landMeta: land.meta, landChunks: lc, roads, lands, waters }; return { show: () => { this.now = all; this.lists.clear(); }, free: () => { for (const b of [...pieces, ...Object.values(vb), ...Object.values(ib)]) b.destroy(); } };
+    // behind the chunks of the land there is room for the water beside the road: rows of the ditches, hollows, and a last row that tells where they begin (all 0: nothing there yet)
+    const rows = Math.floor(track.length / STEP) + 1, across = 2 * Math.round(ASIDE / ACROSS) + 1, r0 = lc.length / 4, r1 = r0 + rows * 2 * WIDE / 4, r2 = r1 + Math.ceil(rows * across / 16), room = new Float32Array((r2 + 1) * 4); room.set(lc);
+    const whose = q.map ? landRows(new Uint32Array(li.buffer, li.byteOffset, li.byteLength / 4), lc) : null;
+    const pieces = [bufferOf(d, rc, U.STORAGE, 'road chunks'), bufferOf(d, room, U.STORAGE, 'land chunks')], group = d.createBindGroup({ layout: this.layout, label: 'ground', entries: [...this.surfaces, ...pieces.map(buffer => ({ buffer })), trackTexture(this.R.gpu).createView()].map((resource, binding) => ({ binding, resource })) });
+    const all: Laid = { group, vb, ib, roadMeta: road.meta, landMeta: land.meta, landChunks: lc, roads, lands, waters, soak: () => { const q0 = this.R.gpu.queue, w = runoff(track, q.wide ? widen : undefined), cells = new Uint8Array((r2 - r1) * 16); cells.set(w.hollows); if (whose) { placeLand(lv, whose, lc, track); q0.writeBuffer(vb.land, 0, lv as Uint8Array<ArrayBuffer>); q0.writeBuffer(pieces[1], 0, lc as Float32Array<ArrayBuffer>); } q0.writeBuffer(pieces[1], r0 * 16, w.ditch as Float32Array<ArrayBuffer>); q0.writeBuffer(pieces[1], r1 * 16, cells); q0.writeBuffer(pieces[1], r2 * 16, new Float32Array([r0, rows, across, r1])); } }; return { show: () => { this.now = all; this.lists.clear(); }, free: () => { for (const b of [...pieces, ...Object.values(vb), ...Object.values(ib)]) b.destroy(); } };
   }
   bare() { this.now = null; }
+  /** The first picture with the new rain on this stage. */
+  prepare(i: FrameInput) { const N = this.now; if (i.pour && N?.soak) { const f = N.soak; N.soak = null; f(); } }
 
   /** flip = pipeline of the mirrored copies, whose triangles turn the other way round; the main view draws both sides, there one pipeline does for all. */
   private descriptor(kind: Kind, v: WorldView, flip = false): GPURenderPipelineDescriptor {

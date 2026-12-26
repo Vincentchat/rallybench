@@ -11,7 +11,7 @@ const READY = [['breeze', 'Breeze', 5], ['windy', 'Windy', 10], ['gale', 'Gale',
 type Part = Exclude<keyof Wind, 'style'>; type Drop = Exclude<keyof Rain, 'style'>; type Bolt = Exclude<keyof Storm, 'style'>;
 const NUMBERS = Object.keys(WIND).filter(k => k !== 'style') as Part[], DROPS = Object.keys(RAIN).filter(k => k !== 'style') as Drop[], BOLTS = Object.keys(STORM).filter(k => k !== 'style') as Bolt[], STYLES = [['now', 'Now'], ['new', 'New']] as const;
 /** What one looks at alone: all that lies in the air, on the ground or on the car besides it is left out for as long. The amount of water stays. */
-const LAYERS: Drop[] = ['drops', 'sheets', 'veil', 'splashes', 'rings', 'water', 'mist', 'drips'], ALONE: readonly (readonly [string, string, Drop[]])[] = [['', 'All', LAYERS], ['drops', 'Near drops', ['drops']], ['sheets', 'Layers', ['sheets']], ['veil', 'Veil', ['veil']], ['splashes', 'Splashes', ['splashes']], ['water', 'Water on the road', ['water', 'rings', 'mist']], ['drips', 'Drips', ['drips']]];
+const LAYERS: Drop[] = ['drops', 'sheets', 'veil', 'splashes', 'rings', 'water', 'mist', 'beside', 'drips'], ALONE: readonly (readonly [string, string, Drop[]])[] = [['', 'All', LAYERS], ['drops', 'Near drops', ['drops']], ['sheets', 'Layers', ['sheets']], ['veil', 'Veil', ['veil']], ['splashes', 'Splashes', ['splashes']], ['water', 'Water on the road', ['water', 'rings', 'mist']], ['beside', 'Water beside the road', ['beside', 'rings']], ['drips', 'Drips', ['drips']]];
 
 export function weatherPage(on: PanelHooks): Page {
   const F = () => on.frame(), sheets: { name: string; el: HTMLElement; paint: Paint; reset(): void; changed(): boolean }[] = []; let tab = 0, timer = 0, note = '';
@@ -47,7 +47,7 @@ export function weatherPage(on: PanelHooks): Page {
         drop(p, 'amount', { title: 'Amount', min: 0, max: 100, step: 1, unit: 'mm/h', help: '2 drizzle, 10 rain, 25 heavy, 50 pouring, 100 cloudburst.' }),
         head('In the air'), much(p, 'size', 'Size of the drops', 200, undefined, 50), much(p, 'drops', 'Drops near the camera', 200), much(p, 'sheets', 'Layers behind them', 200), much(p, 'veil', 'Veil far away', 250), much(p, 'curtains', 'Curtains', 250, 'How uneven it is from place to place.'), much(p, 'dark', 'Dark clouds', 250),
         head('Where it hits'), much(p, 'splashes', 'Splashes', 250), much(p, 'splash', 'Their size', 250, undefined, 25), much(p, 'life', 'How long they last', 250, undefined, 25),
-        head('Water'), much(p, 'water', 'Running water on the road', 200), much(p, 'rings', 'Rings and flicks in it', 200), much(p, 'mist', 'Mist just above the road', 300),
+        head('Water'), much(p, 'water', 'Running water on the road', 200), much(p, 'rings', 'Rings and flicks in it', 200), much(p, 'mist', 'Mist just above the road', 300), much(p, 'beside', 'Water beside the road', 200, 'Runnels on the shoulders, water in the ditches, puddles in the wood. The more it rains, the more of it.'),
         head('Trees and cars'), much(p, 'drips', 'Drips', 250, 'Below trees, and from the edges of the car.'), much(p, 'spray', 'Spray of the wheels', 250),
         head('Look at one part'), choice<string>(p, 'Only this', ALONE.map(q => [q[0], q[1]] as const), { get: () => only_, set: alone }, 'To judge it alone. Ends when the menu closes.')))],
     () => { pour({ ...RAIN, style: rain().style }); }, () => !like(rain()));

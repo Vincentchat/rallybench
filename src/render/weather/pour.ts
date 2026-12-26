@@ -3,11 +3,13 @@
  *  Nobody can draw every drop of pouring rain, so it is made of layers: single drops near the camera, layers of streaks behind them, and what is farther only as a veil that takes the light and hangs in curtains. Where drops hit, water splashes; on the road it stands, runs and boils.
  *  How many drops of which size there are: Marshall and Palmer; how fast they fall: Atlas, Srivastava and Sekhon. Both as in DreamP (packages/rendering/vfx/precipitation.ts). How strongly each layer is seen was chosen beside the pictures in docs/pictures/rain.
  *  Everything that moves is added up from picture to picture: speed times time would jump whenever the speed changes. Plain TypeScript, no DOM. */
+import { share } from './runoff.ts';
 import type { Rain } from './tuned';
 
 /** What the rain does in one picture. */
 export interface Shower {
-  /** the last four rows of the uniforms of the frame (frame.wgsl): pour, veil, drape, flood */ readonly frame: Float32Array;
+  /** four rows of the uniforms of the frame (frame.wgsl): pour, veil, drape, flood */ readonly frame: Float32Array;
+  /** the last row of all of them: water beside the road (src/rain/runoff.wgsl) */ readonly soak: Float32Array;
   /** the numbers of downpour.wgsl */ readonly field: Float32Array;
   /** mm in an hour here and now; the same as 0 … 1, 1 = a cloudburst */ readonly mm: number; readonly force: number;
   /** shares of what the slider says: drops near the camera, layers of streaks, splashes, drips */ readonly drops: number; readonly sheets: number; readonly splashes: number; readonly drips: number;
@@ -27,7 +29,7 @@ export const force = (mm: number) => (clamp(mm, 0, MOST) / MOST) ** .6;
 export const dimmed = (mm: number, dark = 1) => Math.exp(-.33 * dark * (clamp(mm, 0, MOST) / 50) ** .75), sunny = (mm: number) => clamp(1.12 - mm / 34);
 
 export class Pour implements Shower {
-  readonly frame = new Float32Array(16); readonly field = new Float32Array(24); mm = 0; force = 0; drops = 1; sheets = 1; splashes = 1; drips = 1; spray = 1; dim = 1; sunny = 1; glass = 0; dt = 0; private last = NaN;
+  readonly frame = new Float32Array(16); readonly soak = new Float32Array(4); readonly field = new Float32Array(24); mm = 0; force = 0; drops = 1; sheets = 1; splashes = 1; drips = 1; spray = 1; dim = 1; sunny = 1; glass = 0; dt = 0; private last = NaN;
   /** way of the rain past the camera and its direction, of the curtains; clock of the running water */ private way = 0; private axis: [number, number, number] = [0, 0, -1]; private drift = [0, 0]; private clock = 0; private eye = [NaN, 0, 0];
 
   /** A new picture at `time` seconds. rain = how much of it falls on this stage now, 0 … 1; wind near the ground and its mean, m/s; m = camera to world. */
@@ -41,6 +43,8 @@ export class Pour implements Shower {
     f[4] = .0132 * (h ** 1.18 + 1.6 * Math.max(h - 1, 0) ** 1.2) * w.veil; f[5] = w.curtains * (.22 + .22 * k); f[6] = clamp(1.3 * k ** .5) * clamp(w.veil * 1.5); f[7] = .026 * h ** 1.5 * w.mist;
     f[8] = this.drift[0]; f[9] = this.drift[1]; f[10] = this.clock; f[11] = clamp((h - .12) * 1.1, 0, 1.5) * w.water;
     f[12] = 3.4 * h ** .8 * w.water; f[13] = clamp(k * 1.35, 0, 1.3) * w.rings; f[14] = .27 * k * w.rings; f[15] = clamp(h * 1.15 - .2, 0, 1.4) * w.water;
+    // runoff.wgsl: four times the water stands little more than twice as deep
+    const q = share(mm); this.soak[0] = q ** .45 * w.beside; this.soak[1] = clamp(clamp(q * 1.8) ** .6 * w.beside); this.soak[2] = clamp(k * 1.25 - .08, 0, 1.2) * w.beside; this.soak[3] = w.beside > 0 ? 1 : 0;
     // downpour.wgsl
     const n = Math.hypot(a[0], a[2]) || 1; o[0] = a[0] / speed; o[1] = a[1] / speed; o[2] = a[2] / speed; o[3] = this.way; o[4] = -a[2] / n; o[5] = 0; o[6] = a[0] / n; o[7] = speed;
     o[8] = 4.1 * Math.max(mm, .5) ** -.21 / w.size; o[9] = clamp(.30 + .36 * k + .46 * k * k, 0, 1.15); o[10] = w.size; o[11] = Math.max(shutter, .015);

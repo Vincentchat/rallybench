@@ -4,7 +4,7 @@
 //   node tools/rain.mjs cost quality=high             time of every pass, now and new in turns. Only worth something when nobody else uses the graphics card
 //   node tools/rain.mjs parts                         every part of the rain alone, at pouring
 // Levels: now, drizzle, rain, heavy, pouring, cloudburst, or mm/h, also with numbers of the page Weather: levels=50:veil=0:splashes=2. A level with _dusk behind it: little light and the lamps on.
-// More: only=behind,forest   quality=ultra   w=1920 h=1080   out=name   wind=8   seconds=6   "more=&..." for the address   base=http://localhost:5198/ for another server
+// More: only=behind,forest (above, verge, stream, ditch: water beside the road)   quality=ultra   w=1920 h=1080   out=name   wind=8   seconds=6   "more=&..." for the address   base=http://localhost:5198/ for another server
 // The dev server has to run.
 import fs from 'fs'; import os from 'os'; import path from 'path'; import { openBrowser, openPage, options } from './page.mjs'; import { install } from './studio.mjs'; import { recorder } from './recorder.mjs'; import { mp4 } from './mp4.mjs';
 /** view: like in look.mjs. The first three are the places of the target, docs/pictures/rain. */
@@ -12,8 +12,10 @@ const PLACES = [
   { name: 'behind', title: 'From behind', s: 600, view: 'chase' }, { name: 'cockpit', title: 'From the seat', s: 600, view: 'cockpit' }, { name: 'forest', title: 'Forest beside the road', s: 600, view: 'walk:-20:-5:1.5:-2.2' },
   { name: 'close', title: 'The road from close', s: 600, view: 'walk:-8:-14:1.1:-1.2' }, { name: 'car', title: 'The car from close', s: 600, view: 'out:35:5.5:1.0' }, { name: 'open', title: 'Much sky', s: 520, view: 'chase' },
   { name: 'drive', title: 'Driving, from behind', s: 560, view: 'chase', drive: true }, { name: 'seatdrive', title: 'Driving, from the seat', s: 560, view: 'cockpit', drive: true },
+  // water beside the road, chosen on Granlia: more=&stage=granlia
+  { name: 'above', title: 'Road and verges from above', s: 378, view: 'walk:0:-14:3.3:-1.2' }, { name: 'ditch', title: 'Ditch on the right', s: 378, view: 'walk:35:-20:1.7:1.5' }, { name: 'verge', title: 'Ditch on the left', s: 378, view: 'walk:-40:-22:1.7:-1.5' }, { name: 'stream', title: 'The ditch from close', s: 384, view: 'walk:-32:-26:1.4:-2.3' },
 ];
-const LEVELS = { drizzle: 2, rain: 10, heavy: 25, pouring: 50, cloudburst: 100 }, PARTS = ['drops', 'sheets', 'veil', 'splashes', 'rings', 'water', 'mist', 'drips'];
+const LEVELS = { drizzle: 2, rain: 10, heavy: 25, pouring: 50, cloudburst: 100 }, PARTS = ['drops', 'sheets', 'veil', 'splashes', 'rings', 'water', 'mist', 'beside', 'drips'];
 const o = options(), mode = o._[0] || 'pics', small = mode === 'video', w = +(o.w || (small ? 1280 : 1920)), h = +(o.h || (small ? 720 : 1080)), out = path.join('shots/rain', o.out || mode), levels = (o.levels || (mode === 'pics' ? 'now,drizzle,rain,heavy,pouring,cloudburst,pouring_dusk' : mode === 'cost' ? 'now,pouring,cloudburst' : 'pouring')).split(','), places = PLACES.filter(p => (o.only || (mode === 'pics' ? 'behind,forest,cockpit' : mode === 'cost' ? 'behind,cockpit' : 'behind')).split(',').includes(p.name)); fs.mkdirSync(out, { recursive: true });
 
 /** In the page. */

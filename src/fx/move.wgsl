@@ -7,6 +7,9 @@ struct Blob { a: vec4f, b: vec4f, c: vec4f }                               // a:
 @group(1) @binding(5) var<storage, read_write> blobs: array<Blob>;
 @group(1) @binding(6) var<storage, read_write> args: array<atomic<u32>>;    // two indirect draws: 4 corners, number, 0, 0
 
+/** Drops and mist that fly near the camera must not take the full light of a flash, or they are white specks before a dark wood. */
+fn less_flash(c: vec3f, p: vec3f, height: f32) -> vec3f { if (!flashing()) { return c; } let sd = light_beside((p - F.carPos).xy, X.along); let up = max(height, .1); return c * (lum(ambient_mean(ambient_drops(sd, up))) / max(lum(ambient_mean(ambient_fetch(sd, up))), 1e-6)); }
+
 /** A drop of the simulation stands for a string of real ones that fly close together and move apart: up to 14 of them are drawn. */
 @compute @workgroup_size(64) fn move_drops(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= X.births.w) { return; } let slot = (X.births.z + id.x) & (DROPS - 1u); let d = drops[slot]; let a = X.now - d.t0; if (a < 0 || a >= d.life) { return; }
@@ -25,7 +28,7 @@ struct Blob { a: vec4f, b: vec4f, c: vec4f }                               // a:
   // when a blow has stopped the car, the spray behind it goes on and lands on the tail: more than half of it is gone soon
   let ahead = smoothstep(2.0, 6.0, dot(s.v.xy + vec2f(sin(X.tail), cos(X.tail)) * X.veil.z, X.along)); if (hash1(slot * 17u + 9u) < .6 * ahead) { return; }
   let n = u32(clamp(all * 1.1 * X.flame.w, 1, 10)); let blur = X.lens.x * px * abs(1 - q.now.z * X.lens.y); let first = atomicAdd(&args[1], n); if (first + n > STREAKS) { return; }
-  var c = air_light(s.p, rel, s.p.z - d.p.z, .72); if (flashing()) { let sd = light_beside((s.p - F.carPos).xy, X.along); let up = max(s.p.z - d.p.z, .1); c *= lum(ambient_mean(ambient_drops(sd, up))) / max(lum(ambient_mean(ambient_fetch(sd, up))), 1e-6); } let fog = fog_between(V.cam, s.p); let up = normalize(cross(d.d, vec3f(d.d.y, -d.d.x, .3))); let side = cross(d.d, up); dice = hash_u(slot * 13u + 5u);
+  let c = less_flash(air_light(s.p, rel, s.p.z - d.p.z, .72), s.p, s.p.z - d.p.z); let fog = fog_between(V.cam, s.p); let up = normalize(cross(d.d, vec3f(d.d.y, -d.d.x, .3))); let side = cross(d.d, up); dice = hash_u(slot * 13u + 5u);
   for (var k = 0u; k < n; k++) {
     var o = vec2f(0); if (k > 0u) { let r = d.d * (gauss() * far * .10 + .008 * gauss()) + up * (gauss() * far * .042) + side * (gauss() * far * .042); o = vec2f(dot(r, V.right), dot(r, V.up)) * per; }
     let big = exp(.35 * gauss()); var half = max(d.r * big * px, .5); let area = (way + half * 1.6) * half * 2; var need = all / f32(n) * big / area; let grown = clamp(need / .8, 1, 2.2); need = 1 - exp(-need / grown); let shine = roll();
@@ -63,7 +66,7 @@ fn put_long(p: vec3f, vel: vec3f, reach: vec3f, r: f32, area: f32, near: vec2f, 
     let run = (head.xy / head.w - tail.xy / tail.w) * hs; let xx = small * small + (way.x * way.x + run.x * run.x) / 12; let yy = small * small + (way.y * way.y + run.y * run.y) / 12; let xy = (way.x * way.y + run.x * run.y) / 12; let half = (xx + yy) * .5; let far = length(vec2f((xx - yy) * .5, xy)); let turn = .5 * atan2(2 * xy, xx - yy + 1e-6); long = sqrt(half + far); thin = sqrt(max(half - far, .64)); e = vec2f(cos(turn), sin(turn));
   }
   let rim = vec2f(long * 2.6 + 1) / hs; if (any(abs(mid) > 1 + rim)) { return; } let tau = area * smoothstep(near.x, near.y, q.now.z) * px * px / (6.2831853 * thin * long); if (tau < .0006) { return; }
-  let n = atomicAdd(&args[5], 1u); if (n >= PUFFS) { return; } let c = in_fog(air_light(p, rel, height, .55) * tint, p); blobs[n] = Blob(vec4f(mid, log2(q.now.z) - X.lens.z, r / q.now.z * 1.4427), vec4f(e * long / hs, thin, chance), vec4f(c, tau));
+  let n = atomicAdd(&args[5], 1u); if (n >= PUFFS) { return; } let c = in_fog(less_flash(air_light(p, rel, height, .55), p, height) * tint, p); blobs[n] = Blob(vec4f(mid, log2(q.now.z) - X.lens.z, r / q.now.z * 1.4427), vec4f(e * long / hs, thin, chance), vec4f(c, tau));
 }
 
 /** Not more than there is room for. */

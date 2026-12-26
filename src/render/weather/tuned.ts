@@ -27,6 +27,8 @@ export interface Rain {
   readonly splashes: number; readonly splash: number; readonly life: number;
   /** rings and flicks in the water on the road, how much water stands and runs there, the mist of tiny drops just above it */
   readonly rings: number; readonly water: number; readonly mist: number;
+  /** water that runs off the road: runnels on the shoulders, what flows and stands in the ditches, puddles in the wood */
+  readonly beside: number;
   /** big slow drops below trees and from the edges of the car; what the wheels throw up */
   readonly drips: number; readonly spray: number;
 }
@@ -43,7 +45,7 @@ export interface Storm {
 export interface Weathers { wind: Wind; rain: Rain; storm: Storm }
 
 export const WIND: Wind = { style: 'now', speed: 5, to: 70, gusts: 1, length: 40, pause: 6, lean: 1, trees: 1, branches: 1, leaves: 1 };
-export const RAIN: Rain = { style: 'now', amount: 50, size: 1, drops: 1, sheets: 1, veil: 1, dark: 1, curtains: 1, splashes: 1, splash: 1, life: 1, rings: 1, water: 1, mist: 1, drips: 1, spray: 1 };
+export const RAIN: Rain = { style: 'now', amount: 50, size: 1, drops: 1, sheets: 1, veil: 1, dark: 1, curtains: 1, splashes: 1, splash: 1, life: 1, rings: 1, water: 1, mist: 1, beside: 1, drips: 1, spray: 1 };
 export const STORM: Storm = { style: 'now', dark: 1, clouds: 1, shafts: 1, gap: 1, often: 8, flash: 1, bolts: .5, thunder: 1, leaves: 1, gusts: 1 };
 
 export type SavedWeathers = { wind?: Partial<Wind>; rain?: Partial<Rain>; storm?: Partial<Storm> };

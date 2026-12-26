@@ -3,6 +3,7 @@
 struct Fly {
   blown: vec2f, leaves: f32, gusts: f32,     // way of the air, m; how many leaves, how much water off the road, 1 = as made
   shutter: f32, gust: f32, outside: f32, clock: f32,     // exposure time, s; how strong the wind is now, 0 between the gusts .. 1 in one; 1 = the car is seen from outside; seconds
+  path: array<vec4f, 16>,                     // the road around the camera: places on its middle, every 4 m; metres from there to its edge
 }
 /** Light at the camera: the six sides of ambient.wgsl. */
 struct Glow { side: array<vec4f, 6> }
@@ -52,6 +53,10 @@ fn leaf_mask(q: vec2f, turn: vec4f, more: vec4f, wide: f32) -> f32 { let x = dot
 }
 
 // ---------------------------------------------------------------- water that the gusts tear off the road
+/** Metres from p to the edge of the tarmac, > 0 on the road; height over the road there. The level of the mirror alone is no measure for it: it goes on beyond the edge, over ditches and slopes. */
+fn over_road(p: vec3f) -> vec2f {
+  var best = 1e9; var o = vec2f(-9, 0); for (var i = 0; i < 15; i++) { let a = P.path[i]; let b = P.path[i + 1]; let e = b.xy - a.xy; let u = clamp(dot(p.xy - a.xy, e) / max(dot(e, e), 1e-4), 0, 1); let c = mix(a, b, u); let v = p.xy - c.xy; let q = dot(v, v); if (q < best) { best = q; o = vec2f(c.w - sqrt(q), p.z - c.z); } } return o;
+}
 const LAYERS = array<f32, 5>(.05, .14, .27, .46, .74);
 /** It runs over the road in long low streamers, as snow does over ice. Some thin layers one above the other: every look meets each of them in one point, so nothing can shimmer. */
 @fragment fn gust_fragment(i: FsOut) -> @location(0) vec4f {
@@ -59,7 +64,7 @@ const LAYERS = array<f32, 5>(.05, .14, .27, .46, .74);
   let solid = solid_at(i.uv) * long; if ((LAYERS[4] - h) / lean > min(solid, 30.0)) { discard; }
   let go = normalize(F.wind.xy + vec2f(1e-3, 0)); let side = vec2f(-go.y, go.x); let came = P.blown; let run = dot(came, go); var clear = 1.0; var mid = 0.0; var sum = 0.0;
   for (var k = 4; k >= 0; k--) {
-    let up = LAYERS[k]; let t = (up - h) / lean; if (t < .4 || t > solid || t > 30) { continue; } let p = V.cam + d * t; let place = light_beside(p.xy - F.carPos.xy, X.along); let on = smoothstep(4.2, 1.9, abs(place.y)) * smoothstep(30.0, 9.0, t) * smoothstep(.8, 2.4, t); if (on <= 0) { continue; }
+    let up = LAYERS[k]; let t = (up - h) / lean; if (t < .4 || t > solid || t > 30) { continue; } let p = V.cam + d * t; let place = over_road(p); let on = smoothstep(.20 + .9 * up, 1.1 + .9 * up, place.x) * smoothstep(.34, .14, abs(place.y - up)) * smoothstep(30.0, 9.0, t) * smoothstep(.8, 2.4, t); if (on <= 0) { continue; }
     // fronts that run over the road, streamers in them, and fine threads in those; the higher, the faster and the less of it
     let q = p.xy - came * (.75 + .35 * up); let x = dot(q, go); let y = dot(q, side); let front = smoothstep(.34, .72, drape_noise(q / 9.5)); let blur = smoothstep(4.0, 16.0, t); let one = storm_torn(vec2f(x / 15.0, y / 3.6 + .03 * sin(x * .4))).r; let two = mix(storm_torn(vec2f(x / 8.5 + .4 + up, y / 1.7)).g, .5, blur);
     let s = smoothstep(.34 + .22 * up, .95, one * .66 + two * .44) * front; let m = 1 - exp(-s * on * (1.05 - up) * .44 * P.gusts * (.12 + .88 * P.gust) / max(-lean, .20)); sum += clear * m; mid += clear * m * t; clear *= 1 - m;

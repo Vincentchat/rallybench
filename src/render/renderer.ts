@@ -6,7 +6,7 @@ import type { Loader } from '../core/loader';
 import { Textures } from '../core/textures';
 import { cross, dot, halton, mat4, norm, type Mat4, type Vec3 } from '../core/math';
 import { burning } from '../damage/parts';
-import { AIR, DEPTH, FRAME_BYTES, HDR, POUR, STORM, SUN_BYTES, VIEW_BYTES, depthState, entry, layoutOf, MOVE } from './layouts';
+import { AIR, DEPTH, FRAME_BYTES, HDR, POUR, SOAK, STORM, SUN_BYTES, VIEW_BYTES, depthState, entry, layoutOf, MOVE } from './layouts';
 import { ViewData } from './view';
 import { Scatter, type ViewOptions } from './scatter';
 import { loadAmbient, type Ambient } from './ambient';
@@ -148,7 +148,7 @@ export class Renderer {
   }
   /** The own car and the list of the others for the shaders of the world, then for each of the others the whole once more in which that one is "the car". */
   private list(i: FrameInput, f: Float32Array, u: Uint32Array) {
-    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); if (i.air) f.set(i.air.frame, AIR); if (i.pour) f.set(i.pour.frame, POUR); if (i.storm && this.clouds) f.set(i.storm.frame, STORM); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
+    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); if (i.air) f.set(i.air.frame, AIR); if (i.pour) { f.set(i.pour.frame, POUR); f.set(i.pour.soak, SOAK); } if (i.storm && this.clouds) f.set(i.storm.frame, STORM); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
   }
   /** Finished picture as background of a pass that has a depth buffer; alpha 0 = world. */
   blitInto(p: GPURenderPassEncoder, src: GPUTextureView, offsets: number[]) { p.setPipeline(this.blitPipe); p.setBindGroup(0, this.group, offsets); p.setBindGroup(1, this.pictureGroup(src)); p.draw(3); }

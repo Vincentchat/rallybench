@@ -35,6 +35,7 @@ struct Frame {
   glare: vec4f,                         // what it adds to the light from everywhere, as a share of that; how bright it is in the clouds
   bolt: vec4f,                          // the bolt: its direction, radians from north; height of its upper end, radians; brightness of its main line, of its branches
   light: vec4f,                         // a second, small glow of the same flash elsewhere in the clouds: radians from north; how wide the clouds glow around the flash, radians; height of the second one, radians; its brightness
+  soak: vec4f,                          // water beside the road in the new rain (src/render/weather/pour.ts): how deep it runs in the ditches, 1 = as in a cloudburst; how full ponds and puddles are 0 .. 1; how much runs down the shoulders; 1 = there are puddles in the wood
 }
 /** Another car: its place and axes; show = how clearly it can be seen, 0..1, 0 = nobody is here. */
 struct OtherCar { pos: vec3f, show: f32, x: vec3f, burns: u32, y: vec3f, flame: f32, z: vec3f, place: f32, lamps: vec4f }
