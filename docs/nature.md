@@ -46,7 +46,7 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 
 ### What was built
 
-Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or one by one: stones, fallen wood, log stacks, leaves, ferns, bark of trees, and in summer the [meadow](#8c-dense-meadow). New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
+Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or one by one: stones, fallen wood, log stacks, leaves, ferns, bark of trees, and in summer the [meadow and its flowers](#8c-dense-meadow). New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
 
 | | Made of |
 | --- | --- |
@@ -208,7 +208,7 @@ node tools/look.mjs places out=shots/summer/new s=520 "views=chase,walk:-20:-5:1
 What one can read from it:
 
 * **The trees stay** (decided). Birch, rowan, spruce and pine in fresh green are a Nordic summer, and that is what the generator painted. So the meadow is the big work, not the trees.
-* **The meadow is missing.** In the target grass stands everywhere, 30 to 80 cm high, up to the edge of the road; clover, seed heads, a few yellow and white flowers. Today there is bare gravel, 1 m wide, and between the bushes a bare, light green patch of ground.
+* **The meadow is missing.** In the target grass stands everywhere, 30 to 80 cm high, up to the edge of the road; clover, seed heads, a few yellow and white flowers. Today there is bare gravel, 1 m wide, and between the bushes a bare, light green patch of ground. (Built since then: [meadow and flowers](#8c-dense-meadow).)
 * **The plants below the road in `valley` have to become three times as bright.** They stand in the shade of the bake there, and little light goes through the leaves.
 * **The far hill** is a forest of its own with clearings, blue but not grey.
 * **Shadows of trees on the road** are what makes the sun in the targets. Ours are baked and may fall elsewhere: compare the place, do not copy it.
@@ -303,7 +303,7 @@ sun   = exp(−k · density · depth / max(sunDir.z, .15))
 
 ![Left our own grass, right with the meadow](pictures/summer/meadow.jpg)
 
-Five plants from Fab stand along Granlia, only in the light set `summer`. Evening and autumn day load none of their files and have the same plants as before. F10, *Post effects*, *Models*, **Meadow** switches: *Old* is our own grass alone.
+Five plants from Fab stand along Granlia, only in the light set `summer`. Evening and autumn day load none of their files and have the same plants as before. F10, *Post effects*, *Models*, **Meadow** and **Flowers** switch them: *Old* is our own grass alone, and no flowers.
 
 | | Plants | Grows | Height in the game |
 | --- | --- | --- | --- |
@@ -313,14 +313,35 @@ Five plants from Fab stand along Granlia, only in the light set `summer`. Evenin
 | Tall Grass | 31,966 | from 1.1 m beside the road | 60 cm to 1.1 m |
 | Cock's-foot | 21,443 | from 1.3 m, only in the light | 60 cm to 1.3 m |
 
-* **Where** (`pipeline/builder/meadow.mjs`, `npm run stage granlia meadow`, half a minute): dense on the verge up to 15 m and in the clearings up to 58 m, thin under spruces, nothing tall in front of the replay cameras. A quarter of our own grass gives way (76,862 of 307,422 tufts); the rest stays as the fine floor. Without it the meadow looked poorer than before: bare ground between single tufts.
-* **Plants** (`pipeline/veg/meadow.mjs`, a minute): five steps. First step *mid* up to 5 m, then the two steps of *low* up to about 25 m, then the flat picture of the plant, crossed. The first step has 700 to 7,000 triangles, the last 6 to 18.
+**Flowers**, eight kinds, 168,222 in all:
+
+![Left the meadow without flowers, right with them](pictures/summer/flowers.jpg)
+
+| | Colour | Plants | Grows | Height in the game | From |
+| --- | --- | --- | --- | --- | --- |
+| Buttercup | yellow | 41,034 | nearly everywhere, thicker in patches of 6 m | 40 to 75 cm | ours |
+| Clover heads | white to pink | 34,521 | where clover grows | 15 to 23 cm | ours |
+| Daisy | white and yellow | 26,315 | patches of 5 m in the sun | 35 to 60 cm | ours |
+| Sea Thrift | pink | 21,182 | patches of 5 m in the sun, up to the road | 20 to 45 cm | Fab |
+| Sea Campion | white, reddish cups | 18,409 | patches of 5 m | 30 to 50 cm | Fab |
+| Blue Lupin | blue | 9,361 | only in patches of 9 m, from .9 m | 65 cm to 1.4 m | Fab |
+| Cow parsley | white | 9,318 | from .8 m, in half shade too | 60 cm to 1.1 m | ours |
+| Goldenrod | strong yellow | 8,082 | patches of 7 m, from 1.2 m | 45 cm to 1.3 m | Fab |
+
+* **More or fewer:** the table `KINDS` in `pipeline/builder/meadow.mjs` has one line for each kind: `dens` = plants per m² in a patch, `patch` = width of the patches and how rare they are, `rest` = how many stand between them. Then `npm run stage granlia meadow`. New kinds go to the end of the table, then all others stay where they are.
+* **Our own flowers** (`pipeline/veg/near/flowers.py`): bent stems and cards with [generated pictures](#generated-pictures) of petals and leaves (`pipeline/veg/fronds`, texts in `briefs.json`). 156 to 956 triangles up close.
+* **The four from Fab:** *mid* made lighter, never *low*: there the cups of the campion turn into cardboard boxes. The spikes of the lupin are 1.6 times wider than in the scan, like the garden lupins gone wild at our roads. Its stems were lime and its leaves nearly black, so both come together (`CALM`). In the flat pictures for afar the petals are a few pixels bigger (`SWELL`), or the colour gets lost.
+
+**How it works:**
+
+* **Where** (`pipeline/builder/meadow.mjs`, `npm run stage granlia meadow`, 45 seconds): dense on the verge up to 15 m and in the clearings up to 58 m, thin under spruces, nothing tall in front of the replay cameras. A quarter of our own grass gives way (76,862 of 307,422 tufts); the rest stays as the fine floor. Without it the meadow looked poorer than before: bare ground between single tufts.
+* **Plants** (`pipeline/veg/meadow.mjs`, a minute): five steps. For the grasses: First step *mid* up to 5 m, then the two steps of *low* up to about 25 m, then the flat picture of the plant, crossed. The first step has 700 to 7,000 triangles, the last 6 to 18.
 * **Colour.** The scans have yellow stalks. Setting only the mean colour made the blades blue-green, so each picture is first pulled to one hue (`EVEN`). Normals turned halfway up and lighter feet make a tuft take light as a whole.
 * **In the game:** `src/render/meadow.ts` puts the plants behind those of the stage; they are drawn by the shader of the ferns. `meadow: true` in a recipe gives a stage one.
-* **Cost** in ms per picture at 1920 x 1080, first PC: Ultra + 2.4 to 3.7 (24 to 29 in all), High + 1.0 to 2.1 (12 to 16), Low + .7 to 1.3 (8 to 13). 8.3 MB more to load, only in summer.
+* **Cost** in ms per picture at 1920 x 1080, first PC: Ultra + 2.4 to 3.7 (24 to 29 in all), High + 1.0 to 2.1 (12 to 16), Low + .7 to 1.3 (8 to 13). The flowers on top of that: Ultra + .8 to 1.2, High + .5 to .8, Low + .3 to .6. 12.1 MB more to load with the flowers, only in summer.
 * **Whoever changes `scatter.pack`** has to make the meadow again: it knows by number which tufts give way. The builder does it by itself, the test `stages meadow` says so if not.
 
-**Still open:** steps 2, 4 and 5 of the plan below: filling on the graphics card for wide meadows, ground that looks like grass from afar, a row for the reach. Wild and Velvet Grass end at 62 m, clover at 34 m; behind that stands our own grass. No flowers yet. The baked light still counts our own grass only.
+**Still open:** steps 2, 4 and 5 of the plan below: filling on the graphics card for wide meadows, ground that looks like grass from afar, a row for the reach. Wild and Velvet Grass end at 62 m, clover at 34 m; behind that stands our own grass. Lupins, goldenrod and cow parsley reach 95 m, the small flowers 62 m. The baked light still counts our own grass only.
 
 #### The plan
 
@@ -340,7 +361,7 @@ Granlia has 1,148,453 things in 12 MB; 224,722 of them are short grass. Making t
 4. **Let the ground be grass.** From about 60 m on `land.wgsl` shows the mean colour of the tufts, their soft light from behind and the shade of 8b, taken from the **same** numbers as the plants. He says himself that the border shows as soon as the two differ. Under the near tufts the ground gets the same colour, only darker, so gaps do not matter.
 5. **Row on the settings page:** *Ground and plants close by* = how far the dense meadow reaches: 20 / 30 / 45 / 60 / 80 m.
 
-**The five plants from Fab** (raw and low of each, of Wild Grass also high and mid). Triangles of the heaviest variant, first step:
+**The five grasses and clovers from Fab** (raw and low of each, of Wild Grass also high and mid). Triangles of the heaviest variant, first step:
 
 | | raw | high | mid | low |
 | --- | --- | --- | --- | --- |

@@ -22,7 +22,7 @@ They were cropped, mixed, tinted and packed anew. The tarmac, the paint, the mud
 
 ## Meadow: Fab
 
-The five plants of the summer meadow (`public/assets/meadow`) are Quixel Megascans from [Fab](https://www.fab.com), made lighter and recoloured: [Wild Grass](https://www.fab.com/listings/50d9a417-73ed-4132-9421-6be3d4f7432e), [Tall Grass](https://www.fab.com/listings/d0e4e978-f881-4cc0-865e-faeb15ec70b9), [Cock's-foot Grass](https://www.fab.com/listings/237bfa58-1039-4835-8970-be9505d47e07), [Velvet Grass](https://www.fab.com/listings/19845a7b-bc09-4a34-8837-666f4d5f3e15), [Clover Varieties](https://www.fab.com/listings/8747f1bc-1309-45f1-bf82-8d82338e9e61). They are **not free**: the [licence of Fab](https://www.fab.com/eula) allows them inside a finished game, not as files for others. So this folder must never be in a public repository.
+Nine plants of the summer meadow (`public/assets/meadow`) are Quixel Megascans from [Fab](https://www.fab.com), made lighter and recoloured: [Wild Grass](https://www.fab.com/listings/50d9a417-73ed-4132-9421-6be3d4f7432e), [Tall Grass](https://www.fab.com/listings/d0e4e978-f881-4cc0-865e-faeb15ec70b9), [Cock's-foot Grass](https://www.fab.com/listings/237bfa58-1039-4835-8970-be9505d47e07), [Velvet Grass](https://www.fab.com/listings/19845a7b-bc09-4a34-8837-666f4d5f3e15), [Clover Varieties](https://www.fab.com/listings/8747f1bc-1309-45f1-bf82-8d82338e9e61), [Blue Lupin](https://www.fab.com/listings/e652a744-2003-407e-abdf-745de209776a), [Sea Thrift](https://www.fab.com/listings/c14a3c67-e240-40c4-b381-0252ef0e4bad), [Goldenrods](https://www.fab.com/listings/d3fd133b-2160-4bbc-93b8-f8a0083e9689), [Sea Campion](https://www.fab.com/listings/ea4f9fd0-1f35-43d9-a6a5-2958007e5b55). Buttercups, daisies, cow parsley and clover heads are our own. They are **not free**: the [licence of Fab](https://www.fab.com/eula) allows them inside a finished game, not as files for others. So this folder must never be in a public repository.
 
 ## Crashes and backfires: Freesound
 
@@ -38,7 +38,7 @@ Crashes and backfires sound from recordings by people on [Freesound](https://fre
 
 ## Generated pictures
 
-The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. The same goes for the targets for rain and summer in `docs/pictures/rain` and `docs/pictures/summer`, which are not part of the game; for the summer, pictures of Toni Macaroni's forest were given to the generator as a reference for colour and light. So were the fronds of the ferns, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
+The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. The same goes for the targets for rain and summer in `docs/pictures/rain` and `docs/pictures/summer`, which are not part of the game; for the summer, pictures of Toni Macaroni's forest were given to the generator as a reference for colour and light. So were the fronds of the ferns, the petals and leaves of our own flowers, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
 
 ## Code
 

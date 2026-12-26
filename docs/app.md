@@ -111,7 +111,7 @@ Unless it says otherwise, they need the development server (or `BASE=` address o
 
 * `node tools/bench.mjs [on=local] [hz=60] [s=10] [w= h= dpr=] [quality=] [scale=1]`: the computer drives, prints rate, 1 % low, late and longest pictures with their place, time of every pass. `hz=0` = as fast as possible. Times are only worth something when nobody else uses the graphics card. On Apple the passes overlap, there only `(gpu)` counts.
 * `node tools/cameras.mjs NAME [against=OTHER]`: eight fixed cameras by day and in the evening, with the time of every pass; two runs side by side on a sheet. The yardstick for every change of the picture.
-* `node tools/closeup.mjs all|stones|logs|timber|leaves|ferns|bark|meadow|NAME [pair=1] [light=evening]`: single plants, stones and logs from near, with `pair=1` old and new from the same place. `meadow` needs `light=summer`.
+* `node tools/closeup.mjs all|stones|logs|timber|leaves|ferns|bark|meadow|flowers|NAME [pair=1] [light=evening]`: single plants, stones and logs from near, with `pair=1` old and new from the same place. `meadow` and `flowers` need `light=summer`.
 * `node tools/sets.mjs car,grass ["sets=NAME:key=value,…|…"]`: one place with several settings, pictures and times. Without `sets` the five levels.
 * `node tools/steady.mjs behind,cockpit levels=low,high,ultra`: how whole the picture is while driving, how calm while standing. For the anti-aliasing.
 * `node test/pace.test.ts` (no server, no browser): the speed control with a pretended graphics card, heavy places and other programs that take their share.
@@ -157,7 +157,7 @@ Something new that players must not see goes behind `if (!import.meta.env.RELEAS
 Everything that can be turned while the game runs (`src/dev/panel.ts`). It stops a drive and lets it go on from the same place. Beside the free camera it leaves the picture alone: drag to look, letters to fly. F8 in the menu brings the free camera, too.
 
 * **Driving** (`driving.ts`): which car, and its numbers ([handling.md](handling.md#turning-them-while-driving-f10)).
-* **Post effects** (`effects.ts`): Film, Colour, Lens, Focus, Shadows, Models, Quality ([film.md](film.md#tuning-it-by-eye)). *Models*: old and new stones, fallen wood, log stacks, leaves, ferns, bark and meadow ([nature.md](nature.md#what-was-built)). Sliders belong to the look and are kept by *Save to game*. Switches and levels are those of the settings page and are kept on this computer, like there.
+* **Post effects** (`effects.ts`): Film, Colour, Lens, Focus, Shadows, Models, Quality ([film.md](film.md#tuning-it-by-eye)). *Models*: old and new stones, fallen wood, log stacks, leaves, ferns, bark, meadow and flowers ([nature.md](nature.md#what-was-built)). Sliders belong to the look and are kept by *Save to game*. Switches and levels are those of the settings page and are kept on this computer, like there.
   * The page never changes the picture by itself: what F10 and F8 show is what the game shows. Rows that do nothing at this place are grey and say why (no depth of field while driving, no contact shadows without sun).
   * *Hold: as saved* shows the picture without what was changed since the last save; with nothing changed, without any tuning.
   * *Undo to saved* takes everything back, *Reset …* only this page for this light and view. ↺ puts one slider back.

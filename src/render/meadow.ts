@@ -1,5 +1,5 @@
-/** The meadow of the summer: five plants from Fab in five steps of distance (pipeline/veg/meadow.mjs, docs/nature.md 8c). Shapes and pictures are shared by all stages, where they stand is a file of the light set: STAGE/summer/meadow.pack (pipeline/builder/meadow.mjs).
- *  In the evening and by day nothing of it is loaded. F10 (page Models) switches it; without it our own grass stands in its place again. */
+/** The meadow of the summer: five grasses and clovers and eight flowers in five steps of distance (pipeline/veg/meadow.mjs, docs/nature.md 8c). Shapes and pictures are shared by all stages, where they stand is a file of the light set: STAGE/summer/meadow.pack (pipeline/builder/meadow.mjs).
+ *  In the evening and by day nothing of it is loaded. F10 (page Models) switches it, and its flowers by themselves; without the grasses our own grass stands in their place again. */
 import type { Gpu } from '../core/gpu';
 import { bufferOf } from '../core/gpu';
 import type { Loader } from '../core/loader';
@@ -23,6 +23,8 @@ export class Meadow {
     if (!q.meadow || !lightOf(q.light)?.green) return null;
     try { const [p] = await Promise.all([loader.pack<FieldMeta>(q.sun + 'meadow.pack'), this.coming ??= this.fetch(loader, layout)]); return p; } catch (e) { this.coming = this.group ? this.coming : null; console.warn('no meadow yet:', String(e)); return null; }
   }
+  /** Shape of a plant, or null when it is switched off. */
+  shape(name: string, on: { readonly meadow: boolean; readonly flowers: boolean }): VariantMeta | null { const s = this.shapes[name]; return s && (s.flower ? on.flowers : on.meadow) ? s : null; }
   private async fetch(loader: Loader, layout: GPUBindGroupLayout) {
     const d = this.gpu.device, U = GPUBufferUsage, p = await loader.pack<{ variants: Record<string, VariantMeta>; layers: string[] }>('meadow/plants.pack'), layers = p.meta.layers.length, all = { dimension: '2d-array' as const };
     const [vb, ib, base, nrm] = await Promise.all([p.bytes('vb'), p.bytes('ib'), this.textures.file(loader, 'meadow/base.avif', { kind: 'color', label: 'meadow base', layers }), this.textures.file(loader, 'meadow/nrm.avif', { kind: 'data', label: 'meadow normals', layers })]);

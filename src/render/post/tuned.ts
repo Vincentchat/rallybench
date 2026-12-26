@@ -38,7 +38,7 @@ export interface Focus {
 /** By how much contact shadows and ambient occlusion differ from the light set. */
 export interface ShadeMoved { readonly contact?: number; readonly ao?: number }
 /** Which model a kind of thing beside the road is drawn with: true = the second one (nearby.ts), false = the first one. */
-export interface Models { readonly stones: boolean; /** single logs, stumps, sticks */ readonly logs: boolean; /** logs in stacks */ readonly timber: boolean; readonly leaves: boolean; readonly ferns: boolean; /** bark of the trees with its own roughness and hollows */ readonly bark: boolean; /** the meadow of the summer; false = our own grass alone */ readonly meadow: boolean }
+export interface Models { readonly stones: boolean; /** single logs, stumps, sticks */ readonly logs: boolean; /** logs in stacks */ readonly timber: boolean; readonly leaves: boolean; readonly ferns: boolean; /** bark of the trees with its own roughness and hollows */ readonly bark: boolean; /** the grasses and clovers of the summer; false = our own grass alone */ readonly meadow: boolean; /** the flowers among them */ readonly flowers: boolean }
 export interface Tuned { look: Record<string, Partial<FilmLook>>; grade: Record<string, Grade>; shade: Record<string, ShadeMoved>; /** every view but the one over the hood */ focus: Focus; /** the view over the hood */ hood: Focus; models: Models }
 
 export const PLAIN: Zone = { x: 0, y: 0, light: 0, contrast: 1, sat: 1 };
@@ -47,7 +47,7 @@ export const LENS: Focus = { stop: 2, aim: 'auto', at: 8, pull: .35, most: 6, bl
 /** The view over the hood has a lens of its own, also while somebody drives. */
 export const HOOD: Focus = { ...LENS, stop: 3.2, aim: 'hand', at: 5, always: true };
 
-export const SECOND: Models = { stones: true, logs: true, timber: true, leaves: true, ferns: true, bark: true, meadow: true }, FIRST: Models = { stones: false, logs: false, timber: false, leaves: false, ferns: false, bark: false, meadow: false };
+export const SECOND: Models = { stones: true, logs: true, timber: true, leaves: true, ferns: true, bark: true, meadow: true, flowers: true }, FIRST: Models = { stones: false, logs: false, timber: false, leaves: false, ferns: false, bark: false, meadow: false, flowers: false };
 
 /** Whose picture it is: the light set, and from where. */
 export const placeOf = (light: string | null | undefined, inside: boolean) => `${light ?? 'evening'} ${inside ? 'cockpit' : 'outside'}`;
