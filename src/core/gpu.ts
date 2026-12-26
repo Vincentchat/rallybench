@@ -56,7 +56,7 @@ struct FsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 export class Timer {
   readonly ms: Record<string, number> = {};
   private set: GPUQuerySet | null = null; private buf!: GPUBuffer; private free: GPUBuffer[] = []; private names: string[] = []; private on: boolean;
-  constructor(private gpu: Gpu, private max = 48) {
+  constructor(private gpu: Gpu, private max = 64) {
     this.on = gpu.timestamps; if (!this.on) return; const d = gpu.device;
     this.set = d.createQuerySet({ type: 'timestamp', count: max * 2 }); this.buf = d.createBuffer({ size: max * 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
     for (let i = 0; i < 4; i++) this.free.push(d.createBuffer({ size: max * 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));

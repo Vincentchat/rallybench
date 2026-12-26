@@ -64,12 +64,14 @@ The pictures come as AVIF, because that is small on the way: ready for the graph
 
 Time of a picture = `fixed + output · size² + world · (size · scale)²`. `size` is the size of the output / pixels of the window (chosen before the first live picture; during a drive it changes only when nothing else helps, or when it is much too coarse), `scale` the size of the world in front of the anti-aliasing (moves while driving, in steps of .05). `load` = measured / expected time: how heavy the place is and how busy the machine is.
 
+**Since 26 December 2026 the picture is as fine as the settings say** (`held`): render scale 100 % and all pixels of the window when nothing else is chosen. Scale and size stay. What is left to decide here is the level at the first start, which is now chosen for all pixels, and how often there is a picture: every refresh, or every second or third when the machine cannot do more. It begins with what the start measurement hopes for, goes down when pictures really take 8 % longer than there is time for two and a half seconds, and tries again after 20 seconds. So a weak machine gets a lower level or fewer pictures, never a coarser one. The next four points, as far as they speak of scale and size, hold only without `held`; nothing in the game does that now, only `test/pace.test.ts`.
+
 * The start measurement stands at the start line. The heaviest places (low sun) cost up to 1.3 times as much, so `size` is chosen for them with the smallest scale; the scale then uses what is left in the lighter places.
 * Too slow for .1–.35 s: the scale goes down to what fits. Enough room for 1.5–8 s: it goes up, large steps sooner than small ones. When the smallest scale is still too slow, `size` goes down, and only when the smallest size is too slow as well, every second refresh is used. 12 % of the time stay free.
 * The machine may have been busy with something else while it was measured. So the three times are kept to shares that a graphics card can have (`shares`). When pictures out of the seat cost less than .8 of the expected time for two seconds, the costs are corrected (`relearn`) and a finer preset may follow, never a coarser one. With room for .1 more, `size` grows during a drive, by .25 at most at once; when a growth has to be taken back, the next one waits longer.
 * Seat, outside and replay have a `load` each: from outside the cabin is missing and everything is cheaper, which says nothing about the next drive.
 * How many pictures a second are enough depends on the level (`rate` in `PRESETS`): 60 up to High, **40 at Very high, 24 at Ultra**. These two are for the eye, so they give up pictures before they get coarser. On a display with 60 Hz that is one picture after one and after two refreshes in turn (`every` = 1.5), or after two and three (2.5). A faster card gets 60 at these levels too.
-* A render scale chosen by hand switches all this off. Above 100 % (`src/core/size.ts`) everything is drawn finer than the screen, the cabin too, and shrunk at the end. The limit is 5120 x 2880 pixels, about 2.6 GB on the graphics card.
+* `scale=` in the address switches all this off, every refresh gets a picture. Above 100 % (`src/core/size.ts`) everything is drawn finer than the screen, the cabin too, and shrunk at the end. The limit is 5120 x 2880 pixels, about 2.6 GB on the graphics card.
 * Displays above 60 Hz: more than 60 pictures a second only when that costs hardly any sharpness.
 * Presets: `PRESETS` holds the limits of scale and size, coarseness of the plants, size of the mirror picture in the road, steps through the sun beams, size of the shadow maps and shape of the car in them, levels of contact shadows, ambient occlusion and anti-aliasing, share of the drops, cheap or full film. `presetOf(settings)` puts in the parts that somebody wants finer or coarser than the level.
 * Six seconds of slow pictures at the coarsest size on Windows with a graphics unit inside of the processor: a hint how to choose the real card.
@@ -96,6 +98,9 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `sun= rain= fog= lod= grain=` | instead of the values of the stage |
 | `shadows= ao=` | strength of contact shadows and ambient occlusion, 0 … 1, instead of that of the light ([near.md](near.md)) |
 | `models=old` | first models of stones, logs, log stacks, leaves and ferns and the first bark, `new` = the second ones, whatever F10 says ([nature.md](nature.md#what-was-built)) |
+| `wind=now` | the wind that the game has always had, whatever F10 says; `new` = the new one with the numbers of F10, `wind=8` = the new one with 8 m/s ([weather.md](weather.md#what-was-built)) |
+| `downpour=now` | the rain that the game has always had, whatever F10 says; `new` = the new one with the numbers of F10, `downpour=50` = the new one with 50 mm in an hour (2 drizzle, 10 rain, 25 heavy, 50 pouring, 100 cloudburst), on dry stages too ([weather.md](weather.md#what-was-built-1)) |
+| `storm=now` | no thunderstorm, whatever F10 says; `new` = a thunderstorm above the rain with the numbers of F10, `white` = the same with a faint white spray over the road, `storm=8` = the same with 8 flashes a minute (0 to 12) ([weather.md](weather.md#what-was-built-2)) |
 | `lights=1` | lamps of the own car on (0 = off); without it as the light of the stage wants it, frames of the film always with lamps |
 | `ui=0 audio=0 stats=1` | without interface, without sound, small table of times |
 | `frames= live=1 step=60 hz=60` | pictures until ready; goes on afterwards; fixed time per picture; refresh rate of a display that does not exist |
@@ -112,13 +117,15 @@ Unless it says otherwise, they need the development server (or `BASE=` address o
 * `node tools/bench.mjs [on=local] [hz=60] [s=10] [w= h= dpr=] [quality=] [scale=1]`: the computer drives, prints rate, 1 % low, late and longest pictures with their place, time of every pass. `hz=0` = as fast as possible. Times are only worth something when nobody else uses the graphics card. On Apple the passes overlap, there only `(gpu)` counts.
 * `node tools/cameras.mjs NAME [against=OTHER]`: eight fixed cameras by day and in the evening, with the time of every pass; two runs side by side on a sheet. The yardstick for every change of the picture.
 * `node tools/closeup.mjs all|stones|logs|timber|leaves|ferns|bark|meadow|flowers|NAME [pair=1] [light=evening]`: single plants, stones and logs from near, with `pair=1` old and new from the same place. `meadow` and `flowers` need `light=summer`.
+* `node tools/wind.mjs pairs|slits|strip|sharp|video [only=bracken,shade,bank,tops,rowan,bush] [speeds=now,3,8,18]`: the wind in the middle of a gust. *pairs*: full HD, now and new side by side. *slits*: how things swing in the course of 17 seconds, to lay beside a video. *strip*: twelve pictures of a detail, .15 s apart. *sharp*: does the movement smear, in numbers. *video*: a film of ten seconds (`shots/wind/video`, mp4) of a rowan and a bush.
+* `node tools/storm.mjs pics|video|cost`: the thunderstorm beside its target, films of it, what it costs. Options stand at the top of the file.
 * `node tools/sets.mjs car,grass ["sets=NAME:key=value,…|…"]`: one place with several settings, pictures and times. Without `sets` the five levels.
 * `node tools/steady.mjs behind,cockpit levels=low,high,ultra`: how whole the picture is while driving, how calm while standing. For the anti-aliasing.
 * `node test/pace.test.ts` (no server, no browser): the speed control with a pretended graphics card, heavy places and other programs that take their share.
 * `node tools/drive.mjs [stage keys sizes tabs pad panel pages memory]`: a robot with real key events plays from the menu to the finish and back, tries wild keys, sizes of the window, other tabs, a gamepad that is pulled out, other cars in the F10 menu, missing WebGPU, missing files, a lost driver, five restarts. Pictures in `shots/app/`, exit code 1 when a check fails. `skip=1250` shortens the stage; `slow=6 "more=&step=40"` for a computer that draws only a few pictures a second. `node tools/drive.mjs release base=http://localhost:8484/` looks at a finished release, see below.
 * `node tools/check_stages.mjs [address]`: chooses all stages of `src/world/stages.ts` one after the other like a player. Right stage everywhere, nothing in the console, no part missing, no late shader program, the same memory on the graphics card as the first time, a download that fails. A new stage needs no change here.
 * `node tools/check_store.mjs [address]`: three visits; the second one must find every unpacked picture, the third one repairs two damaged files.
-* `node test/tuned.test.ts` (no server, no browser): what the F10 menu saves, `.cube` files, the lens of the depth of field. `node test/stones.test.ts`: old and new stones at the edge of the road stand at the same places in the same sizes. `node test/timber.test.ts`: the same for every log of the stacks, that none lies in another one, and that `logs.bin` fits.
+* `node test/tuned.test.ts` (no server, no browser): what the F10 menu saves, `.cube` files, the lens of the depth of field, the strength of the new wind. `node test/storm.test.ts`: the flashes of the thunderstorm are the same in a replay, thunder comes later, *Lightning* Soft and Off do not flicker, never more than three beats in one second. `node test/runoff.test.ts`: the water beside the road never stands higher than the road, and more rain makes more of it. `node test/stones.test.ts`: old and new stones at the edge of the road stand at the same places in the same sizes. `node test/timber.test.ts`: the same for every log of the stacks, that none lies in another one, and that `logs.bin` fits.
 * `node test/stages.test.ts`, `node test/flow.test.ts` (no server, no browser): data and files of all stages, changes of mind, the portions for the graphics card.
 * `BUILD_DIR=… python tools/compare.py world 150 270`: film | game | difference with the same exposure and numbers per region.
 * `node tools/crash.mjs out=shots/crash what=cut,side net=100 look=own,chase`: accidents of two cars as contact sheets, `node tools/duel.mjs`: a whole race between two pages, see [race.md](race.md#tests).
@@ -136,7 +143,7 @@ One browser with WebGPU runs at a time on a computer, whoever comes later waits 
 
 | | `npm run dev`, `npm run build` | `npm run release`, or `"release": true` |
 |---|---|---|
-| [F10 menu](#the-f10-menu) (`src/dev`): other cars, numbers of the car, steering help, tuning of the picture | yes | not even in the files. What was saved with it counts |
+| [F10 menu](#the-f10-menu) (`src/dev`): other cars, numbers of the car, steering help, tuning of the picture, weather | yes | not even in the files. What was saved with it counts |
 | F8, the [free camera](#the-free-camera) (`src/dev/fly.ts`) | yes | not even in the files |
 | parameters in the address | all | `?race=` with a valid code, `?stage=` and `&light=`, which the menu itself writes, and `?pc=1` |
 | `__app`, `__stats` … for tests and tools | yes | no |
@@ -162,8 +169,17 @@ Everything that can be turned while the game runs (`src/dev/panel.ts`). It stops
   * *Hold: as saved* shows the picture without what was changed since the last save; with nothing changed, without any tuning.
   * *Undo to saved* takes everything back, *Reset …* only this page for this light and view. ↺ puts one slider back.
   * Saving needs the dev server (`tools/looks_server.ts`); a server that was started before this file existed has to be started again. Without it *Copy JSON* gives the text for `src/render/post/tuned.json`.
+* **Weather** (`weather.ts`): wind, rain and storm ([weather.md](weather.md)). Every kind has two styles, *Now* (as the game has always been, the default) and *New*.
+  * While this page is open the air moves although the game stands still, beside the free camera too. On the other pages, and with F10 closed, a stopped game stands still as before.
+  * *Ready-made wind*: Now, Breeze, Windy, Gale. *One gust now*: a strong one, it arrives in about a second.
+  * *Ready-made rain*: Now, Drizzle, Rain, Heavy, Pouring, Cloudburst. On a dry stage they also turn on *Here and now*, so that it rains there; the light stays that of the stage. *Look at one part* shows one layer of the rain alone, until the page is closed.
+  * *Ready-made weather* on the tab *Storm*: Now, Thunderstorm. It sets wind, rain and storm together, on dry stages too. *One flash now*: its thunder follows after some seconds, as far as it is away. Sliders for the clouds, the far rain, the gap at the horizon, flashes, thunder and leaves. *White spray over the road*: *None* or *Faint*, and how much of it. What the gusts do to the water itself is on the tab *Wind*, *Water on the ground*.
+  * The tab *Parts* switches single effects of the new rain and of the wind on the water off and on, to find out which one makes what one sees. It works with the weather *Thunderstorm* of the menu, too, and stays while you drive. Never saved: *Reset Parts* or a reload brings all of them back.
+  * Hold F9 (or the button): wind and rain of now at the same place and moment; let go: the new ones. The storm goes away and comes back with them.
+  * *Save to game* writes `src/render/weather/tuned.json`. **If the style is *New* then, every player gets the new wind or the new rain with the next build.** The same goes for the storm: it then stands above every rain. A word `wind=`, `downpour=` or `storm=` in the address wins over the page; then its rows are grey.
+  * The dev server has to be started again once after this page has come into the project.
 
-A new page is one more call of `page(…)` in `effects.ts`; a new setting with a line in `ROWS` appears in *Quality* by itself.
+A new page is one more call of `page(…)` in `effects.ts` or `weather.ts`; a new setting with a line in `ROWS` appears in *Quality* by itself.
 
 ## The free camera
 

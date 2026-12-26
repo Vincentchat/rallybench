@@ -1,6 +1,6 @@
 # Photorealism: plan and hand-over
 
-**Steps 1 to 5 are built** (25 December 2026). Steps 6 to 11 are next, wind and rain first: **[nature.md](nature.md)** (repairs, a second theme, where models come from) and **[weather.md](weather.md)** (wind, rain, storm).
+**Steps 1 to 7 and 9 are built** (26 December 2026): wind, rain and thunderstorm came last. The others are next: **[nature.md](nature.md)** (repairs, a second theme, where models come from) and **[weather.md](weather.md)** (wind, rain, storm).
 
 Numbers marked **measured** come from one PC: RTX 2070 8 GB, driver 560.94, 1920 x 1080 at 60 Hz. Everything else names its source.
 
@@ -32,7 +32,7 @@ The small black star-shaped plant on the bank is repaired too.
 
 * These are the targets for this PC, and looks come first: Very high and Ultra may be slow here. Fine tuning for speed waits until the effects of the later steps are in.
 * The table is older than two changes: depth of field came in, and the ground is now drawn after the plants, which saves 2 to 4 ms per picture. Measured afterwards on Granlia, on the graphics card alone: cockpit by day 23.9 ms at Ultra and 11.3 at Low, from behind in the evening 23.9 and 7.5.
-* With render scale on Auto, Low to High draw the world a little coarser where a place is heavy, so that 60 holds.
+* The render scale is 100 % unless somebody chooses another one, on every level. Where a machine is too slow for 60, there are fewer pictures, not coarser ones.
 
 ### What is not as good as planned
 

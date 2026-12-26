@@ -6,7 +6,43 @@ struct PaneOut { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location
 @fragment fn pane_fragment(i: PaneOut) -> @location(0) vec4f {
   let to = i.p - C.cam; let n = ws_n(ws_plane(i.uv)); let mirror = inside_mirror(i.p, reflect(normalize(to), n), .04); var s = 0.0;
   if (C.sun > 0) { s = own_shadow(i.p + n * .012, n, i.pos.xy) * sun_visible(i.rel, vec3f(0), i.pos.xy); }
+  if (F.pour.y > 0) {
+    drop_clear = .80 * min(F.pour.y * 1.5, 1.0); let d = normalize(to); let w = pane_flow(ws_plane(i.uv)); drop_gone = min(F.pour.y * 1.4, 1.0) * mix(.12, .95, smoothstep(.06, .20, length(w.xy))); let aside = (ws_ex(ws_plane(i.uv)) * w.x + ws_ey(ws_plane(i.uv)) * w.y) * -.33; let shift = vec2f(dot(aside, GU.right) / GU.tanX, -dot(aside, GU.up) / GU.tanY) * .5 / max(dot(d, GU.forward), .2);
+    // the picture ends at its border, and behind the frame of the pane nothing of the world is drawn: the light is bent only as far as there is something to see
+    let at = i.pos.xy * V.size.zw; let room = min(min(min(at.x, 1 - at.x), min(at.y, 1 - at.y)), (ws_inset(ws_plane(i.uv)) - WS_SEAL) * .00042); let far = length(shift); let soft = min(far * .16, max(room, 0.0) * .3) * step(.0012, far); drop_blur = vec2f(soft, soft * V.size.x / V.size.y); let c = glass_shade(i.uv, to, at + shift * min(1 / (1 + far / .05), max(room, 0.0) * .7 / max(far, 1e-5)), mirror, s); return vec4f(c * ((1 + w.z) * (1 - .34 * F.pour.y)), 0);
+  }
   return vec4f(glass_shade(i.uv, to, i.pos.xy * V.size.zw, mirror, s), 0);
+}
+/** The new rain runs down the pane as a rippled sheet (docs/weather.md, step 7): thick where the blade does not come, and behind the blade it grows again within a second. m = mm on the unrolled pane. Slope of the water along X and Y, and how much brighter or darker it makes the light behind it. */
+fn pane_flow(m: vec2f) -> vec3f {
+  let f = textureLoad(waterField, vec2i(gw_uv(m) * vec2f(textureDimensions(waterField))), 0); let swept = GU.time - f.g; let much = smoothstep(.12, .95, F.pour.y); let there = much * mix(.04 + .15 * smoothstep(.08, .60, swept) * much, 1.0, smoothstep(1.6, 3.5, swept)); if (there < .01) { return vec3f(0); }
+  // the wind of a fast car drives it upwards; both ways go on all the time and one fades into the other, so nothing ever jumps
+  let up = smoothstep(9.0, 22.0, abs(GU.side.z)); var s = vec3f(0); if (up < 1) { s += pane_sheet(m, F.drape.z * 260) * (1 - up); } if (up > 0) { s += pane_sheet(m + 311, F.drape.z * -420) * up; }
+  return vec3f(clamp(s.xy, vec2f(-.45), vec2f(.45)) * there, clamp(s.z * there, -.20, .26));
+}
+/** Smooth noise whose slope is smooth, too: the light behind the pane is bent by the slope, and every corner in it would be seen as a square. */
+fn pane_soft(p: vec2f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * f * (f * (f * 6 - 15) + 10); return mix(mix(gw_hash(i), gw_hash(i + vec2f(1, 0)), u.x), mix(gw_hash(i + vec2f(0, 1)), gw_hash(i + vec2f(1, 1)), u.x), u.y); }
+fn pane_turn(p: vec2f, c: f32, s: f32) -> vec2f { return vec2f(c * p.x - s * p.y, s * p.x + c * p.y); }
+/** Drops that run down (or, driven by the wind of a fast car, up) along paths that stay where they are: a thick head, behind it a tail that gets thin and tears. x = across the paths, y = along them, cell = mm between two of them, way = how far the water has come, with its direction. */
+fn pane_runs(x: f32, y: f32, way: f32, cell: f32, thick: f32) -> f32 {
+  let c = floor(x / cell); let a = gw_hash(vec2f(c, cell)); if (a > .66) { return 0; } let b = gw_hash(vec2f(c + 31, cell * 3)); let long = cell * (6 + 10 * b); let t = (y + way * (.5 + 1.3 * a)) / long + b * 13; let e = gw_hash(vec2f(c * 7 + 1, floor(t))); if (e > .8) { return 0; }
+  let s = select(1 - fract(t), fract(t), way >= 0); let ahead = (s - .08) / .045; let head = exp(-ahead * ahead); let tail = smoothstep(.02, .08, s) * exp(-s * 2.4) * smoothstep(1.0, .75, s) * smoothstep(.22, .50, pane_soft(vec2f(c * 3.1, y / 8)) + .6 * exp(-s * 5));
+  let wide = thick * (.35 + 1.1 * e) * (.40 + .75 * head + .30 * exp(-s * 3)); let across = (x - (c + .5 + (b - .5) * .4) * cell) / wide; return exp(-across * across) * wide * max(head, tail * .55) * .42;
+}
+/** The same noise with its slope in x and y. */
+fn pane_slope(p: vec2f) -> vec3f {
+  let i = floor(p); let f = p - i; let u = f * f * f * (f * (f * 6 - 15) + 10); let du = 30 * f * f * (f * (f - 2) + 1); let a = gw_hash(i); let b = gw_hash(i + vec2f(1, 0)) - a; let c = gw_hash(i + vec2f(0, 1)) - a; let d = gw_hash(i + vec2f(1, 1)) - a - b - c;
+  return vec3f(du * (vec2f(b, c) + d * u.yx), a + b * u.x + c * u.y + d * u.x * u.y);
+}
+/** A slope that was found in turned axes, back in the old ones. */
+fn pane_back(g: vec2f, c: f32, s: f32) -> vec2f { return vec2f(c * g.x + s * g.y, c * g.y - s * g.x); }
+fn pane_water(x: f32, y: f32, way: f32) -> f32 { return 1.35 * (pane_runs(x, y, way, 38, 6.0) + pane_runs(x + 400, y, way * .7, 23, 3.2)); }
+/** The sheet: slow soft waves that blur what stands behind them, and the runs in them, whose paths wind. Slope of its height along X and Y; the third number: water shows the world upside down, so its lower rim is bright from the sky and its upper one dark. */
+fn pane_sheet(m: vec2f, way: f32) -> vec3f {
+  const E = 1.1; let thick = smoothstep(.25, .75, pane_soft(vec2f(m.x / 95 + 5, (m.y + .4 * way) / 200 + 3)) * .7 + pane_soft(pane_turn(m, .6, .8) / 140) * .4);
+  let b0 = pane_slope(m / vec2f(80, 105)); let b1 = pane_slope(pane_turn(m, .87, .49) / 31 + 9); let x = m.x + (b0.z - .5) * 60 + (b1.z - .5) * 16; let bend = b0.xy * vec2f(.75, .5714) + pane_back(b1.xy, .87, .49) * .5161;
+  let f0 = pane_slope(pane_turn(vec2f(m.x, m.y + .55 * way), .97, .24) / vec2f(110, 78)); let f1 = pane_slope(pane_turn(vec2f(m.x, m.y + .85 * way), .93, -.36) / vec2f(60, 46) + 23); let film = pane_back(f0.xy / vec2f(110, 78), .97, .24) * 2.0 + pane_back(f1.xy / vec2f(60, 46), .93, -.36) * .7;
+  let r = pane_water(x, m.y, way); let s = film * (.45 + .75 * thick) + vec2f(pane_water(x + E * (1 + bend.x), m.y, way) - r, pane_water(x + E * bend.y, m.y + E, way) - r) / E; return vec3f(s, s.y * .55);
 }
 
 /** Seen from outside: forest and sky in the glass, bent by the drops; the cabin shines through. */

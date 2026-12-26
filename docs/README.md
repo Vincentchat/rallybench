@@ -24,7 +24,7 @@
 | [film.md](film.md) | The last step of every picture: lens, exposure, halation, film curve, grain, motion blur of the cabin; anti-aliasing |
 | [photoreal.md](photoreal.md) | **Plan and hand-over:** how we get closer to a photo. Steps 1 to 5 are built, 6 to 11 are next |
 | [nature.md](nature.md) | **What to do next, in detail:** the finished repairs of stones, logs, leaves and ferns, a second theme in summer, sky, where models come from and what their licences allow, what another computer needs, how we work |
-| [weather.md](weather.md) | **Next in line:** natural wind, rain up to a cloudburst, thunderstorm, and the page *Weather* in F10; with a prompt to start with |
+| [weather.md](weather.md) | Natural wind, rain up to a cloudburst and the thunderstorm, all three built, and the page *Weather* in F10 |
 | [audio.md](audio.md) | The synthesiser |
 | [sounds.md](sounds.md) | Whose recordings the crashes and the bangs in the exhaust are made of |
 | [ui.md](ui.md) | Menu, instruments, letters |

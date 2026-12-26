@@ -32,7 +32,7 @@ export class Road {
   private hiss: Voice[]; private roar: Voice[]; private cave: Voice[]; private wash: Voice[][]; private patter: Voice[]; private mud: Voice[]; private grass: Voice[]; private oHiss: Voice[]; private oRoar: Voice[]; private oCave: Voice[]; private oWash: Voice[][]; private oMud: Voice[]; private oGrass: Voice[];
   private scrub: Voice; private oScrub: Voice[]; private tremble: Voice; private drum: Voice; private wind: Voice[]; private roofFine: Voice; private glassFine: Voice; private rub: Voice[]; private motor: Voice; private scrape: Voice[]; private oScrape: Voice; private leaf: Voice[]; private breeze: Voice[];
   private tread = [new Partials([70, 120, 170], .05, 61), new Partials([70, 120, 170], .05, 62)]; private tone = new Float32Array(BLOCK); private ring = [new Float32Array(1024), new Float32Array(1024)]; private at = 0; private toneG = new Float64Array(6); private U = new Float64Array(4);
-  private wet = new Float64Array(4).fill(.55); private splash = [0, 1, 2, 3].map(() => new Splash()); private tear = curve(6, 1); private judder = 0; private rasp = 0; private raspSide = 0; private rain = 0;
+  private wet = new Float64Array(4).fill(.55); private splash = [0, 1, 2, 3].map(() => new Splash()); private tear = curve(6, 1); private judder = 0; private rasp = 0; private raspSide = 0; private rain = 0; private pour = 0;
   private K: Record<string, SoundSet> = {};
 
   constructor(kit: Kit, sampler: Sampler) {
@@ -98,7 +98,7 @@ export class Road {
     // ---- metal along wood or stone
     this.rasp *= Math.exp(-DT / .10); const z = zero(this.rasp * Math.max(.1, 1 + .55 * n[23]) * Math.min(1, .25 + v / 15)) * OWN.scrape; if (inn) for (let i = 0; i < 4; i++) this.scrape[i].to(at, z * (1 + (i & 1 ? 1 : -1) * .85 * this.raspSide) * (i < 2 ? .6 : .5)); if (out) this.oScrape.to(at, z * 2);
     // ---- wind: outside only for a microphone on the car
-    const g = Math.pow(V, 2.3) * G.wind * (inn ? 1 : x[C.still] > .5 ? 0 : OWN.wind / Math.max(1, Math.hypot(x[C.lx], x[C.ly]) / 2.5)); this.wind[0].to(at, g * Math.exp(.30 * n[13] + .16 * n[14])); this.wind[1].to(at, g * Math.exp(.30 * n[15] + .16 * n[16])); const both = .5 * g * Math.exp(.30 * n[17] + .16 * n[18]); this.wind[2].to(at, both); this.wind[3].to(at, both);
+    const g = Math.pow(V + .014 * x[C.storm] * x[C.wind], 2.3) * G.wind * (inn ? 1 : x[C.still] > .5 ? 0 : OWN.wind / Math.max(1, Math.hypot(x[C.lx], x[C.ly]) / 2.5)); this.wind[0].to(at, g * Math.exp(.30 * n[13] + .16 * n[14])); this.wind[1].to(at, g * Math.exp(.30 * n[15] + .16 * n[16])); const both = .5 * g * Math.exp(.30 * n[17] + .16 * n[18]); this.wind[2].to(at, both); this.wind[3].to(at, both);
     this.weather(x, at, V, inn, out); for (const t of this.tapes) t.skip();
   }
 
@@ -109,16 +109,16 @@ export class Road {
     if (inn) { const L = this.bus[BUS.fl + 2 * a], Q = this.bus[BUS.fr + 2 * a]; for (let j = 0; j < BLOCK; j++) { L[at + j] += y[j] * (l0 + dl * j); Q[at + j] += R[(w + j - LATE) & 1023] * (r0 + dr * j); } } if (out) { const B = this.bus[BUS.front + a]; for (let j = 0; j < BLOCK; j++) B[at + j] += y[j] * (m0 + dm * j); }
   }
 
-  /** Rain on roof and glass, the wiper; outside the wood: rain on leaves, drops falling into moss and puddles, a slow breath of wind. */
+  /** Rain on roof and glass, the wiper; outside the wood: rain on leaves, drops falling into moss and puddles, a slow breath of wind. The new rain goes on where the rain of now is loudest: on the roof it drums, outside single drops drown in a rush that swells and sinks with the curtains. */
   private weather(x: Float64Array, at: number, V: number, inn: boolean, out: boolean) {
-    const G = this.G, r = this.r, n = this.n.v; this.rain += (x[C.rain] - this.rain) * .01; const q = zero(this.rain);
+    const G = this.G, r = this.r, n = this.n.v; this.rain += (x[C.rain] - this.rain) * .01; const q = zero(this.rain); this.pour += (x[C.pour] - this.pour) * .006; const p = zero(this.pour), swell = p ? Math.exp(.16 * p * n[21] + .10 * p * n[16]) : 1;
     if (inn) {
-      for (let k = r.poisson(520 * q * DT); k > 0; k--) this.play('dropRoof', BUS.roof, r.lognormal(0, .7) * G.roofDrop * G.roof, 0, 0, r.next() * BLOCK); for (let k = r.poisson(900 * (.4 + .6 * V) * q * DT); k > 0; k--) this.play('dropGlass', BUS.glass, r.lognormal(0, .7) * G.glassDrop * G.glass, 0, 0, r.next() * BLOCK); this.roofFine.to(at, .8 * q * G.roof); this.glassFine.to(at, .85 * q * G.glass);
+      for (let k = r.poisson(520 * (q + 1.1 * p) * DT); k > 0; k--) this.play('dropRoof', BUS.roof, r.lognormal(0, .7) * (1 + 1.7 * p) * G.roofDrop * G.roof, 0, 0, r.next() * BLOCK); for (let k = r.poisson(900 * (.4 + .6 * V) * (q + .8 * p) * DT); k > 0; k--) this.play('dropGlass', BUS.glass, r.lognormal(0, .7) * G.glassDrop * G.glass, 0, 0, r.next() * BLOCK); this.roofFine.to(at, (.8 * q + 6.8 * p * swell) * G.roof); this.glassFine.to(at, (.85 * q + 4.0 * p * swell) * G.glass);
       const e = zero(x[C.wiper]), up = x[C.wiperUp]; this.judder = (this.judder + (24 + 20 * e) * DT) % 1; const g = Math.pow(e, 1.2) * (1 + .10 * e * Math.sin(2 * Math.PI * this.judder + 1.6 * n[20])) * Math.exp(.2 * n[19]) * G.rub * 1.14; this.rub[0].to(at, g); this.rub[1].to(at, g * (.55 + .45 * up) * e); this.rub[2].to(at, g * e * e); this.motor.to(at, e > 0 ? (.4 + .6 * e) * G.motor : 0);
     }
     if (out) {
-      const w = .3 + .9 * q, a = G.forest * .010 * w * Math.exp(.22 * n[21]), b = G.forest * .012 * Math.exp(.45 * n[22]); for (let k = 0; k < 4; k++) { this.leaf[k].to(at, a * (k < 2 ? .8 : .45)); this.breeze[k].to(at, b * (k < 2 ? .8 : .45)); }
-      for (let m = 0; m < 2; m++) for (let k = r.poisson((m ? 2.6 : 90) * w * DT); k > 0; k--) { const e = Math.min(r.lognormal(-1.1, .75), 2.2) * (m ? .026 : .014) * G.forest, p = r.range(-.95, .95), set = this.K[m ? 'pool' : 'moss'], i = r.int(set.count), late = r.next() * BLOCK; this.s.play(set, i, BUS.woodL, e * Math.sqrt(1 - p), late); this.s.play(set, i, BUS.woodR, e * Math.sqrt(1 + p), late); }
+      const w = .3 + .9 * q, a = G.forest * .010 * (w + 7 * p ** 1.3 * swell) * Math.exp(.22 * n[21]), gale = x[C.wind] > 0 ? Math.min((x[C.wind] / 1.6) ** 1.2, 11 + 15 * x[C.storm]) : 1 /* the gust that bends the trees is heard in them: a gale is 20 dB louder than the breath of now */, b = G.forest * .012 * Math.exp((gale === 1 ? .45 : .2) * n[22]) * gale; for (let k = 0; k < 4; k++) { this.leaf[k].to(at, a * (k < 2 ? .8 : .45)); this.breeze[k].to(at, b * (k < 2 ? .8 : .45)); }
+      for (let m = 0; m < 2; m++) for (let k = r.poisson((m ? 2.6 + 26 * p : 90 + 60 * p) * w * DT); k > 0; k--) { const e = Math.min(r.lognormal(-1.1, .75), 2.2) * (m ? .026 : .014) * G.forest, p = r.range(-.95, .95), set = this.K[m ? 'pool' : 'moss'], i = r.int(set.count), late = r.next() * BLOCK; this.s.play(set, i, BUS.woodL, e * Math.sqrt(1 - p), late); this.s.play(set, i, BUS.woodR, e * Math.sqrt(1 + p), late); }
     }
   }
 }

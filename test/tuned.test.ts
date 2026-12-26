@@ -1,9 +1,13 @@
 // @ts-nocheck – runs in Node
-/** The numbers behind the page Post effects of F10, the colour tables and the lens: node test/tuned.test.ts */
+/** The numbers behind the pages Post effects and Weather of F10, the colour tables and the lens: node test/tuned.test.ts */
+import fs from 'node:fs';
 import { half, parseCube } from '../src/render/post/cube.ts';
 import { blurOf, opening } from '../src/render/post/focus_math.ts';
 import { BARE, HOOD, LENS, NEUTRAL, PLAIN, SAVED, TUNED, keep, placeOf, putBack, read, tintOf, unsaved, write } from '../src/render/post/tuned.ts';
-import { goodName, goodNumbers } from '../tools/looks_server.ts';
+import { RAIN, STORM, WEATHER, WIND, read as readWeather, weatherUnsaved, windOf, write as writeWeather } from '../src/render/weather/tuned.ts';
+import { PARTS } from '../src/render/weather/parts.ts';
+import { BELOW, Gale, lifts } from '../src/render/weather/wind.ts';
+import { WEATHER_NAMES, goodName, goodNumbers, goodWeather } from '../tools/looks_server.ts';
 
 let bad = 0, n = 0;
 const check = (name: string, ok: boolean, got?: unknown) => { n++; if (!ok) { bad++; console.log(`NO  ${name}${got === undefined ? '' : '   ' + JSON.stringify(got)}`); } }, same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -36,6 +40,15 @@ check('half floats', half(1) === 0x3C00 && half(0) === 0 && half(-2) === 0xC000 
 
 // ---- the server writes nowhere else
 check('good names', goodName('Kodak 2383 (D65).cube') && goodName('a.CUBE')); check('no folders', !['../x.cube', 'a/b.cube', 'a\\b.cube', '..cube', 'x.json', '', '.cube', 'a..cube', null].some(goodName)); check('no other numbers', !goodNumbers({ x: {} }) && !goodNumbers([]) && !goodNumbers({ look: { a: [1] } }) && !goodNumbers({ look: { a: { ev: null } } }) && !goodNumbers({ look: 1 }));
+
+// ---- weather
+check('no weather chosen is an empty file', same(writeWeather(readWeather({})), {}) && !weatherUnsaved()); check('the wind of now is the usual one', WIND.style === 'now' && RAIN.style === 'now' && STORM.style === 'now'); check('the saved weather is good', goodWeather(writeWeather(WEATHER)));
+const windy = readWeather({ wind: { style: 'new', speed: 18 } }); check('only what differs is written', same(writeWeather(windy), { wind: { style: 'new', speed: 18 } }) && goodWeather(writeWeather(windy)), writeWeather(windy)); check('the server knows every number', same(WEATHER_NAMES, { wind: Object.keys(WIND), rain: Object.keys(RAIN), storm: Object.keys(STORM) })); { const order = [...fs.readFileSync('src/render/wgsl/frame.wgsl', 'utf8').matchAll(/const OFF_(\w+) = (\d+)u/g)]; check('shader and F10 mean the same parts', same(order.map(m => m[1].toLowerCase()), [...PARTS]) && order.every((m, i) => +m[2] === i)); } check('light wind carries no leaves, a gale many', lifts(4) === 0 && lifts(8) < .12 && lifts(16) > .4 && lifts(24) === 1 && lifts(40) === 1, [4, 8, 16, 24].map(lifts)); check('and nothing else', ![[], { x: {} }, { wind: 1 }, { wind: { style: 'x' } }, { wind: { speed: '5' } }, { wind: { speed: -1 } }, { wind: { far: 1 } }, { __proto__: null, constructor: {} }].some(goodWeather));
+check('words of the address', same(windOf('8'), { style: 'new', speed: 8 }) && same(windOf('now'), { style: 'now' }) && [null, '', 'x', '-1', '99'].every(q => windOf(q) === null));
+{ // the mean over place and time is what the slider says, gusts come and go, and nothing jumps
+  for (const speed of [3, 8, 18]) { const G = new Gale(), w = { ...WIND, style: 'new' as const, speed }; let sum = 0, lo = 1e9, hi = 0, jump = 0, was = NaN; for (let k = 0; k < 6000; k++) { const v = G.step(k / 60, w, 100, 200).here / BELOW; sum += v; lo = Math.min(lo, v); hi = Math.max(hi, v); if (k) jump = Math.max(jump, Math.abs(v - was)); was = v; } check(`${speed} m/s: mean, lulls, gusts, no jumps`, Math.abs(sum / 6000 / speed - 1) < .3 && lo < speed * .85 && hi > speed * 1.2 && jump < speed * .12, [sum / 6000, lo, hi, jump]); }
+  const G = new Gale(), w = { ...WIND, style: 'new' as const, speed: 8, gusts: 0 }; for (let k = 0; k < 60; k++) G.step(k / 60, w, 0, 0); const calm = G.here; G.step(1, w, 0, 0); const held = [...G.frame]; G.step(1, w, 0, 0); check('no time, no movement', [8, 10, 12, 13].every(k => held[k] === G.frame[k]) && G.frame[8] === G.frame[9] && Math.abs(calm / BELOW - 8) < 1.5, calm); w.gusts = 1; G.blow(); let top = 0; for (let k = 0; k < 240; k++) top = Math.max(top, G.step(1 + k / 60, w, 0, 0).here / BELOW); check('one gust now arrives', top > 11, top);
+}
 
 // ---- the lens
 const tan = Math.tan(33 * Math.PI / 180) * 9 / 16, b = (z: number, at: number, stop = 2, t = tan) => blurOf(z, at, stop, t);

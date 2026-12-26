@@ -3,7 +3,7 @@
 //   node tools/look.mjs run     out=folder s=300 [views=cockpit] [n=40] [step=60] [every=1] [warm=60]          the computer drives, one picture per step
 //   node tools/look.mjs film    out=folder film=30,150,final:52,side:34 [w=1920] [h=1080] [mb=1]                 moments of the film: frame of the cockpit shot or shot:frame
 //   node tools/look.mjs sets    out=folder "sets=low:quality=low;wide:w=2560,h=1080" [s=300] [views=cockpit,chase]   the same places with other settings, all in one browser
-// Views: a camera of the game (cockpit bonnet chase trackside) or walk:<yaw>:<pitch>:<height>:<d> (a person on the road, degrees, metres) or out:<deg>:<dist>:<up> (around the car) or look:<yaw>:<pitch> (the head turned in the cockpit).
+// Views: a camera of the game (cockpit bonnet chase trackside) or walk:<yaw>:<pitch>:<height>:<d>:<metres ahead of the car> (a person on the road, degrees, metres) or out:<deg>:<dist>:<up> (around the car) or look:<yaw>:<pitch> (the head turned in the cockpit).
 // sheet=4: also contact sheets with 4 pictures in a row, 24 on a sheet: sheet_<browser>_<n>.jpg (thumb=480 their width).
 // z=1: also the depth buffer as <picture>_z.png (white = near). patch=file.js: a script that is run in the page before the first picture, to try a change without touching the game.
 // drive=1: the car moves with the speed of the computer driver when the picture is taken, else it stands. Writes <view>_<place>.jpg and list.json (bright specks, black and white pixels of every picture).

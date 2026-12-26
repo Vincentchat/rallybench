@@ -13,6 +13,7 @@ The sound of the film, made live: a turbocharged five-cylinder engine heard from
 | `src/audio/pair.ts` | the other cars of a [race](race.md): a synthesiser each for the two nearest ones |
 | `src/audio/radio.ts`, `gate.ts`, `gate_worklet.ts` | [voice chat](voice.md) of an online race: microphone, its gate, the voice of the opponent. A sound graph of its own |
 | `src/audio/road.ts` | everything else: tyres, water, stones, suspension, wind, rain, wiper, scraping, forest |
+| `src/audio/thunder.ts` | thunder of the [thunderstorm](weather.md#what-was-built-2), made without recordings: every piece of the bolt is heard as late as it is far away |
 | `src/audio/crash.ts` | crashes: what is heard and when: blows, glass, parts that fall, what hangs loose afterwards |
 | `src/audio/clips.ts` | reads the recordings of crashes and backfires and plays them |
 | `src/audio/space.ts` | the car heard from outside: travel time, distance, direction, echo of the wood |

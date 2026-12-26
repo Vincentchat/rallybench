@@ -5,7 +5,7 @@
 //           12 openMap        texture_2d  rg8unorm       how open the sky is, density of the banks of mist in the evening; world xy, 3 m
 //           13 skyMap         texture_2d  rgb9e5ufloat   upper half: sky of the film without sun, equirectangular; lower half: clouds of the evening on their plane, or in its first 512 rows the photo of the sky of a light set
 //           14 groundMap      texture_2d  rgba8unorm     sky light on the ground / a number for the strip, square root, strips of (s, d); the last strip is for the evening
-//           18 skyFine        texture_2d  rgba8 (BC7)    the same photo as fine as it is, against the coarse one: SKY_STOPS. Only for the eye, see sky_seen(); without a photo one white pixel
+//           19 skyFine        texture_2d  rgba8 (BC7)    the same photo as fine as it is, against the coarse one: SKY_STOPS. Only for the eye, see sky_seen(); without a photo one white pixel
 // All of it works in vertex, fragment and compute shaders (explicit levels). Light comes back as irradiance / pi in film units: multiply with the albedo.
 // F.sky scales everything; F.sun also dims the sky as in the film (x .75 when the first sun is fully out).
 //
@@ -46,7 +46,7 @@ struct AmbientParams {
 @group(0) @binding(12) var openMap: texture_2d<f32>;
 @group(0) @binding(13) var skyMap: texture_2d<f32>;
 @group(0) @binding(14) var groundMap: texture_2d<f32>;
-@group(0) @binding(18) var skyFine: texture_2d<f32>;
+@group(0) @binding(19) var skyFine: texture_2d<f32>;
 
 // ---------------------------------------------------------------- the last part of the stage: the evening of the film's last shot
 /** How much of the evening (or of the light set in its place) there is: strength of the second sun, 0..1. The two suns never shine at the same time, the direction tells which one it is. */
@@ -102,7 +102,11 @@ fn six_sides(p: vec3f) -> AmbientCube {
 fn cube_sum(a: AmbientCube, k: f32, b: AmbientCube, l: f32) -> AmbientCube { return AmbientCube(a.xp * k + b.xp * l, a.xn * k + b.xn * l, a.yp * k + b.yp * l, a.yn * k + b.yn * l, a.zp * k + b.zp * l, a.zn * k + b.zn * l); }
 
 /** sd = metres along the stage and to the right of the centre line, height = metres above the ground. */
-fn ambient_fetch(sd: vec2f, height: f32) -> AmbientCube {
+/** For drops in the air: they take less of a flash, or one would see nothing but them. */
+fn ambient_drops(sd: vec2f, height: f32) -> AmbientCube { let c = ambient_calm(sd, height); if (!flashing()) { return c; } let b = flash_cube(c); return AmbientCube(mix(c.xp, b.xp, .30), mix(c.xn, b.xn, .30), mix(c.yp, b.yp, .30), mix(c.yn, b.yn, .30), mix(c.zp, b.zp, .30), mix(c.zn, b.zn, .30)); }
+fn ambient_fetch(sd: vec2f, height: f32) -> AmbientCube { let c = ambient_calm(sd, height); if (flashing()) { return flash_cube(c); } return c; }
+/** The same without the flashes of a thunderstorm. */
+fn ambient_calm(sd: vec2f, height: f32) -> AmbientCube {
   let w = evening(); let z = min(log2(1.0 + max(height - A.h.x, 0.0) * A.h.y) * A.h.z, A.h.w) * A.hs.x + A.hs.y; var c: AmbientCube; var e: AmbientCube;
   if (w < 1.0) {
     c = six_sides(vec3f(volume_uv(sd), z));
@@ -133,16 +137,18 @@ fn ambient_mean(c: AmbientCube) -> vec3f { return (c.xp + c.xn + c.yp + c.yn + c
 // ---------------------------------------------------------------- sky
 /** The film's sky in the direction dir (unit vector) as wet things mirror it: clouds, the mix with the colour of the fog near the horizon, the glow around the sun. The disc of the second sun is only in sky_seen. */
 fn sky_color(dir: vec3f) -> vec3f {
+  if (F.storm.x > 0) { return storm_sky(dir); }                                                       // skyMap holds the clouds of the thunderstorm then
   let w = evening(); var c = vec3f(0);
   if (w < 1.0) {
     let uv = vec2f(.5 - atan2(dir.y, dir.x) * .15915494, clamp(.5 - asin(clamp(dir.z, -1.0, 1.0)) * .31830989, .0005, .9995) * .5);
     c = (textureSampleLevel(skyMap, linearRepeat, uv, 0.0).rgb + sun_glow(dir)) * closed_gain();
   }
   if (w > 0.0) { c = mix(c, evening_sky(dir), w); }
+  if (F.veil.z > 0) { return rain_sky(c * F.sky, dir); }                                            // behind the new rain
   return c * F.sky;
 }
-/** The sky as the camera sees it. */
-fn sky_seen(dir: vec3f) -> vec3f { var c = sky_color(dir); let w = evening(); if (w > 0.0 && A.sunny.w > 0) { c *= mix(vec3f(1), photo_fine(dir), w); } return c + low_sun(dir); }
+/** The sky as the camera sees it. The fine picture belongs to the photo: a thunderstorm has other clouds, and behind the new rain there is little to see of it. */
+fn sky_seen(dir: vec3f) -> vec3f { var c = sky_color(dir); let w = evening(); if (w > 0.0 && A.sunny.w > 0 && F.storm.x <= 0) { c *= mix(vec3f(1), photo_fine(dir), w * (1 - F.veil.z)); } return c + low_sun(dir); }
 
 /** Bright clouds around the first sun, part of sky_color. */
 fn sun_glow(dir: vec3f) -> vec3f {
@@ -208,7 +214,10 @@ struct Fog { amount: f32, sky: vec3f, sun: vec3f }
 fn fog_between(eye: vec3f, p: vec3f) -> Fog {
   let w = evening(); let v = p - eye; let len = max(length(v), 1e-4); let dir = v / len; let l = min(len, 900.0); let a = p - dir * l;
   let e0 = exp(p.z * -.2); let e1 = exp(a.z * -.2); var depth = (.0006 + .0009 * (e0 + e1 + 4.0 * sqrt(e0 * e1)) / 6.0) * l; if (w > 0.0) { depth *= mix(1.0, A.air.w, w); if (A.airSun.w > 0) { depth += ground_mist(p, dir, l) * (w * (1.0 - A.s.w) * A.airSun.w); } }
-  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); f.sky = mix(vec3f(.62, .665, .70), A.air.rgb, w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
+  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); var open = o * sqrt(sqrt(o)) * .93 + .035; var wet = 0.0;
+  if (F.veil.x > 0) { let r = rain_depth(eye, dir, len); f.amount = 1.0 - exp(-depth * F.fog - r.x); wet = r.x / (depth * F.fog + r.x + 1e-5); open = mix(open, sqrt(open) * .37 * (1.3 - .45 * F.pour.y) * r.y, wet); }       // the new rain lets less light through, and is lit by the sky above it
+  f.sky = mix(vec3f(.62, .665, .70), A.air.rgb, w) * (open * F.sky * (1 - .70 * F.storm.x * (1 - wet))); if (wet > 0) { f.sky *= vec3f(1 - .02 * wet, 1, 1 + .05 * wet) * mix(vec3f(1), rain_tint(), wet); }
+  if (flashing()) { f.sky = flash_air(f.sky, dir, open); }
   let c = max(dot(dir, F.sunDir), 0.0); let c2 = c * c; let c4 = c2 * c2; let c8 = c4 * c4; f.sun = (sun_tint() * haze() + A.airSun.rgb * w) * (pow(o, .8) * (c8 * c8 * c8 * c2 * 2.6 + c4 * c * .55 + .06)); return f;
 }
 
@@ -230,5 +239,5 @@ fn ground_light(sd: vec2f, lod: f32) -> vec3f {
     if (w > 0.0) { e = mix(e, textureSampleLevel(ambientVolume, linearClamp, vec3f(evening_uv(sd), last), 0.0).rgb, far); }
   }
   if (F.sun > w) { c = glow_on(c, A.up.g, F.sunDir.z, sun_tint() * (haze() * .174)); }
-  return (c * (closed_gain() * (1.0 - w)) + e * w) * F.sky;
+  let r = (c * (closed_gain() * (1.0 - w)) + e * w) * F.sky; if (flashing()) { return flash_side(r, A.up.g, F.flash.z); } return r;
 }

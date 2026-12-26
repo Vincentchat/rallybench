@@ -17,10 +17,11 @@ struct LandIn {
   @location(4) k: vec4f,                              // wet, shoulder, s, d
   @location(5) @interpolate(flat) origin: vec2f,
   @location(6) @interpolate(flat) end: u32,           // 1, 2 = image behind an end of the stage
+  @location(7) place: vec3f,                          // metres along the road and to the right of its middle; how far the new rain has lifted this point onto the water of the ditch
 }
 fn land_vertex(v: LandVertex, id: u32) -> LandIn {
-  let end = id >> END_SHIFT; let chunk = id & ((1u << END_SHIFT) - 1u); let c = landChunks[chunk * 5u]; let e = landChunks[chunk * 5u + 4u]; let q = v.pos.xyz * c.w; var o: LandIn; o.rel = world_image((c.xyz - V.cam) + q, end); o.pix = V.viewProj * vec4f(o.rel, 1); o.normal = world_image_dir(oct_decode(v.nrm), end); o.end = end; o.xy = q.xy; o.origin = c.xy;
-  o.m = vec4f(v.a, v.b.xy); o.k = vec4f(v.b.zw, light_place(vec2f(mix(e.x, e.y, unpack2x16unorm(v.sd).x), unpack2x16snorm(v.sd).y * 160), c.xyz + q)); return o;
+  let end = id >> END_SHIFT; let chunk = id & ((1u << END_SHIFT) - 1u); let c = landChunks[chunk * 5u]; let e = landChunks[chunk * 5u + 4u]; var q = v.pos.xyz * c.w; var o: LandIn; let sd = vec2f(mix(e.x, e.y, unpack2x16unorm(v.sd).x), unpack2x16snorm(v.sd).y * 160); o.place = vec3f(sd, ditch_lift(sd, c.z + q.z)); q.z += o.place.z; o.rel = world_image((c.xyz - V.cam) + q, end); o.pix = V.viewProj * vec4f(o.rel, 1); o.normal = world_image_dir(oct_decode(v.nrm), end); o.end = end; o.xy = q.xy; o.origin = c.xy;
+  o.m = vec4f(v.a, v.b.xy); o.k = vec4f(v.b.zw, light_place(sd, c.xyz + q)); return o;
 }
 
 struct Spot { xy: vec2f, origin: vec2f, dx: vec2f, dy: vec2f, cut: f32 }
@@ -40,6 +41,8 @@ fn screen_slope(rel: vec3f, n: vec3f, h: f32) -> vec3f { let a = dpdx(rel); let 
 
 fn land_ground(i0: LandIn) -> Ground {
   var i = i0; if (REF > 0) { let q = fract(noise4(i.pix.xy, F.frame).xy + fract(f32(F.frame) * vec2f(.7548777, .5698403))) - .5; i.xy += dpdx(i0.xy) * q.x + dpdy(i0.xy) * q.y; i.m += dpdx(i0.m) * q.x + dpdy(i0.m) * q.y; i.k += dpdx(i0.k) * q.x + dpdy(i0.k) * q.y; }
+  let ax = dpdx(i0.place); let ay = dpdy(i0.place); let az = vec2f(dpdx(i0.rel.z) - ax.z, dpdy(i0.rel.z) - ay.z); var beside = i0.place.xy; if (max(length(ax.xy), length(ay.xy)) > 4 * (length(dpdx(i0.rel)) + length(dpdy(i0.rel)))) { beside.y = 99; }       // halfway between two bends the nearest place on the road jumps
+ 
   let near = 1 - REF; var p: Spot; p.xy = i.xy; p.origin = i.origin; p.dx = dpdx(i0.xy) * near; p.dy = dpdy(i0.xy) * near; let geo = normalize(i.normal); var side = 0u;
   if (A.how.z > 0) {                                                                                       // from above, from the east or from the north, whatever looks straighter at the surface; in between the pixels take turns
     let a = pow(abs(geo), vec3f(8)); let up = i.rel.z + V.cam.z; let dz = vec2f(dpdx(i0.rel.z), dpdy(i0.rel.z)) * near; let t = noise4(i.pix.xy, F.frame).z * (a.x + a.y + a.z);
@@ -69,7 +72,7 @@ fn land_ground(i0: LandIn) -> Ground {
   c = mix(c, saturate_color(c, 1.1) * .42, wet * .7); c *= mix(1, .78, cov(big.y, .35, .75, 0)) * 1.44; let damp = cov(fine.z, .42, .68, vf.z); let bu = b * u; let gloss = max(wet, bu);
   let kept = .5 * (keep(lg, vec4f(1.35), vec4f(-7.6), vec4f(-6.3)).x + keep(lg, vec4f(1.35), vec4f(-6.3), vec4f(-7.6)).x); let lost = vs * (1 - kept) * near;
   var o: Ground; var s = surface_default(); let east = world_image_dir(select(vec3f(1, 0, 0), vec3f(0, 1, 0), side == 1), i.end); let T = normalize(east - geo * dot(geo, east)); let B = cross(geo, T) * hand(i.end) * select(select(1.0, -sign(geo.y), side == 2), sign(geo.x), side == 1); s.geo = geo; s.albedo = c * mix(shot_tone(.9), 1, smoothstep(.1, .7, edge) * b); s.normal = seen(normalize(tilt(geo, g, T, B) - screen_slope(i0.rel, geo, a) * (.020 * near)), geo, normalize(-i.rel), 1); s.rough = mix(.85, .62, damp); s.f0 = .034 * 2 * mix(.16, .20, gloss) * (1 - .92 * A.dry.y * (1 - b));   // blades that stand upright swallow the gloss of the ground
-  s.coatNormal = normalize(mix(s.normal, geo, .4)); s.coat = gloss; s.coatRough = mix(.34, .18, wet); s.ao = 1 - .5 * min(lost, .5); o.s = s; o.sheet = 0; o.sheetNormal = vec3f(0, 0, 1); o.lost = lost; o.coatLost = lost * .36; o.glitter = 1; return o;
+  s.coatNormal = normalize(mix(s.normal, geo, .4)); s.coat = gloss; s.coatRough = mix(.34, .18, wet); s.ao = 1 - .5 * min(lost, .5); o.s = s; o.sheet = 0; o.sheetNormal = vec3f(0, 0, 1); o.lost = lost; o.coatLost = lost * .36; o.glitter = 1; if (soaks()) { o = land_soak(o, geo, i.rel, i0.place.z, beside, ax.xy, ay.xy, az, i.end, fine.w, L.h); } return o;
 }
 fn land_surface(i: LandIn) -> Surface { return land_ground(i).s; }
 

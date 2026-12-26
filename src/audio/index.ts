@@ -12,7 +12,7 @@ import type { CarEvent, CarState, Weather } from '../types.ts';
 import type { DamageNow } from '../damage/types.ts';
 import { loadPack, parsePack } from '../core/pack.ts';
 import { type Clips, unpackClips } from './clips.ts';
-import { BEEPS, C as COL, Controls, type AudioView, type Road } from './controls.ts';
+import { BEEPS, C as COL, Controls, EV, type AudioView, type Road } from './controls.ts';
 import { SR } from './dsp.ts';
 import type { SoundArrays, SoundData, SoundMeta } from './kit.ts';
 import { reach, share } from './pair.ts';
@@ -77,6 +77,9 @@ export class GameAudio {
     if (C.still !== this.held) { this.held = C.still; this.send({ pause: this.held }); } if (this.held) { C.events.length = 0; return; }
     this.send({ row: C.row.slice(), events: C.events.length ? Float32Array.from(C.events) : null, time: this.time }); C.events.length = 0;
   }
+
+  /** Thunder that arrives now; call it before update(). strength 0 … 1, side −1 left … 1 right of the ears, metres to the flash. */
+  thunder(strength: number, side: number, far: number) { this.controls.events.push(EV.thunder, strength, side, far); }
 
   /** The other cars, after update(). The nearest are heard; who is no longer among them fades out, then the next one gets the place. cut: the camera has jumped. */
   others(list: readonly Neighbour[], dt: number, cut = false) {

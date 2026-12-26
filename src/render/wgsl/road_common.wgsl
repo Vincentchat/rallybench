@@ -128,5 +128,7 @@ fn shade_ground(g: Ground, rel: vec3f, sd: vec2f, pix: vec2f, lod: f32) -> vec3f
     let NoL = dot(w, l); if (sun > 0 && NoL > 0) { let t = E * g.glitter * NoL * fresnel1(.02, VoH) * ggx(sat(dot(w, h)), NoL, k, max(g.sheetRough, .06)); q += t; direct += t * g.sheet; }
     c = mix(c, s.albedo * base * (1 - f) + q, g.sheet);
   }
+  // a flash of the thunderstorm: the wet road throws it towards the eye, broken up by its waves
+  if (flashing()) { let o = flash_open(base.g); let t = mix(flash_glint(m, v, max(s.coatRough, .30)) * s.coat, flash_glint(above(g.sheetNormal, s.geo, v), v, max(g.sheetRough, .22)) * min(beside_waves(g.sheetNormal, v, 34.0), 2.2), g.sheet) * (o * .32) + flash_streak(s.geo, mix(m, g.sheetNormal, g.sheet), v) * (o * smoothstep(.93, .98, s.geo.z) * max(s.coat, g.sheet) * min(beside_waves(mix(m, g.sheetNormal, g.sheet), v, 20.0), 2.5)); kept += t; c += t; }
   let lamps = beside_lamps_ground(rel, v, n, s.albedo, m, s.coat, wider(s.coatRough, g.coatLost), g.sheetNormal, g.sheet, g.sheetRough); kept += lamps; return c + lamps;
 }

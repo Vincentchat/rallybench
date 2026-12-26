@@ -38,7 +38,7 @@ Crashes and backfires sound from recordings by people on [Freesound](https://fre
 
 ## Generated pictures
 
-The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. The same goes for the targets for rain and summer in `docs/pictures/rain` and `docs/pictures/summer`, which are not part of the game; for the summer, pictures of Toni Macaroni's forest were given to the generator as a reference for colour and light. So were the fronds of the ferns, the petals and leaves of our own flowers, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`).
+The pictures in `public/assets/ui/menu` were made for this game with an image generator, after pictures of the game itself. The same goes for the targets for rain and summer in `docs/pictures/rain` and `docs/pictures/summer`, which are not part of the game; for the summer, pictures of Toni Macaroni's forest were given to the generator as a reference for colour and light. So were the fronds of the ferns, the petals and leaves of our own flowers, the granite of the stones at the edge of the road, the saw cuts of the log stacks, and the moss (`pipeline/veg/fronds`, `pipeline/veg/faces`), and the wisps of spray over the road in a storm (`public/assets/rain/spray_*.webp`).
 
 ## Code
 

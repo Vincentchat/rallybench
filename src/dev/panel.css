@@ -8,8 +8,8 @@
 #dev-handling :is(button, input, textarea, select) { font: inherit; color: inherit; }
 #dev-handling :focus-visible { outline: 2px solid var(--sign); outline-offset: 2px; }
 #dev-handling header { display: flex; align-items: center; gap: 10px; }
-#dev-handling .dev-top { display: flex; gap: 18px; }
-#dev-handling .dev-top button { padding: 0 0 5px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: 26px; line-height: 1.1; font-weight: 700; color: var(--dim); }
+#dev-handling .dev-top { display: flex; gap: 14px; }
+#dev-handling .dev-top button { padding: 0 0 5px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: 21px; line-height: 1.1; font-weight: 700; color: var(--dim); }
 #dev-handling .dev-top button:hover { color: var(--bone); }
 #dev-handling .dev-top [aria-selected=true] { color: var(--bone); border-color: var(--sign); }
 #dev-handling :is(.dev-main, .dev-page) { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }

@@ -86,10 +86,10 @@ fn road_ground(i0: RoadIn) -> Ground {
   var sl = mix(mix(g * gk, gv.slope, gm), lv.slope * .8, lm); col = mix(mix(col, gv.color, gm), lv.color, lm); let top = h + gm * gv.height * 9 + lm * 1.1; let vs = mix(mix(slost * gk * gk, .22 * gv.lost, gm), .07 * lv.lost, lm);
 
   // --- level of the water in mm: hollows, runnels along the edge and near the crown, pushed out of the tyre tracks onto their borders
-  let wc = max(water * 1000, water * 360) - 8 * A.dry.x * evening(); var w = wc + (r2 - .5) * 1.9 + (b2 - .5) * .8 + (film - .5) * 1.7 - 1.5 * trk + .9 * ridge;
+  let wc = max(water * 1000, water * 360) - 8 * A.dry.x * evening() + F.flood.x; var w = wc + (r2 - .5) * 1.9 + (b2 - .5) * .8 + (film - .5) * 1.7 - 1.5 * trk + .9 * ridge;
   let re = cov(abs(over + .33 + (n3.y - .5) * .34), .030 + n3.z * .055, .012, .1156 * v3.y + e2) * cov(r1 + (n3.x - .5) * .5, .42, .55, v1.x + .25 * v3.x); let rc = cov(abs(d - .04 + (n3.z - .5) * .85), .018 + n3.x * .035, .006, .7225 * v3.z + e2) * cov(g1 + (n3.y - .5) * .4, .50, .62, v1.y + .16 * v3.y); w = max(w, -9 + max(re, rc * .92) * (9.4 + (r2 - .5) * 1.6));
   w += tyre.w * 1.4 - tyre.x * clamp(.5 * (w + 5), 2.0, 14.0);                                      // the tyres push the water aside, it flows back within seconds
-  let dep = w - top; let vd = vt + 3.61 * v2.x + .64 * v2.z + 2.89 * vw.x + in_pixel(wc); let wm = cov(dep, -.05, .09, vd) * on; let full = cov(dep, .75, 1, vd) * on;
+  let dep = w - top; let vd = vt + 3.61 * v2.x + .64 * v2.z + 2.89 * vw.x + in_pixel(wc); var wm = cov(dep, -.05, .09, vd) * on; var full = cov(dep, .75, 1, vd) * on; if (F.flood.x > 0) { let all = smoothstep(.20, .92, F.pour.y + (film - .5) * .95 + (r2 - .5) * .35) * on; wm = max(wm, all); full = max(full, all * .9); }       // in the new rain nothing of it looks out any more
 
   // --- wet things are darker; the rim of the pools and the way along the cracks is soaked
   let damp = cov(max(w, wc) + (idn - .5) * 1.3 + (r2 - .5) * 1.2 + (film - .5) * 6.5 + prox * 3, -4.5, -2.9, 1.69 * vid + 6 * v2.x + 55 * vw.x); col = pow(saturate_color(col, 1.10), vec3f(1.05)) * mix(.95, .46, damp); let murk = mix(vec3f(.0085, .0090, .0088), vec3f(.052, .040, .028), smoothstep(.12, .7, dirt));
@@ -102,11 +102,20 @@ fn road_ground(i0: RoadIn) -> Ground {
 
   var o: Ground; var u = surface_default(); let dry = 1 - wm; let up = vec3f(0, 0, 1); u.geo = geo; u.normal = normalize(mix(seen(tilt(geo, sl, T, B), geo, i.rel / -dist, max(gm, lm)), up, wm)); u.coatNormal = normalize(mix(tilt(geo, sl * .52, T, B), up, wm)); u.albedo = col * (1 - .35 * wall); u.rough = wider(st * mix(1, .82, damp), gone * .168); u.f0 = .035 * 2 * mix(.24, .50, damp); u.coat = mix(mix(.20, 1, damp), .15, max(sm * .6, mm)) * (1 - wall * .85); u.coatRough = wider(mix(.30, .065, damp), gone * .0455); u.ao = 1 - .5 * min(shown, .5); o.lost = shown; o.coatLost = shown * .27;
   // --- standing water: a level mirror with rings and a breath of wind
-  var wn = vec2f(0); var wz = 0.0; if (full > .001 || wm > .001) { let t = F.time * .22; let q = p * .5 + vec2f(0, fract(s0 * .5)); let a = textureSampleGrad(noiseTex, softRepeat, q + vec2f(.35, .9) * t * .5, N_WATER, dx * .5, dy * .5); let b = textureSampleGrad(noiseTex, softRepeat, q + vec2f(-.31, .22) * t * .5 + .37, N_WATER, dx * .5, dy * .5); wn = (a.xy + b.zw - 1) * .7071 * .034; let fade = 1 - smoothstep(5.0, 12.0, dist); if (fade > 0 && F.rain > 0) { let k = rain_rings(vec2f(d, p.y + (s0 - 64 * floor(s0 / 64))), dx, dy, F.time, F.rain); wn += k.xy * fade; wz = k.z * fade * fade; } }
+  var wn = vec2f(0); var wz = 0.0; if (full > .001 || wm > .001) { let t = F.time * .22; let q = p * .5 + vec2f(0, fract(s0 * .5)); let a = textureSampleGrad(noiseTex, softRepeat, q + vec2f(.35, .9) * t * .5, N_WATER, dx * .5, dy * .5); let b = textureSampleGrad(noiseTex, softRepeat, q + vec2f(-.31, .22) * t * .5 + .37, N_WATER, dx * .5, dy * .5); wn = (a.xy + b.zw - 1) * .7071 * .034; let fade = 1 - smoothstep(5.0, 12.0, dist); if (fade > 0 && F.rain > 0 && !without(OFF_RINGS)) { let k = rain_rings(vec2f(d, p.y + (s0 - 64 * floor(s0 / 64))), dx, dy, F.time, F.rain); wn += k.xy * fade; wz = k.z * fade * fade; } }
+  // the new rain: the water runs, more and smaller rings, too many to be seen one by one farther away
+  var white = 0.0; var mud = 0.0; var glint = 1.0; var gale = no_push(); if (F.pour.w > 0) {
+    let at = vec2f(d, p.y + (s0 - 64 * floor(s0 / 64))); let small = sqrt(max(dot(dx, dx), dot(dy, dy))); gale = push_at(i.rel.xy + V.cam.xy, T, B, dx, dy); let fl = boil_flow(at, dx, dy, vec2f(-T.z, -B.z), false, gale.drift); let fade = 1 - smoothstep(5.0, 14.0, dist); wn = select(wn * 1.4, vec2f(0), without(OFF_WAVES)) + fl.slope + gale.slope;
+    if (fade > 0 && F.flood.y > 0 && !without(OFF_RINGS)) { let k = rain_rings(at * 1.75 + 3.1, dx * 1.75, dy * 1.75, F.time * 1.2, F.flood.y); wn += k.xy * (1.15 * fade * (1 - .6 * gale.paw)); } wz += fl.lost + gale.lost + sq(F.flood.z) * (.08 + .46 * smoothstep(4.0, 34.0, dist)); glint = clamp(1 + dot(fl.slope, vec2f(1.6, 3.0)) + gale.crest * .55, .5, 1.75);
+    let steep = smoothstep(.06, .27, i.rel.z / -dist); let wild = smoothstep(.64, 1.0, F.pour.y); let wet = max(wm, u.coat * .75) * on; mud = clamp(fl.mud * wet * (.13 + .38 * steep) * (1 + .55 * gale.crest - .18 * gale.paw) + max(gale.crest, 0) * wet * .06, 0, 1); let edge = smoothstep(-1.0, -.12, over); white = 1 - (1 - min(boil_flicks(at, small, F.time, F.pour.z, gale) * (.26 - .06 * wild), 1.0) * mix(.55, 1.0, wet)) * (1 - min(fl.foam * wet * (.62 + .75 * edge) * (.30 + .70 * steep) * .42 * (1 - .45 * gale.paw), .92)); white *= 1 - .75 * smoothstep(-.45, -.10, over); white = 1 - (1 - white * (1 - .60 * trk)) * (1 - boil_mist(i.rel, i.rel / dist, gale.thin));       // steep: at a flat angle one sees what the water mirrors, not what is in it
+  }
   o.sheet = wm; o.sheetNormal = tilt(up, wn * sat(full), T, B); o.sheetRough = mix(.035, mix(.012, .045, smoothstep(8.0, 60.0, dist)), full); o.sheetRough = sqrt(sqrt(sq(o.sheetRough * o.sheetRough) + wz * full)); o.sheetF0 = mix(.035, .02, full);
+  if (F.pour.y > 0) { let v = i.rel / -dist; o.sheetNormal = normalize(o.sheetNormal + vec3f(v.xy, 0) * (.13 * F.pour.y * full * (1 - sat(v.z * 1.5)))); }
   // --- behind the car: foam, rubber on the tarmac, torn water
   let foam = tyre.y * smoothstep(.38, .75, tyre.y * .55 + r2 * .5 + b2 * .25); u.albedo = mix(u.albedo * (1 - .5 * tyre.z * on), vec3f(.42, .43, .43), foam * .55); u.rough = mix(u.rough, .7, foam); u.coat *= 1 - foam * .6; o.sheet *= 1 - foam * .75; o.sheetRough = mix(o.sheetRough, .22, sat(tyre.x * 1.2) * .8); o.sheetNormal = normalize(o.sheetNormal + (T * (r2 - .5) + B * (b2 - .5)) * (.16 * sat(tyre.x + tyre.w)));
 
+  if (mud > 0) { u.albedo = mix(u.albedo, vec3f(.180, .172, .160) * glint, mud); u.rough = mix(u.rough, .7, mud); }
+  if (white > 0) { u.albedo = mix(u.albedo, vec3f(.625, .62, .605), white); u.rough = mix(u.rough, .85, white); u.coat *= 1 - white; o.sheet *= 1 - white; }
   // --- beyond the broken edge: sand, gravel, moss, needles
   let off = cov(over + (b2 - .5) * .030 + (r2 - .5) * .040, -.0025, .0025, .0009 * v2.z + .0016 * v2.x + po);
   if (off > .001) {
@@ -118,6 +127,8 @@ fn road_ground(i0: RoadIn) -> Ground {
     var sc = mix(saturate_color(c, .70) * 1.35, vec3f(.128, .092, .056), .30); let lip = cov(over + (r2 - .5) * .07, .075, 0, .0049 * v2.x + po); sc = mix(sc, vec3f(.022, .018, .013), lip * .75); let mo = cov(moss + (g2 - .5) * .7 + (b2 - .5) * .35, .52, .66, .49 * v2.y + .1225 * v2.z) * .92;
     sc = mix(mix(mix(sc, mcol, mo), gv.color, gm), lv.color, lm); sc = pow(saturate_color(sc, 1.12) * .74, vec3f(1.05)); sc = mix(sc, vec3f(.020, .0145, .010) * (.7 + .8 * b2), tyre.z * .85); let lk = keep(lg, vec4f(1.37), vec4f(-7.53), vec4f(-6.07)).x; let sls = m * .8 + mix(gv.slope * gm, lv.slope * .8, lm) * lod; let vm = .036 * (1 - lk) * near + mix(.22 * gv.lost * gm, .07 * lv.lost, lm);
     u.albedo = mix(u.albedo, sc, off); u.normal = normalize(mix(u.normal, seen(tilt(geo, sls, T, B), geo, i.rel / -dist, 1), off)); u.rough = mix(u.rough, mix(mix(.72, .50, cov(g1 + (r2 - .5) * .4, .4, .7, v1.y + .16 * v2.x)), .85, mo), off); o.lost = mix(o.lost, vm, off); u.f0 = mix(u.f0, .034 * 2 * mix(.22, .45, gm), off); u.coat *= 1 - off; o.sheet *= 1 - off; u.ao = mix(u.ao, 1 - .5 * min(vm, .5), off);
+    // the new rain: what runs off the road goes down here
+    if (soaks()) { o.s = u; o = soak_film(o, geo, T, B, i.rel, vec2f(baked_d(d), s0 + p.y), dx, dy, over, off, -B.z, gale); u = o.s; }
   }
   o.s = u; o.glitter = sun_glitter(); return o;
 }

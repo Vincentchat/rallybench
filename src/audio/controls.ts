@@ -17,6 +17,12 @@ export interface AudioView {
   matrix?: ArrayLike<number> | null;
   /** the wiper: 0 parked, 0 … .5 on the way out, .5 … 1 on the way back (`Wiper.phase` of src/rain/wiper.ts). Without it the wiper is heard at its own pace while it rains */
   wiperPhase?: number;
+  /** the new wind at the ears, m/s; 0 = the breath of wind that the wood has always had */
+  wind?: number;
+  /** how hard the new rain falls, 0 … 1 = a cloudburst; undefined = the rain that the game has always had, as strong as the stage says */
+  pour?: number;
+  /** how much of a thunderstorm is here, 0 … 1: its gusts are louder in the wood, and they shake the car. The thunder itself comes as an event (GameAudio.thunder) */
+  storm?: number;
 }
 
 /** Columns of a row. */
@@ -33,13 +39,16 @@ export const C = {
   /** what is broken, 0 … 1: loose bonnet; a part that drags over the road, and on which side; holes for the wind left and right (rear window and windscreen: both); cracks in the windscreen (2 = it is out); steam from the radiator */
   flap: 57, drag: 58, dragSide: 59, holeL: 60, holeR: 61, cracks: 62, steam: 63,
   /** how hard the nitro of Ultra arcade burns, 0 … 1 */ nitro: 64,
-  size: 65,
+  /** the new wind at the ears, m/s, 0 = the one of now */ wind: 65,
+  /** the new rain: what is heard beyond the loudest rain of now, 0 … 1 */ pour: 66,
+  /** a thunderstorm, 0 … 1 */ storm: 67,
+  size: 68,
 } as const;
 /** Columns that jump instead of sliding from one row to the next. */
 export const STEPS: readonly number[] = [C.gear, C.limiter, C.cut, C.shot, C.jump, C.inside, C.still, C.wiperUp];
 
 /** Events for the synthesiser, four numbers each: type, strength, side, wheel. A backfire has the seconds since it went off instead of the side: a picture is too long for a volley. Instead of the wheel a blow (hit, scrape, crunch) has what was hit (MADE), glass and torn parts have the number of the part. */
-export const EV = { shiftUp: 0, shiftDown: 1, splash: 2, bang: 3, land: 4, hit: 5, scrape: 6, backfire: 7, liftOff: 8, lever: 9, knock: 10, rattle: 11, flip: 12, crunch: 13, shatter: 14, torn: 15, beep: 20 } as const;
+export const EV = { shiftUp: 0, shiftDown: 1, splash: 2, bang: 3, land: 4, hit: 5, scrape: 6, backfire: 7, liftOff: 8, lever: 9, knock: 10, rattle: 11, flip: 12, crunch: 13, shatter: 14, torn: 15, /** strength, side (−1 left … 1 right of the ears), metres to the flash */ thunder: 16, beep: 20 } as const;
 export const BEEPS = { count: 0, go: 1, split: 2, finish: 3 } as const;
 /** What the car runs into. tree = wood that sheds its rain, thin = wood that breaks away, soft = twigs, leaves and tape. */
 export const MADE = { earth: 0, wood: 1, stone: 2, metal: 3, thin: 4, tree: 5, soft: 6, road: 7 } as const; /** added to it: the roof or a pillar has been hit */ export const ROOF = 16;
@@ -88,10 +97,10 @@ export class Controls {
     for (const e of events) if (e.type === 'shiftUp') this.up = true; else if (e.type === 'shiftDown') this.up = false; r[C.cut] = car.shifting && this.up ? 1 : 0;
     // loose things in the car answer to the jolts of the body
     const jolt = Math.max(Math.abs(car.az) / 7, Math.abs(car.az - this.az) / dt / 200); if (this.rat[0] > .62 && this.rat[0] >= this.rat[1] && this.rat[0] > jolt) ev.push(EV.rattle, Math.min(this.rat[0], 2.2), 0, -1); this.rat[1] = this.rat[0]; this.rat[0] = jumped ? 0 : jolt; this.az = car.az; r[C.jolt] = clamp(car.az, -12, 14);
-    r[C.rain] = clip01(weather.rain); this.wiper(view.wiperPhase ?? (weather as Weather & { wiperPhase?: number }).wiperPhase, weather.rain, dt);
+    const pour = view.pour; r[C.rain] = clip01(pour === undefined ? weather.rain : pour * 1.5); r[C.pour] = pour === undefined ? 0 : clip01((pour - .3) / .7); r[C.wind] = clamp(view.wind ?? 0, 0, 40); r[C.storm] = clip01(view.storm ?? 0); this.wiper(view.wiperPhase ?? (weather as Weather & { wiperPhase?: number }).wiperPhase, weather.rain, dt);
     if (this.road) r[C.open] = this.road.sample(car.s).open; else if (this.open) { const q = clamp(car.s / this.openStep, 0, this.open.length - 1.001), i = q | 0; r[C.open] = this.open[i] + (this.open[i + 1] - this.open[i]) * (q - i); } else r[C.open] = .3;
     this.broken(damage); this.listener(car, view, dt); if (this.other) { r[C.inside] = 0; r[C.still] = 1; } r[C.master] = this.volumes[0]; r[C.engine] = this.volumes[1]; r[C.effects] = this.volumes[2];
-    for (const e of events) { const k = EV[e.type]; if (k === undefined) continue; /* nitro: flame after flame, and only the first one bangs */ if (e.type === 'backfire' && e.side === 1) { const old = this.lit; this.lit = car.t; if (Math.abs(car.t - old) < .2) continue; } if (e.type === 'bang' && e.wheel >= 0) this.quiet[e.wheel] = .07; const blow = k === EV.hit || k === EV.scrape || k === EV.crunch; if (this.other && blow && e.solid !== undefined && e.solid >= OTHER) continue; ev.push(k, clamp(k === EV.crunch && e.strength >= 1 ? this.lost(e.t, damage) : e.strength, 0, 2), k === EV.backfire ? clamp(car.t - e.t, 0, .1) : clamp(e.side, -1, 1), blow ? madeOf(e, car.d, this.solids) + (e.top ? ROOF : 0) : e.part ?? e.wheel); }
+    for (const e of events) { const k = (EV as Record<string, number>)[e.type]; if (k === undefined) continue; /* nitro: flame after flame, and only the first one bangs */ if (e.type === 'backfire' && e.side === 1) { const old = this.lit; this.lit = car.t; if (Math.abs(car.t - old) < .2) continue; } if (e.type === 'bang' && e.wheel >= 0) this.quiet[e.wheel] = .07; const blow = k === EV.hit || k === EV.scrape || k === EV.crunch; if (this.other && blow && e.solid !== undefined && e.solid >= OTHER) continue; ev.push(k, clamp(k === EV.crunch && e.strength >= 1 ? this.lost(e.t, damage) : e.strength, 0, 2), k === EV.backfire ? clamp(car.t - e.t, 0, .1) : clamp(e.side, -1, 1), blow ? madeOf(e, car.d, this.solids) + (e.top ? ROOF : 0) : e.part ?? e.wheel); }
     if (car.handbrake > .3 && this.hand <= .3) ev.push(EV.lever, .7, 0, -1); this.hand = car.handbrake; this.t = car.t; this.cx = car.x; this.cy = car.y; this.s = car.s; this.d = car.d; this.first = false;
   }
 
@@ -154,7 +163,7 @@ export class Controls {
 /** Distance, pan and relative speed of the car as seen by a camera (matrix as in AudioView): makes a complete `view` for GameAudio.update. */
 export class Ears {
   readonly view: AudioView = { mode: 'cockpit', distance: 0, pan: 0, relativeSpeed: 0, matrix: null };
-  look(mode: CameraMode, matrix: ArrayLike<number>, car: CarState, dt: number, wiperPhase?: number): AudioView {
-    const o = this.view, x = car.x - matrix[12], y = car.y - matrix[13], z = car.z + .5 - matrix[14], d = Math.hypot(x, y, z); o.relativeSpeed = o.mode === mode && dt > 0 ? clamp((o.distance - d) / dt, -80, 80) : 0; o.mode = mode; o.distance = d; o.pan = clamp((x * matrix[0] + y * matrix[1] + z * matrix[2]) / Math.max(d, .1), -1, 1); o.matrix = matrix; o.wiperPhase = wiperPhase; return o;
+  look(mode: CameraMode, matrix: ArrayLike<number>, car: CarState, dt: number, wiperPhase?: number, wind = 0, pour?: number, storm = 0): AudioView {
+    const o = this.view, x = car.x - matrix[12], y = car.y - matrix[13], z = car.z + .5 - matrix[14], d = Math.hypot(x, y, z); o.relativeSpeed = o.mode === mode && dt > 0 ? clamp((o.distance - d) / dt, -80, 80) : 0; o.mode = mode; o.distance = d; o.pan = clamp((x * matrix[0] + y * matrix[1] + z * matrix[2]) / Math.max(d, .1), -1, 1); o.matrix = matrix; o.wiperPhase = wiperPhase; o.wind = wind; o.pour = pour; o.storm = storm; return o;
   }
 }
