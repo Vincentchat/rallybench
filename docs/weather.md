@@ -19,10 +19,10 @@ It comes first, because everything else is judged with it. A third tab beside *D
 | Group | Controls |
 | --- | --- |
 | Ready-made | Now · Breeze · Windy · Drizzle · Rain · Pouring · Cloudburst · Thunderstorm |
-| Wind | **Style: now / new** · speed 0 to 30 m/s · direction 0 to 360° · strength of gusts · length of gusts 10 to 80 m · pause between gusts · how far grass lies down · swing of trees · branches · flutter of leaves · button *One gust now* |
+| Wind | **Style: now / new** · speed 0 to 30 m/s · direction 0 to 360° · strength of gusts · length of gusts 10 to 80 m · pause between gusts · how far grass lies down · swing of trees · branches · flutter of leaves · water on the ground · button *One gust now* |
 | Rain | **Style: now / new** · amount 0 to 100 mm/h (50 = pouring, 100 = cloudburst, the strongest there is) · size of drops · near drops · sheets of rain · veil far away · splashes: number, size, life · rings in puddles · water on the road · water beside the road · drips from trees · spray of the cars |
-| Storm | darkness of the sky · speed of the low clouds · shafts of rain · gap at the horizon · flashes a minute · strength of a flash · how many show a bolt · loudness of the thunder · leaves in the air · water that gusts blow over the road · button *One flash now* |
-| Look at one part | every line of the rain can be shown alone |
+| Storm | darkness of the sky · speed of the low clouds · shafts of rain · gap at the horizon · flashes a minute · strength of a flash · how many show a bolt · loudness of the thunder · leaves in the air · white spray over the road: none / faint, and how much of it · button *One flash now* |
+| Look at one part | every line of the rain can be shown alone; and on the tab *Parts* each effect can be switched off by itself: five of the wind on the water, six of the water on the road, the water beside it, five layers in the air (`src/render/weather/parts.ts`). Never saved, but it stays while one drives |
 | Compare | hold a key: old style, let go: new style, at the same place and moment |
 | Files | *Copy*, *Reset*, *Save to game* → `src/render/weather/tuned.json`, as with the post effects |
 
@@ -153,7 +153,7 @@ One number, millimetres in an hour, moves everything (`Pour` in `src/render/weat
 | --- | --- |
 | 1 Splashes | `downpour.wgsl`: places are drawn by lot in the finished picture, so every square metre that can be seen gets its share, also stones and the car (`car_top.json`, its height map from above). Each opens and collapses out of a picture book that is worked out when it is first needed (`crowns.ts`; no Blender). Most are only a flick. They are gone after .2 s, so replays need not repeat them drop by drop |
 | 2 Veil | `veil.wgsl`, in the fog: hides more the harder it rains, wanders in curtains with the wind |
-| 3 Road | `boil.wgsl`: film with small waves that run downhill, more rings, white flicks, foam where currents meet, mist just above it. The tracks of the wheels stay darker |
+| 3 Road | `boil.wgsl`: film with small waves that run down the real slope of the place, the steeper the faster, more rings, white flicks, foam where currents meet, mist just above it. The tracks of the wheels stay darker |
 | 3b [Beside the road](#water-beside-the-road) | `runoff.ts`, `runoff.wgsl`: water runs off over the shoulders, flows or stands in the ditches, puddles in hollows |
 | 4, 5 Drops and sheets | up to 40,000 single drops at High, 84,000 at Ultra; behind them 3 to 6 layers of streaks on cylinders around the way of the rain, so they tilt towards a fast car as real rain does |
 | 6 Drips | large slow drops below dense crowns, and from the edges of the car |
@@ -180,12 +180,40 @@ Asked for on 26 December 2026: only the road held water, its edge was a hard cut
 
 * **Where it goes** is worked out from the heights that the wheels feel, so it is right on every stage and nothing is downloaded (`src/render/weather/runoff.ts`). Road and slope give their water to the ditch. There it runs downhill and gets more and more; where the bottom has a hollow it stands until it runs over, 17 cm deep at most. Where the ground just falls away there is no ditch, and the water is gone. Grass slows it down: a ditch full of grass (Manning's number .20) holds two to three times as much as a bare one.
 * **How it looks** (`src/rain/runoff.wgsl`): on the shoulder a film with holes, then runnels, with the same waves, foam and flicks as on the road. In the ditch brown water with streaks that go with the current. The ditch water that Trollvei always had looks the same as soon as the new rain falls.
+* **Which way it runs** (`boil_flow` in `boil.wgsl`, put right on 26 December 2026): on road and shoulder it follows the slope of the place, along and across together. Before, it knew only four diagonals and drifted along the edge of the road instead of down the shoulder. Two pictures of the waves take turns, so every place can have its own direction and speed. The threads on the shoulder lean the same way. Measured from straight above, without falling drops, in seven places of Granlia and the climb: on the road the water runs within 10 degrees of the steepest way down, on the shoulder within 4 to 23. In the seventh place grass covers the shoulder, there it could not be measured; six metres before and after it was 32 and 10.
 * **How much:** 10 mm/h wet shoulders and a narrow stream, 25 a stream one can see, 50 and 100 a wide one and water all over the shoulder. A drizzle does next to nothing. F10 → *Rain* → *Water beside the road*, 0 to 200 %; *Look at one part* shows it alone.
 * **When it is made:** with the first picture of the new rain on a stage, once, in .1 to .2 s. The land of the three built stages did not know where along the road it lies; it learns it in the same moment (`placeLand`). The numbers lie behind the rows of the land in its buffer, because a shader may not have many more.
-* **Cost at High** (1080p, RTX 3060 Laptop): .4 to .5 ms from behind, 1.1 to 1.3 ms when verge and ditch fill the picture.
+* **Cost at High** (1080p, RTX 3060 Laptop): .4 to .5 ms from behind, 1.1 to 1.3 ms when verge and ditch fill the picture. With the water that follows the slope all of the new rain together costs 2.1 ms (pouring) and 2.2 ms (cloudburst) from behind, 2.3 and 2.5 ms close to the verge; that is no more than before.
 * **Checked:** `node test/runoff.test.ts` (never higher than the road, more rain more water, places right to a centimetre); one or two places on every stage by eye. With *Now* the fixed cameras differ by about as much as two runs of the same code. **Not checked:** Firefox, the wide road of the races, a long drive.
 * **Not done:** the wheels do not feel it, as with all weather. In the mirrors of the car and in the reflections of the road the ditches have the colour of dry land. Puddles in the wood are rare on Granlia and on the climb, because nothing is level there.
 * **Films and pictures:** `node tools/rain.mjs pics only=above,verge,stream,ditch "more=&stage=granlia"`.
+
+### Wind on the water
+
+**Built** on 26 December 2026. Before, a gust bent the wood and drove the drops, but the water on the ground did not know about it; a white haze above the road had to show it instead. Now there is no white: one sees a gust in what the water mirrors. It needs the new wind and the new rain together. F10 → *Weather* → *Wind* → *Water on the ground*, 0 to 250 %. Files: `src/rain/windy.wgsl` (`push_at`), used by road, shoulder and ditch.
+
+| What the gust does | How |
+| --- | --- |
+| Ripples | fine crests across the wind in patches that run with it, at half and three quarters of its speed. They read the same gusts as the plants, so grass and water move together |
+| Low waves | .6 m from one to the next, 1.5 m/s, bent and torn. One sees them by their dark troughs; a crest gets only a little lighter, or it looks like the white of before |
+| The film | is dragged along with the wind, on top of the way it runs down the slope |
+| Rings, foam, mist | rings break and foam gets thinner under a gust, most of the mist above the ground is blown away |
+| Splashes | lean over and drift a little. Their foot stays nearly where the drop fell: when the whole splash flew along, it was pressed flat |
+
+* **Only close to the camera:** waves, ripples, patches and holes in the mist are there up to about 8 m and gone at 14. Farther away a gust only makes the mist thinner, evenly, and the water a little rougher.
+* **Dark bars across the road** (Vincent saw them, put right on 26 December 2026): from 10 m on they lay there like a bad texture. It was neither the waves nor the ripples but the mist. The gust tore holes into it, from a picture that began anew every 4 m; at a flat angle one looks through a lot of mist, so every hole became a bar. Found by switching off one part after the other in a frozen moment. Lesson: nothing that has a pattern may change the mist far away.
+* **From 4 m/s on**, fully at 23 m/s (gusts, 10 m above the ground). In a breeze nothing is seen of it.
+* **Cost at High** (1080p, RTX 3060 Laptop): .2 ms from behind, .2 to .5 ms when road and verge fill the picture.
+* **Tuned in three rounds** with films of the same gust with and without it. The first version was hardly seen under all the drops, the second had bright curls near the camera.
+* **Not checked:** Firefox, a long drive, the wide road of the races. With *Now* nothing of it runs (`F.pushes` is 0); the fixed cameras were not compared again.
+
+### White spray over the road
+
+The second version, for comparing: the same water, and above it faint white wisps that run over the tarmac in a gust. F10 → *Weather* → *Storm* → *White spray over the road* → *Faint*, below it how much of it; or `storm=white` in the address. **It is off unless somebody chooses it.**
+
+* **Painted, not computed:** three pictures were made with an image generator (white wisps of fine droplets on black, torn, curled, drawn out from left to right, 70 % of the picture black): like spindrift over ice, like sand that streams over a beach, like mist torn off black water. The first and the third are used. `tools/spray_texture.mjs` makes them repeat without a seam, .5 MB together. They are fetched only when the spray is switched on.
+* **In the game** (`gust_fragment` in `flying.wgsl`): two layers 7 cm above the tarmac, the thin threads a little faster than the veils, both bent by slow whirls so they change their shape on the way. Only within 26 m, only over the road, only in a gust.
+* **Cost at High:** .1 to .3 ms more.
 
 ### What we have, and why it cannot pour
 
@@ -336,7 +364,7 @@ node tools/look.mjs places out=shots/rain/storm s=520 "views=chase,walk:-20:-5:1
 | Bolt | a crooked line with branches, another one each time; every second flash shows one, the others stay inside the clouds | `storm_make.wgsl` |
 | Wet road | a trail of light under the bolt | `flash_streak` in `storm.wgsl` |
 | Thunder | made while it is heard: one clap for every 40 m of the bolt, each as late as it is far away. Near a crack, far a rumble of up to 19 s | `src/audio/thunder.ts` |
-| In the air | leaves, twigs, and water that gusts tear off the road | `src/render/flying.ts`, `src/fx/flying.wgsl` |
+| In the air | leaves and twigs, as many as the wind of this moment can carry (`lifts` in `wind.ts`): up to 4 m/s a few that fall from the trees, 8 m/s a tenth, 16 m/s half, a gust of a gale all of them; twigs only in strong gusts; a faint [white spray over the road](#white-spray-over-the-road) for those who want it | `src/render/flying.ts`, `src/fx/flying.wgsl` |
 
 * **When it flashes** follows from the clock of the drive alone. So a replay shows the same flashes in the same places (`test/storm.test.ts`). In a countdown or in F10 this clock stands still, there other flashes follow the clock of the pictures. For the sake of the eyes a flash that would begin less than a second after another one is left out; so right after the start, or after a jump in a replay, one flash can be missing.
 * **Settings → Effects → Lightning:** *Full*, *Soft* (a slow glow, no bolt, no beats), *Off* (no light at all, only thunder). In *Full* there are never more than three beats in one second. The test checks all three.
@@ -348,6 +376,8 @@ node tools/look.mjs places out=shots/rain/storm s=520 "views=chase,walk:-20:-5:1
 * **With *Now*** the fixed cameras differ from before by no more than two runs of the same code differ from each other.
 * **Sound:** measured, not listened to. Thunder at 600 m is 3 to 4 dB louder than the car for a moment, then engine, road and rain step back for it.
 * **Put right on 26 December 2026:** white streaks hung in the air over verge and bushes. That was the water that gusts tear off the road. On stages whose light lies on a map it did not know how far the road was, and its level went on over ditches and slopes. Now it knows the course of the road around the camera (`over_road` in `flying.wgsl`) and stays above the tarmac. The mist of the wheels, which the gale carries over the bushes, stood there as white clumps in a flash: it now takes as little of a flash as the drops do (`less_flash` in `move.wgsl`).
+* **Made faint on the same day:** the blown water had bright streamers, and from low above the road they became straight white lines. They are gone. What is left is one soft layer 10 cm above the tarmac, without lines, never more than a third opaque, only within 22 m and only where one looks down on it (`gust_fragment`). Even that was too white and too thick, see the next two parts: it is off now, and the gusts move the water itself.
+* **Leaves follow the real wind** (put right on 26 December 2026): Vincent saw the air full of leaves at 2 m/s. Their number came from how strong a gust was against the mean, so a breath of wind carried as many as a gale. Now only the speed of this moment counts, and in a gust of a gale there are about a third fewer than before. The white spray follows the same number. Looked at with 2, 5, 8, 10 and 17 m/s.
 * **Lessons:** a pattern of clouds on a flat ceiling is squeezed to streaks at the horizon, it has to hang in a round vault. Drops and mud that fly near the camera must not take the full light of a flash, or they become white dashes. The line of a bolt has to go out between two beats, or it hangs there like a neon sign.
 * **Films:** `node tools/storm.mjs video only=drive from=97.6 seconds=7` begins one second before a near bolt.
 

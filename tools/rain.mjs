@@ -6,14 +6,14 @@
 // Levels: now, drizzle, rain, heavy, pouring, cloudburst, or mm/h, also with numbers of the page Weather: levels=50:veil=0:splashes=2. A level with _dusk behind it: little light and the lamps on.
 // More: only=behind,forest (above, verge, stream, ditch: water beside the road)   quality=ultra   w=1920 h=1080   out=name   wind=8   seconds=6   "more=&..." for the address   base=http://localhost:5198/ for another server
 // The dev server has to run.
-import fs from 'fs'; import os from 'os'; import path from 'path'; import { openBrowser, openPage, options } from './page.mjs'; import { install } from './studio.mjs'; import { recorder } from './recorder.mjs'; import { mp4 } from './mp4.mjs';
+import fs from 'fs'; import path from 'path'; import { openBrowser, openPage, options } from './page.mjs'; import { install } from './studio.mjs'; import { recorder } from './recorder.mjs'; import { mp4 } from './mp4.mjs';
 /** view: like in look.mjs. The first three are the places of the target, docs/pictures/rain. */
 const PLACES = [
   { name: 'behind', title: 'From behind', s: 600, view: 'chase' }, { name: 'cockpit', title: 'From the seat', s: 600, view: 'cockpit' }, { name: 'forest', title: 'Forest beside the road', s: 600, view: 'walk:-20:-5:1.5:-2.2' },
   { name: 'close', title: 'The road from close', s: 600, view: 'walk:-8:-14:1.1:-1.2' }, { name: 'car', title: 'The car from close', s: 600, view: 'out:35:5.5:1.0' }, { name: 'open', title: 'Much sky', s: 520, view: 'chase' },
   { name: 'drive', title: 'Driving, from behind', s: 560, view: 'chase', drive: true }, { name: 'seatdrive', title: 'Driving, from the seat', s: 560, view: 'cockpit', drive: true },
   // water beside the road, chosen on Granlia: more=&stage=granlia
-  { name: 'above', title: 'Road and verges from above', s: 378, view: 'walk:0:-14:3.3:-1.2' }, { name: 'ditch', title: 'Ditch on the right', s: 378, view: 'walk:35:-20:1.7:1.5' }, { name: 'verge', title: 'Ditch on the left', s: 378, view: 'walk:-40:-22:1.7:-1.5' }, { name: 'stream', title: 'The ditch from close', s: 384, view: 'walk:-32:-26:1.4:-2.3' },
+  { name: 'down', title: 'Shoulder from straight above', s: 422, view: 'walk:0:-88:3.2:3.0:14' }, { name: 'edge', title: 'Where the road ends', s: 422, view: 'walk:25:-40:2.6:1.2:12' }, { name: 'above', title: 'Road and verges from above', s: 378, view: 'walk:0:-14:3.3:-1.2' }, { name: 'ditch', title: 'Ditch on the right', s: 378, view: 'walk:35:-20:1.7:1.5' }, { name: 'verge', title: 'Ditch on the left', s: 378, view: 'walk:-40:-22:1.7:-1.5' }, { name: 'stream', title: 'The ditch from close', s: 384, view: 'walk:-32:-26:1.4:-2.3' },
 ];
 const LEVELS = { drizzle: 2, rain: 10, heavy: 25, pouring: 50, cloudburst: 100 }, PARTS = ['drops', 'sheets', 'veil', 'splashes', 'rings', 'water', 'mist', 'beside', 'drips'];
 const o = options(), mode = o._[0] || 'pics', small = mode === 'video', w = +(o.w || (small ? 1280 : 1920)), h = +(o.h || (small ? 720 : 1080)), out = path.join('shots/rain', o.out || mode), levels = (o.levels || (mode === 'pics' ? 'now,drizzle,rain,heavy,pouring,cloudburst,pouring_dusk' : mode === 'cost' ? 'now,pouring,cloudburst' : 'pouring')).split(','), places = PLACES.filter(p => (o.only || (mode === 'pics' ? 'behind,forest,cockpit' : mode === 'cost' ? 'behind,cockpit' : 'behind')).split(',').includes(p.name)); fs.mkdirSync(out, { recursive: true });
@@ -37,7 +37,7 @@ const more = ([LEVELS, PARTS]) => {
   };
 };
 
-const t0 = Date.now(), B = await openBrowser({ w, h, on: o.on, copy: false, timeout: 300000, flags: ['--user-data-dir=' + path.join(os.tmpdir(), 'rally-rain-' + (o.out || mode))] }), file = (p, l) => path.join(out, `${p}_${l.replaceAll(/[:=]/g, '_')}`), table = [];
+const t0 = Date.now(), B = await openBrowser({ w, h, on: o.on, copy: false, timeout: 300000 }), file = (p, l) => path.join(out, `${p}_${l.replaceAll(/[:=]/g, '_')}`), table = [];
 try {
   const q = new URLSearchParams({ ui: '0', audio: '0', auto: '1', s: '20', w, h, scale: o.scale || '1', quality: o.quality || (mode === 'pics' || mode === 'parts' ? 'ultra' : 'high'), frames: '3', mb: '1', store: '1', stage: 'granlia', rain: '1', sun: '0', fog: '1' }), { page: p, log } = await openPage(B.browser, `/?${q}${o.more || ''}`, { w, h, quiet: true, base: o.base }); await p.evaluate(install); await p.evaluate(recorder); await p.evaluate(more, [LEVELS, PARTS]);
   for (const c of places) {

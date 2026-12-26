@@ -40,11 +40,12 @@ const pattern = (x: number, y: number, z: number, n: number) => .62 * cells(x, y
 export interface Air {
   /** the last four rows of the uniforms of the frame (frame.wgsl): air, gale, beat, fell */ readonly frame: Float32Array;
   /** the numbers of gusts.wgsl */ readonly field: Float32Array;
+  /** what it does to the water on the ground, 1 = as made (src/rain/windy.wgsl) */ readonly water: number;
 }
 
 export class Gale implements Air {
   readonly frame = new Float32Array(16); readonly field = new Float32Array(32);
-  /** unit vector of the wind; its speed at the camera, m/s, near the ground, and the share that a gust has in it, 0 … 1 */ dx = 1; dy = 0; here = 0; gust = 0;
+  /** unit vector of the wind; its speed at the camera, m/s, near the ground, and the share that a gust has in it, 0 … 1 */ dx = 1; dy = 0; here = 0; gust = 0; water = 1;
   /** how far the air has come, inside of the tile; the same for rain, which has no tile */ private way = [0, 0]; private fell = [0, 0]; private last = NaN;
   /** two clocks: whole trees and branches have a beat of their own whatever the wind does, leaves and blades tremble faster in more wind; a third one for the shape of the gusts */ private swing = 0; private flutter = 0; private shape = 0;
   /** "One gust now": seconds since the button, and where the camera was */ private called = -1; private from = [0, 0];
@@ -55,7 +56,7 @@ export class Gale implements Air {
 
   /** A new picture at `time` seconds, seen from x, y. Nothing moves when no time has gone by. */
   step(time: number, w: Wind, x: number, y: number): this {
-    const dt = Math.min(Math.max(time - this.last, 0), .1) || 0, V = w.speed, a = w.to * Math.PI / 180, f = this.field, o = this.frame; this.last = time; this.dx = Math.sin(a); this.dy = Math.cos(a);
+    const dt = Math.min(Math.max(time - this.last, 0), .1) || 0, V = w.speed, a = w.to * Math.PI / 180, f = this.field, o = this.frame; this.last = time; this.water = w.water; this.dx = Math.sin(a); this.dy = Math.cos(a);
     let k = 1; while (k < MEASURED.length - 1 && MEASURED[k][0] < V) k++; const lo = MEASURED[k - 1], hi = MEASURED[k], t = Math.min(Math.max((V - lo[0]) / (hi[0] - lo[0]), 0), 1), G = 1 + (lo[1] + (hi[1] - lo[1]) * t - 1) * 1.2 * w.gusts, rough = (lo[2] + (hi[2] - lo[2]) * t) * Math.min(w.gusts, 1.5);
     // a gust and the pause behind it are two cells of the pattern; the share of the gusts in it follows. The air between the gusts is weaker, or the mean would be higher than the slider says; a good deal weaker than that needs, for between two gusts a wood comes to rest. In a gale gusts are longer
     const long = w.length * Math.max(1, V / 13), pause = Math.max(V, 1) * w.pause, n = Math.min(Math.max(2 * Math.round(TILE / (long + pause)), 4), 24) /* even: the finer part has 2.5 times as many, and only whole cells meet at the end of the tile */, share = Math.min(Math.max(long / (long + pause), .12), .6), lull = Math.min(Math.max(1 - 1.6 * (1 - (1 - G * share) / (1 - share)), .2), 1), edge = above(share);
@@ -76,5 +77,7 @@ export class Gale implements Air {
     return V * Math.max(q, .05);
   }
 }
+/** How much a wind lifts and carries away, 0 … 1; v = its speed at this moment, m/s, 10 m above the ground. Up to 4 nothing, 8 m/s .09, 12 m/s .25, 16 m/s .46, a gust of a gale (24) everything: after the scale of Beaufort, where loose leaves begin to fly at 5 to 8 m/s and twigs break from 17 on. */
+export const lifts = (v: number) => Math.min(Math.max((v - 4) / 20, 0), 1) ** 1.5;
 /** Numbers that gusts.wgsl shares with this file. */
 export const GUST_CONSTANTS = `const TILE = ${TILE}.0; const LIFE = ${LIFE}.0; const SMALL = ${SMALL}; const SHORT = ${SHORT}; const PAST = array<f32, 5>(${PAST.join(', ')}); const LEFT = array<f32, 5>(${LEFT.join(', ')}); const SLOW = array<f32, 6>(${SLOW.join(', ')}); const HEAVY = array<f32, 6>(${HEAVY.join(', ')});\n`;

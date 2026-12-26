@@ -8,7 +8,7 @@ fn water_ground(i: WaterIn) -> Ground {
   let shallow = 1 - smoothstep(-.004, .018, i.k.x + (a.w - .5) * .036); var g = (a.xy + b.zw - 1) * .012; let near = 1 - smoothstep(6.0, 16.0, length(i.rel)); var fine = 0.0; if (near > 0 && F.rain > 0) { let k = rain_rings(p - 64 * floor(p / 64), dx, dy, F.time, F.rain); g += k.xy * near * .8; fine = k.z * near * near * .64; }
   var o: Ground; o.glitter = 1; var s = surface_default(); let up = vec3f(0, 0, 1); s.geo = up; s.normal = up; s.albedo = mix(vec3f(.0085, .0068, .0042), vec3f(.030, .023, .014), shallow); s.rough = .9; s.f0 = 0; s.coat = 0; o.s = s; o.sheet = 1; o.sheetF0 = .0201; o.sheetNormal = normalize(vec3f(-g, 1)); o.sheetRough = sqrt(sqrt(sq(sq(mix(.03, .22, shallow))) + fine));
   // in the new rain it is as brown and as quick as the rest of the water beside the road
-  let sx = dpdx(i.k.yz); let sy = dpdy(i.k.yz); if (soaks() && A.how.y == 0) { let D = ditch_at(i.k.yz); let c = cos(D.heading); let q = sin(D.heading); o = soak_water(o, vec3f(.030, .023, .014), up, vec3f(c, -q, 0), vec3f(q, c, 0), i.rel, i.k.yz, sx, sy, D.speed, abs(i.k.z) - D.edge, 1.0, F.soak.y, max(i.k.x, 0) + .02); } return o;
+  let sx = dpdx(i.k.yz); let sy = dpdy(i.k.yz); if (soaks() && A.how.y == 0) { let D = ditch_at(i.k.yz); let c = cos(D.heading); let q = sin(D.heading); let R = vec3f(c, -q, 0); let S = vec3f(q, c, 0); o = soak_water(o, vec3f(.030, .023, .014), up, R, S, i.rel, i.k.yz, sx, sy, D.speed, abs(i.k.z) - D.edge, 1.0, F.soak.y, max(i.k.x, 0) + .02, push_at(i.rel.xy + V.cam.xy, R, S, sx.yx, sy.yx)); } return o;
 }
 fn water_surface(i: WaterIn) -> Surface { let g = water_ground(i); var s = g.s; s.coat = 1; s.coatNormal = g.sheetNormal; s.coatRough = g.sheetRough; return s; }
 

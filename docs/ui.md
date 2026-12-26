@@ -109,7 +109,7 @@ The main menu and the page Online say how many have the game open right now. `sr
 
 * **A setting** is a field in `Settings` (`src/types.ts`) and one line in `ROWS` (`src/ui/settings.ts`) with tab, group, name and help. The page draws itself from that, stores it and can reset it. A field without a line is neither stored nor read: `driving`, `exitBoost` and `steeringHelp` belong to the F10 menu and are back at their defaults after a reload. Rows of the controls that mean nothing to the present car (nitro, steering speed) are left out (`hasNitro`, `hasHands` in `src/types.ts`).
 * **A part of the picture** (`kind: 'level'`) has the five levels and follows Graphics until somebody chooses something else (`null` in `Settings` = as Graphics says; then the page shows *Custom*). With `on` it has a switch in front as well: Enter switches, left and right choose the level. A level says how fine, a switch says whether. Only Low leaves something out by itself, contact shadows and ambient occlusion; matters of taste (glare, flare, fringes, vignette, grain, motion blur) are never touched by a level.
-* **Resolution** is Native or smaller, never larger than the window. **Render scale** goes from 50 to 200 %, *Auto* never above 100 %. The line at the bottom says how many pixels that is.
+* **Resolution** is Native (the default) or smaller, never larger than the window; to the right it gets more. **Render scale** goes from 50 to 200 %, 100 % is the default. There is no *Auto* any more (26 December 2026): the game never makes the picture coarser by itself. Settings from before are taken over: *Auto* becomes 100 %, and 2560, the old default, becomes Native. The line at the bottom says how many pixels that is.
 * **A page** is a function that returns a `Menu`:
 
 ```ts

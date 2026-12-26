@@ -70,7 +70,7 @@ export function effectsPage(on: PanelHooks): Page {
     if (key === 'quality') return choice(p, r.label, LEVELS, { get: () => S().quality, set: (v: Quality) => change(withLevel(S(), v)) }, 'All parts below follow it.');
     if (r.kind === 'level') return choice<string>(p, r.label, [...(r.on ? [['off', 'Off'] as const] : []), ...LEVELS], { get: () => r.shown && !r.shown(S()) ? 'off' : get(), set: v => change(v === 'off' ? withSwitch(r, S(), false) : withSwitch(r, withValue(r, S(), v), true)), changed: () => S()[r.key] !== null }, help);
     if (r.kind === 'switch') return flip(p, r.label, { get, set }, help); if (r.kind === 'choice') return choice(p, r.label, () => typeof r.options === 'function' ? r.options(S()) : r.options, { get, set }, help);
-    const k = r.max <= 2 ? 100 : 1, round = (x: number) => Math.min(r.max, Math.max(r.min, Math.round(x / k / r.step) * r.step)); return slider(p, { title: r.label, unit: k > 1 ? '%' : '°', min: r.min * k, max: r.max * k, step: r.step * k, help: key === 'renderScale' ? 'Finer or coarser than the window. 45 = automatic.' : help }, { get: () => get() * k, set: x => set(Number(round(x).toFixed(4))) });
+    const k = r.max <= 2 ? 100 : 1, round = (x: number) => Math.min(r.max, Math.max(r.min, Math.round(x / k / r.step) * r.step)); return slider(p, { title: r.label, unit: k > 1 ? '%' : '°', min: r.min * k, max: r.max * k, step: r.step * k, help: key === 'renderScale' ? 'Finer or coarser than the resolution.' : help }, { get: () => get() * k, set: x => set(Number(round(x).toFixed(4))) });
   };
 
   // ---- the pages

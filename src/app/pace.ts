@@ -3,7 +3,7 @@
  *
  *  - How often: every refresh of the display, or every second, third … one when the machine cannot do more. An even 60 looks better than an uneven 90.
  *    Up to High the pictures have to be quick: 60 a second, coarser ones if need be. Very high and Ultra are for the eye: about 40 and 24 a second are enough, and the picture stays fine.
- *  - `scale`, how fine the world is drawn in front of the anti-aliasing. It moves in small steps while somebody drives; the anti-aliasing keeps its memory, therefore a step of a few percent cannot be seen.
+ *  - `scale`, how fine the world is drawn in front of the anti-aliasing. Since 26 December 2026 the player chooses it (`held`, 100 % when nothing else is said), then scale and size stay, and only the first decision is left. Without `held` it moves in small steps while somebody drives; the anti-aliasing keeps its memory, therefore a step of a few percent cannot be seen.
  *  - `size`, how fine everything else is (cabin, rain on the glass, lens, grain). A change builds all pictures anew, so it is chosen behind the loading screen and later changes only when nothing else helps, or when it is much too coarse for what the machine can do.
  *
  * Behind the loading screen App.calibrate() measures what the picture costs on this machine: time = fixed + output · size² + world · (size · scale)². The best pair for the time that one picture may take follows from that.
@@ -63,6 +63,8 @@ const SPARE = .12;
 const NO_DISPLAY = 3.2;
 /** The heaviest places of the stage (low sun, haze, open wood) cost this much more than the start line, where the cost is measured. The size is chosen so that the smallest scale still holds there; the rate so that it holds in most places. */
 const HEAVY = 1.3, MOST = 1.15;
+/** Where scale and size are given, a drive begins with as many pictures as the measurement hopes for, and has fewer only when they are really too slow. The measurement is on the safe side: it was made in the seat, the most expensive place. */
+const HOPE = .95;
 /** The timer of the renderer is a running mean; the expected time goes through the same filter. */
 const LAG = .08;
 /** In the seat a picture never costs less than this share of the start line, unless the machine was busy with something else when it was measured. */
@@ -76,7 +78,9 @@ export class Pace {
   /** milliseconds between two refreshes of the display; one picture every `every` refreshes. 1.5 = after one and after two in turn: 40 a second on a display with 60 */
   period = 1000 / 60; every = 1;
   scale = 1; size = 1;
-  /** set for tests: scale and size stay */
+  /** render scale of the settings: scale and size stay, how often there is a picture is still decided here. null = the machine decides about all of it */
+  held: number | null = null;
+  /** set for tests: scale and size stay, and every refresh gets a picture */
   fixed: number | null = null;
   /** set for tests: refreshes per second of a display that does not exist */
   hz: number | null = null;
@@ -92,18 +96,19 @@ export class Pace {
 
   // ---------------------------------------------------------------- settings and measurement
   /** Preset of the settings. gently = during a drive: the picture grows step by step from what it is. */
+  private limits(p: Preset, size = 0) { const k = this.held; this.range = k === null ? p.scale : [k, k]; this.least = k === null ? Math.max(p.size, size) : 1; }
   use(p: Preset, gently = false) {
-    const other = this.wanted !== p.rate; this.wanted = p.rate; this.range = p.scale; this.least = p.size; this.rateAt = -1e9; this.rateWait = 20e3; if (other && this.fixed === null) this.every = this.cost ? this.rate(Math.max(this.load, 1.04)) : Math.min(this.every, this.enough); if (this.fixed !== null) { this.scale = this.fixed; this.size = 1; } else if (gently) { this.size = Math.max(this.size, p.size); this.scale = clamp(this.scale, p.scale[0], p.scale[1]); } else if (this.cost) this.plan(this.load); else this.scale = clamp(this.scale, p.scale[0], p.scale[1]); this.fresh();
+    const other = this.wanted !== p.rate; this.wanted = p.rate; this.limits(p); this.rateAt = -1e9; this.rateWait = 20e3; if (other && this.fixed === null) this.every = this.cost ? this.rate(this.held === null ? Math.max(this.load, 1.04) : this.load * HOPE) : Math.min(this.every, this.enough); if (this.fixed !== null) { this.scale = this.fixed; this.size = 1; } else if (gently || !this.cost) { if (gently || this.held !== null) this.size = Math.max(this.size, this.least); this.scale = clamp(this.scale, ...this.range); } else this.plan(this.load); this.fresh();
   }
   /** Result of the measurement: choose rate, size and scale for it. */
-  learn(c: Cost) { this.cost = c; this.load = this.slowLoad = 1; for (const p in this.loads) this.loads[p as Place] = [1, 1]; if (this.fixed === null) { this.every = this.rate(1.04); this.plan(1.04); } this.fresh(); }
+  learn(c: Cost) { this.cost = c; this.load = this.slowLoad = 1; for (const p in this.loads) this.loads[p as Place] = [1, 1]; if (this.fixed === null) { this.every = this.rate(this.held === null ? 1.04 : HOPE); this.plan(1.04); } this.fresh(); }
   /** The machine was busy with something else when it was measured: for some seconds pictures out of the seat have cost much less than expected. The costs follow. True: they have changed, a finer preset may fit now. */
   relearn(): boolean {
     const c = this.cost, k = Math.min(this.slowLoad, this.load * 1.05); if (!c || this.light < 2000) return false; this.cost = { fixed: c.fixed * k, output: c.output * k, world: c.world * k }; this.expect *= k; this.load /= k; this.slowLoad = 1; for (const p in this.loads) for (const n of [0, 1]) this.loads[p as Place][n] /= k; this.light = 0; return true;
   }
   /** Would this preset reach 60 pictures a second here with at least this size? spare = how much more than measured it may cost, grow = longer side of the picture / that of the measurement. */
   fits(p: Preset, size: number, spare = 1, grow = 1): boolean {
-    const r = this.range, l = this.least, c = this.cost; if (!c) return true; this.range = p.scale; this.least = Math.max(p.size, size); this.cost = { fixed: c.fixed, output: c.output * grow * grow, world: c.world * grow * grow }; const T = this.live ? Math.max(this.period, Math.floor(1000 / 58 / this.period) * this.period) : 1000 / 60, ok = this.best(T * (1 - SPARE) * .94, spare); this.range = r; this.least = l; this.cost = c; return ok;
+    const r = this.range, l = this.least, c = this.cost; if (!c) return true; if (this.held !== null) return price({ fixed: c.fixed, output: c.output * grow * grow, world: c.world * grow * grow }, 1, this.held) * spare * MOST < (this.live ? Math.max(this.period, Math.floor(1000 / 58 / this.period) * this.period) : 1000 / 60); this.limits(p, size); this.cost = { fixed: c.fixed, output: c.output * grow * grow, world: c.world * grow * grow }; const T = this.live ? Math.max(this.period, Math.floor(1000 / 58 / this.period) * this.period) : 1000 / 60, ok = this.best(T * (1 - SPARE) * .94, spare); this.range = r; this.least = l; this.cost = c; return ok;
   }
   /** After a pause, a change of the window, a jump: forget what was measured. */
   fresh() { this.since = 0; this.calm = 0; this.late = 0; this.over = this.under = this.roomy = this.light = 0; this.last = 0; this.debt = 0; this.expect = 0; }
@@ -132,7 +137,10 @@ export class Pace {
   private plan(load: number) { const ok = this.best(this.room * .94, load); this.size = this.planSize; this.scale = this.planScale; return ok; }
   /** Refreshes per picture: as many as are enough and as fine as possible, more of them when that costs hardly any sharpness, fewer when nothing else helps. */
   private rate(load: number): number {
-    if (!this.live) return 1; const p = this.period, slow = this.enough, can = (e: number, heavy: number) => this.best(p * e * (1 - SPARE) * .92, load, heavy); if (!can(slow, MOST)) { let e = slow; while (p * e < 40 && !can(e += this.by, MOST)); return e; }
+    if (!this.live) return 1;
+    // the size stays: as many pictures as what they really cost leaves room for
+    if (this.held !== null) { const c = price(this.cost!, 1, this.held) * load, p = this.period; let e = 1; while (c > p * e * (1 - SPARE) && (e < this.enough || p * e < 40)) e += this.by; return e; }
+    const p = this.period, slow = this.enough, can = (e: number, heavy: number) => this.best(p * e * (1 - SPARE) * .92, load, heavy); if (!can(slow, MOST)) { let e = slow; while (p * e < 40 && !can(e += this.by, MOST)); return e; }
     const q = this.quality; for (let e = 1; e < slow; e += this.by) if (can(e, HEAVY) && this.quality > q - this.give) return e; return slow;
   }
 
@@ -178,12 +186,12 @@ export class Pace {
       // smallest scale and still too slow: a smaller picture, and only when the smallest one does not hold either, fewer ones, but even ones
       if (this.over < 1000) return false; this.best(room * .92, this.load);
       if (this.size > this.least + 1e-3) { if (now - this.grownAt < 30e3) this.sizeWait = Math.min(Math.max(20e3, this.sizeWait * 3), 300e3); this.sizeAt = now; return this.change(Math.min(this.planSize, this.size - STEP), this.planScale, `size ${this.planSize.toFixed(2)}`); }
-      if (live && T < 40 && need > room * 1.12 && this.over > 2500) { this.every += this.by; if (now - this.rateAt < 12e3) this.rateWait = Math.min(this.rateWait * 2, 300e3); this.rateAt = now; this.best(this.room * .92, this.load); return this.change(this.planSize, this.planScale, `every ${this.every}`); } return false;
+      if (live && T < 40 && need > (this.held === null ? room * 1.12 : T * 1.08) && this.over > 2500) { this.every += this.by; if (now - this.rateAt < 12e3) this.rateWait = Math.min(this.rateWait * 2, 300e3); this.rateAt = now; this.best(this.room * .92, this.load); return this.change(this.planSize, this.planScale, `every ${this.every}`); } return false;
     }
     this.over = 0;
     // ---- enough time: more pictures first
     if (live && this.every > 1 && this.calm > 2500 && now - this.rateAt > this.rateWait) {
-      this.rateAt = now - this.rateWait + 3000; const e = this.rate(Math.max(this.load, this.slowLoad, 1) * 1.04); if (e < this.every) { this.every = e; this.rateAt = now; this.best(this.room * .92, Math.max(this.load, this.slowLoad)); return this.change(this.planSize, this.planScale, `every ${this.every}`); }
+      this.rateAt = now - this.rateWait + 3000; const e = this.rate(this.held === null ? Math.max(this.load, this.slowLoad, 1) * 1.04 : Math.max(this.load, this.slowLoad) * 1.02); if (e < this.every) { this.every = e; this.rateAt = now; this.best(this.room * .92, Math.max(this.load, this.slowLoad)); return this.change(this.planSize, this.planScale, `every ${this.every}`); }
     }
     // ---- a finer one: the whole picture at once when it is much too coarse, the world soon, small gains of the whole picture only when nobody looks
     const slow = at === 'outside' ? Math.max(this.slowLoad, 1) : this.slowLoad, load = Math.max(this.load, slow);

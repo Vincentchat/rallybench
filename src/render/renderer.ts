@@ -74,7 +74,7 @@ export class Renderer {
 
   constructor(readonly gpu: Gpu) {
     const d = gpu.device, { tex, smp, uni } = entry; this.textures = new Textures(gpu); this.timer = new Timer(gpu);
-    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15), tex(16), tex(17), tex(18, 'float', '2d', 1 | 4)]); this.gusts = new Gusts(gpu); this.storm = new StormSky(gpu); this.crowd = new Crowd(gpu); this.near = new Near(this); this.focus = new FocusPass(d);
+    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15), tex(16), tex(17), tex(18, 'float', '2d', 7)]); this.gusts = new Gusts(gpu); this.storm = new StormSky(gpu); this.crowd = new Crowd(gpu); this.near = new Near(this); this.focus = new FocusPass(d);
     this.frameBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame' }); this.viewBuf = d.createBuffer({ size: VIEW_BYTES * SLOTS, usage: 72, label: 'views' }); this.sunBuf = d.createBuffer({ size: SUN_BYTES, usage: 72, label: 'sun' });
     this.samplers = [d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }), d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }), d.createSampler({ compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' })];
     this.noise = d.createTexture({ size: [NOISE, NOISE], format: 'rgba8unorm', usage: 6, label: 'blue noise' }); this.sunMap = target(d, { w: 16, h: 16, layers: 2, format: DEPTH, label: 'sun map' });
@@ -148,7 +148,7 @@ export class Renderer {
   }
   /** The own car and the list of the others for the shaders of the world, then for each of the others the whole once more in which that one is "the car". */
   private list(i: FrameInput, f: Float32Array, u: Uint32Array) {
-    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); if (i.air) f.set(i.air.frame, AIR); if (i.pour) { f.set(i.pour.frame, POUR); f.set(i.pour.soak, SOAK); } if (i.storm && this.clouds) f.set(i.storm.frame, STORM); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
+    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; f[47] = i.air && i.pour ? i.air.water : 0; this.crowd.place(i, f, L.length > 0); if (i.air) f.set(i.air.frame, AIR); if (i.pour) { f.set(i.pour.frame, POUR); f.set(i.pour.soak, SOAK); } if (i.storm && this.clouds) f.set(i.storm.frame, STORM); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
   }
   /** Finished picture as background of a pass that has a depth buffer; alpha 0 = world. */
   blitInto(p: GPURenderPassEncoder, src: GPUTextureView, offsets: number[]) { p.setPipeline(this.blitPipe); p.setBindGroup(0, this.group, offsets); p.setBindGroup(1, this.pictureGroup(src)); p.draw(3); }

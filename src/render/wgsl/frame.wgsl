@@ -17,14 +17,14 @@ struct Frame {
   me: u32,                              // layer of "the car" in the map of the sun, 9 = it has none
   burns: u32,                           // the lamps of the car that still burn, one bit each (burning() in src/damage/parts.ts)
   flame: vec2f,                         // flames at the exhaust (src/render/flames.ts): their light per steradian, how far behind the mouth it comes from
-  sharp: f32, spare: f32,               // 0..1: how much of its own shadow on itself the car has
+  sharp: f32, pushes: f32,              // 0..1: how much of its own shadow on itself the car has; how much the new wind does to the water on the ground in the new rain (src/rain/windy.wgsl), 0 = nothing
   others: array<OtherCar, 7>,           // a race: the other cars, each of them always in the same place
   crowd: vec4f,                         // where the maps of their light and shade lie, see crowd_read.wgsl; w = 0: nobody else is here
   air: vec4f,                           // the new wind (src/render/weather/wind.ts): where it blows to, mean speed, 1 = it is on; 0 = the wind of now, all of these four are 0
   gale: vec4f,                          // how far things move, 1 = as outside: small plants, whole trees, branches, leaves and blades
   beat: vec4f,                          // clocks: trees and branches in this picture, in the last one; leaves and blades in this picture, in the last one
   fell: vec4f,                          // way of the air near the ground since the start, m; its speed at the camera; 0 between the gusts .. 1 in one
-  pour: vec4f,                          // the new rain (src/render/weather/pour.ts): mm in an hour, how strong that is 0 .. 1, how much splashes on the road, 1 = it is on; 0 = the rain of now, all of these four are 0
+  pour: vec4f,                          // the new rain (src/render/weather/pour.ts): mm in an hour, how strong that is 0 .. 1, how much splashes on the road, 1 = it is on, and more when F10 has switched parts of it off, see without(); 0 = the rain of now, all of these four are 0
   veil: vec4f,                          // how much light the falling rain takes away on a metre, how uneven it is from place to place, share of the sky that it hides, mist of tiny drops on the road (its thickness from above)
   drape: vec4f,                         // way of the curtains of rain since the start, m; clock of the running water, s; waves on it
   flood: vec4f,                         // more water on the road, mm; rings in it; roughness of the water between them; foam
@@ -41,6 +41,9 @@ struct Frame {
 struct OtherCar { pos: vec3f, show: f32, x: vec3f, burns: u32, y: vec3f, flame: f32, z: vec3f, place: f32, lamps: vec4f }
 /** Colours in the picture carry in their alpha what they belong to, for the anti-aliasing. This is the number of the other cars: .75 + 1/64 .. .75 + 7/64; .875 is the car of the best run. */
 fn his_tag() -> f32 { return .75 + F.his / 64; }
+/** F10 → Weather → Parts: is this part of the new rain or wind on the ground switched off? Order as in src/render/weather/parts.ts. */
+const OFF_WAVES = 0u; const OFF_FOAM = 1u; const OFF_DULL = 2u; const OFF_RINGS = 3u; const OFF_FLICKS = 4u; const OFF_MIST = 5u; const OFF_RIPPLES = 6u; const OFF_FRONTS = 7u; const OFF_PATCHES = 8u; const OFF_DRAG = 9u; const OFF_LEAN = 10u; const OFF_BESIDE = 11u;
+fn without(part: u32) -> bool { return ((u32(F.pour.w) >> (part + 1u)) & 1u) == 1u; }
 
 struct View {
   viewProj: mat4x4f,                    // relative position (world - cam) to clip space, with jitter

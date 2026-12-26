@@ -151,7 +151,7 @@ export class App {
   /** size of the output while loading: the full size of a large window would need a gigabyte only for the measurement */
   private first = 1;
   /** ?w= &h= ask for exactly this size */
-  private preset(gently = false) { const q = presetOf(this.settings); this.pace.fixed = this.p.scale ?? (this.settings.renderScale || null); this.pace.use(this.p.w ? { ...q, size: 1 } : q, gently); this.scene.quality(q); }
+  private preset(gently = false) { const q = presetOf(this.settings); this.pace.fixed = this.p.scale; this.pace.held = this.settings.renderScale; this.pace.use(this.p.w ? { ...q, size: 1 } : q, gently); this.scene.quality(q); }
 
   /** What does the picture cost on this machine? Three sizes, a third of a second each. The car stands at the start line and the camera sits in it: what the player sees first. */
   private async calibrate(tell: () => void) {

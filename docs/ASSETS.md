@@ -117,6 +117,10 @@ The first cell begins at −300 m (`meta.firstCell` = −30, 221 cells of `meta.
 The files of `stage/` and `sun/` once more, in the same formats: `track.pack`, `road.pack`, `land.pack`, `scatter.pack`, `props.pack`, `light.pack`, `ground_light.avif`, `sun/`. Made by `pipeline/builder` out of `stages/NAME.ts` ([stages.md](stages.md)). Textures, plants and litter are shared. `made.txt` (17 bytes) is the fingerprint of the recipe, for the test; the game does not load it. `granlia/day/` is a light set: `sun.pack`, `volume.avif`, `ground.avif`, `light.pack` for the clear day, 8.1 MB, loaded only by whoever drives by day ([light.md](light.md)).
 Different: `track.pack` has a map from the world to the road (`sdmap`), because a folded road passes the same place twice; there is no `run.pack`; `light.pack` lies on a map of the world instead of along the road; `scatter.pack` has no `sd`, its cells follow a curve that fills the plane, and `meta` has `near`, `gap`, `far`, `longer` (`ScatterMeta` in `src/render/scatter.ts`).
 
+## `rain/spray_*.webp`
+
+Painted wisps of spray for the storm ([weather.md](weather.md#white-spray-over-the-road)): `veils` wide and soft, `threads` thin and torn. 1024 x 1024, grey, brightness = how much spray there is, drawn for a wind from left to right, repeat without a seam. Made by `tools/spray_texture.mjs`; fetched only when the white spray is switched on.
+
 ## `audio/`, `grade/`
 
 `audio/*` is private to `src/audio`: `audio.pack` belongs to the synthesiser, `crash.pack` holds the recordings of the crashes, `bang.pack` those of the backfires: `ogg` u8, one Opus file with a click in front, and in `meta` the place of the click (`mark`) and first sample and length of every version (`at`). `grade/film.pack`: `lut` f16 `[64, 64, 64, 4]`, the film curve of `post.py` over log₂ exposure of the three layers; `spark` f16 `[5, 256, 256, 2]`, the star around bright lamps; `window` u8 `[180, 320]`, where the windows are in the picture of the cockpit; `grain_<width>` i8 `[512, 512]`, grain for six widths of the picture; `meta` = range, matrices, exposure, lens, flare and the looks of the film ([film.md](film.md)).

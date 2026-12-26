@@ -26,7 +26,7 @@ Stack: TypeScript + WebGPU (WGSL), no engine, no framework. Vite for development
 | `src/physics` | car physics, engine, gearbox | physics |
 | `src/game` | session, timer, ghost, cameras, input | physics |
 | `src/audio` | engine, tyres, wind, rain, thunder, wiper | audio |
-| `src/rain` | water on the windscreen, wiper, rain in the air, spray; of the new rain: water that boils on the road (`boil.wgsl`), runs off beside it (`runoff.wgsl`) and runs down the car (`wet_car.wgsl`) | rain |
+| `src/rain` | water on the windscreen, wiper, rain in the air, spray; of the new rain: water that boils on the road (`boil.wgsl`), that gusts push over it (`windy.wgsl`), runs off beside it (`runoff.wgsl`) and runs down the car (`wet_car.wgsl`) | rain |
 | `src/ui` | menu, HUD, loading screen, settings (DOM + CSS) | ui |
 | `src/net` | online races: the referee, the player's end, the words between them, rooms ([race.md](race.md)), voice chat ([voice.md](voice.md)) | race |
 | `pipeline/<part>` | offline scripts that make `public/assets/<part>` from the film scene | per part |

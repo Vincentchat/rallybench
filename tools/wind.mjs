@@ -6,7 +6,7 @@
 //   node tools/wind.mjs sharp                 numbers only: detail while it moves, 100 = as when the air holds its breath, and how far a pixel is from that (0 = nothing smears or flickers)
 // More: speeds=now,3,8,18, also with other numbers of the page Weather: speeds=18:leaves=0:trees=.5   only=bank,tops   lights=day   quality=ultra   w=1920 h=1080   out=name   "more=&..." for the address   base=http://localhost:5198/ for another server
 // The dev server has to run.
-import fs from 'fs'; import os from 'os'; import path from 'path'; import { openBrowser, openPage, options } from './page.mjs'; import { install } from './studio.mjs'; import { LIGHTS } from './cameras.mjs'; import { mp4 } from './mp4.mjs';
+import fs from 'fs'; import path from 'path'; import { openBrowser, openPage, options } from './page.mjs'; import { install } from './studio.mjs'; import { LIGHTS } from './cameras.mjs'; import { mp4 } from './mp4.mjs';
 /** view: like in look.mjs. detail = middle of what the strip shows, in shares of the picture. */
 const PLACES = [
   { name: 'bracken', title: 'Bracken and grass beside the road', s: 960, view: 'walk:-30:-9:1.5:-2.2', detail: [.2, .6] },
@@ -47,7 +47,7 @@ const more = () => {
   L.strip = async (view, at) => { const w = 480, h = 360, c = new OffscreenCanvas(4 * (w + 4), 3 * (h + 4)), g = c.getContext('2d'), x = Math.round(Math.min(Math.max(at[0] * W - w / 2, 0), W - w)), y = Math.round(Math.min(Math.max(at[1] * H - h / 2, 0), H - h)); for (let k = 0; k < 12; k++) { for (let i = 0; i < 9; i++) L.draw(view, 1 / 60, true); g.putImageData(await L.grab(x, y, w, h), k % 4 * (w + 4), Math.floor(k / 4) * (h + 4)); } return L.jpg(c); };
 };
 
-const t0 = Date.now(), B = await openBrowser({ w, h, on: o.on, copy: false, timeout: 300000, flags: ['--user-data-dir=' + path.join(os.tmpdir(), 'rally-wind-' + (o.out || mode)) /* several may run at the same time */] }), made = [], save = (n, s) => { const f = path.join(out, n + '.jpg'); fs.writeFileSync(f, Buffer.from(s, 'base64')); made.push(f); };
+const t0 = Date.now(), B = await openBrowser({ w, h, on: o.on, copy: false, timeout: 300000 }), made = [], save = (n, s) => { const f = path.join(out, n + '.jpg'); fs.writeFileSync(f, Buffer.from(s, 'base64')); made.push(f); };
 try {
   const [stage, light] = LIGHTS[lights[0]], q = new URLSearchParams({ ui: '0', audio: '0', auto: '1', s: '20', w, h, scale: o.scale || '1', quality: o.quality || (mode === 'slits' || mode === 'video' ? 'high' : 'ultra'), frames: '3', mb: '0', store: '1', wind: 'new', stage, ...(light ? { light } : {}) }), { page: p, log } = await openPage(B.browser, `/?${q}${o.more || ''}`, { w, h, quiet: true, base: o.base }); await p.evaluate(install); await p.evaluate(more); if (o.noways) await p.evaluate(() => { const S = window.__app.scene; console.log('movers', S.R?.scatter?.movers); (S.R ?? S.renderer).follow = () => {}; });
   for (const l of lights) for (const c of places) {

@@ -35,7 +35,7 @@ const mirror = () => {
   };
   window.__mirrored = async () => { do await new Promise(r => setTimeout(r, 40)); while ([...list].some(m => m.busy || m.fresh || m.wait)); };
 };
-/** on = 'remote' or 'local' to insist on a place (measuring times), else the first free one. copy = false: pages of other computers stay white, but nothing disturbs the times. light: pages without WebGPU, they do not wait for those that keep the graphics card busy, and draw no more pictures than a display shows. flags: more switches for Chrome. → { browser, where, close() } */
+/** on = 'remote' or 'local' to insist on a place (measuring times), else the first free one. copy = false: pages of other computers stay white, but nothing disturbs the times. light: pages without WebGPU, they do not wait for those that keep the graphics card busy, and draw no more pictures than a display shows. flags: more switches for Chrome. Without --user-data-dir among them every browser has a folder of its own for its files, about 300 MB, that is gone when it closes; a name for every run would fill the disk. → { browser, where, close() } */
 export async function openBrowser({ w = 1920, h = 1080, timeout = 210000, on = '', copy = true, light = false, flags = [] } = {}) {
   let c = {}; try { c = JSON.parse(fs.readFileSync(path.join(root, '.browsers.json'), 'utf8')); } catch { /* only this computer */ } const remote = on === 'local' ? [] : c.remote ?? [], local = on === 'remote' ? 0 : c.local ?? 1, bad = new Set(), t0 = Date.now();
   for (;;) {

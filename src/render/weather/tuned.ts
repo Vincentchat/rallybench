@@ -13,6 +13,8 @@ export interface Wind {
   readonly gusts: number; readonly length: number; readonly pause: number;
   /** how far things move, 1 = as in the videos: grass and ferns lie down, whole trees swing, branches, leaves and blades tremble */
   readonly lean: number; readonly trees: number; readonly branches: number; readonly leaves: number;
+  /** what it does to the water of the new rain on road, shoulders and ditches, and to the splashes: ripples, low waves, the film is dragged along */
+  readonly water: number;
 }
 export interface Rain {
   /** now = the rain that the game has always had; new = the rain of all numbers below. It falls when it rains on the stage */
@@ -39,14 +41,14 @@ export interface Storm {
   readonly dark: number; readonly clouds: number; readonly shafts: number; readonly gap: number;
   /** flashes a minute; how bright; share of them that show a bolt, 0 … 1 */
   readonly often: number; readonly flash: number; readonly bolts: number;
-  /** loudness of the thunder; leaves and twigs in the air; water that gusts drive over the road */
+  /** loudness of the thunder; leaves and twigs in the air; a faint white spray that gusts carry over the road, painted: 0 = none, and then one sees the wind only in the water itself (Wind.water) */
   readonly thunder: number; readonly leaves: number; readonly gusts: number;
 }
 export interface Weathers { wind: Wind; rain: Rain; storm: Storm }
 
-export const WIND: Wind = { style: 'now', speed: 5, to: 70, gusts: 1, length: 40, pause: 6, lean: 1, trees: 1, branches: 1, leaves: 1 };
+export const WIND: Wind = { style: 'now', speed: 5, to: 70, gusts: 1, length: 40, pause: 6, lean: 1, trees: 1, branches: 1, leaves: 1, water: 1 };
 export const RAIN: Rain = { style: 'now', amount: 50, size: 1, drops: 1, sheets: 1, veil: 1, dark: 1, curtains: 1, splashes: 1, splash: 1, life: 1, rings: 1, water: 1, mist: 1, beside: 1, drips: 1, spray: 1 };
-export const STORM: Storm = { style: 'now', dark: 1, clouds: 1, shafts: 1, gap: 1, often: 8, flash: 1, bolts: .5, thunder: 1, leaves: 1, gusts: 1 };
+export const STORM: Storm = { style: 'now', dark: 1, clouds: 1, shafts: 1, gap: 1, often: 8, flash: 1, bolts: .5, thunder: 1, leaves: 1, gusts: 0 };
 
 export type SavedWeathers = { wind?: Partial<Wind>; rain?: Partial<Rain>; storm?: Partial<Storm> };
 export const read = (q: SavedWeathers): Weathers => ({ wind: { ...WIND, ...q.wind }, rain: { ...RAIN, ...q.rain }, storm: { ...STORM, ...q.storm } });
@@ -73,7 +75,7 @@ export function windOf(word: string | null): Partial<Wind> | null {
 export function rainOf(word: string | null): Partial<Rain> | null {
   if (word === 'now' || word === 'new') return { style: word }; const v = word ? Number(word) : NaN; return Number.isFinite(v) && v >= 0 && v <= 100 ? { style: 'new', amount: v } : null;
 }
-/** storm=now, storm=new, or flashes a minute, which means the new one. */
+/** storm=now, storm=new, storm=white (the new one with the faint white spray over the road), or flashes a minute, which means the new one. */
 export function stormOf(word: string | null): Partial<Storm> | null {
-  if (word === 'now' || word === 'new') return { style: word }; const v = word ? Number(word) : NaN; return Number.isFinite(v) && v >= 0 && v <= 12 ? { style: 'new', often: v } : null;
+  if (word === 'white') return { style: 'new', gusts: 1 }; if (word === 'now' || word === 'new') return { style: word }; const v = word ? Number(word) : NaN; return Number.isFinite(v) && v >= 0 && v <= 12 ? { style: 'new', often: v } : null;
 }

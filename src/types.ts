@@ -125,7 +125,7 @@ export interface Settings {
   forest: Quality | null; shadows: Quality | null; reflections: Quality | null; beams: Quality | null; contacts: Quality | null; occlusion: Quality | null; smoothing: Quality | null; spray: Quality | null; rain: Quality | null; lens: Quality | null; focus: Quality | null;
   /** effects that can be left out, however fine they are. Contact shadows and ambient occlusion: null = as `quality` says, only Low does without */
   contactsOn: boolean | null; occlusionOn: boolean | null; beamsOn: boolean; /** depth of field in replays, at the finish and in the view over the hood */ focusOn: boolean; glow: boolean; flare: boolean; fringes: boolean; vignette: boolean;
-  /** size of the drawn picture against the output, .5 ... 2 (src/core/size.ts); 0 = as fine as the machine allows, from place to place, never above 1 */
+  /** size of the drawn picture against the output, .5 ... 2 (src/core/size.ts) */
   renderScale: number;
   /** flashes of a thunderstorm: as they are, one slow glow without flicker, or none */
   lightning: 'full' | 'soft' | 'off';
@@ -159,7 +159,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', forest: null, shadows: null, reflections: null, beams: null, contacts: null, occlusion: null, smoothing: null, spray: null, rain: null, lens: null, focus: null, contactsOn: null, occlusionOn: null, beamsOn: true, focusOn: true, glow: true, flare: true, fringes: true, vignette: true, lightning: 'full', renderScale: 0, fps: false, share: true, maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, driving: 'arcade', exitBoost: false, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, pedals: true, volume: .8, engineVolume: 1, effectsVolume: 1,
+  quality: 'high', forest: null, shadows: null, reflections: null, beams: null, contacts: null, occlusion: null, smoothing: null, spray: null, rain: null, lens: null, focus: null, contactsOn: null, occlusionOn: null, beamsOn: true, focusOn: true, glow: true, flare: true, fringes: true, vignette: true, lightning: 'full', renderScale: 1, fps: false, share: true, maxPixels: 0, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, driving: 'arcade', exitBoost: false, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, pedals: true, volume: .8, engineVolume: 1, effectsVolume: 1,
 };
 
 /** Times of a run, seconds. */

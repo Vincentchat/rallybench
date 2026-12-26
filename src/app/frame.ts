@@ -98,7 +98,7 @@ export class FrameBuilder {
   /** What was chosen, or what the address asks for. */
   get wind(): Readonly<Wind> { const o = this.over.wind; return o ? { ...WEATHER.wind, ...o } : WEATHER.wind; }
   get windAsked() { return !!this.over.wind; }
-  /** the new rain, it falls only when it is chosen and when it rains; F10: rain here and now, whatever the stage says, never saved */ readonly pouring = new Pour(); here = false; /** F10: one part of it alone, never saved */ part: Partial<Rain> | null = null;
+  /** the new rain, it falls only when it is chosen and when it rains; F10: rain here and now, whatever the stage says, never saved */ readonly pouring = new Pour(); here = false; /** F10: one part of it alone; layers of it that are switched off. Never saved */ part: Partial<Rain> | null = null; off: Partial<Rain> | null = null;
   get rain(): Readonly<Rain> { const o = this.over.downpour, q = this.part; return o || q ? { ...WEATHER.rain, ...o, ...q } : WEATHER.rain; }
   get rainAsked() { return !!this.over.downpour; }
   /** the thunderstorm, there only when it is chosen, or when the weather of the stage is one */ readonly storm = new Thunderhead(); private seen = newCarState(); private aloft: Vec3 = [0, 0, 0];
@@ -121,7 +121,7 @@ export class FrameBuilder {
     // gusts: the plants bend and tremble with the wind, in the still pictures of the film they stand still
     const gust = calm ? 0 : Math.max(.15, .62 + .34 * drift(time * .21, 1) + .22 * drift(time * .67, 2)), turn = calm ? 0 : .35 * drift(time * .13, 3); i.wind[0] = gust * (WIND[0] * Math.cos(turn) - WIND[1] * Math.sin(turn)); i.wind[1] = gust * (WIND[0] * Math.sin(turn) + WIND[1] * Math.cos(turn)); i.breeze = calm ? i.wind : BREEZE; i.air = null;
     const W = told && this.wind.style === 'now' && !this.windAsked ? THUNDERSTORM.wind : this.wind; if (!calm && !this.before && W.style === 'new') { const g = i.air = this.gale.step(time, W, v.matrix[12], v.matrix[13]), m = this.drift; i.wind[0] = g.dx * g.here; i.wind[1] = g.dy * g.here; m[0] = g.dx * W.speed * BELOW; m[1] = g.dy * W.speed * BELOW; i.breeze = m; }
-    i.pour = null; if (falls) { if (v.cut) this.pouring.fresh(); const p = i.pour = this.pouring.step(time, D, i.rain, i.wind, i.breeze!, v.matrix, SHUTTER.outside); i.sky *= p.dim; }
+    i.pour = null; if (falls) { if (v.cut) this.pouring.fresh(); const p = i.pour = this.pouring.step(time, this.part || this.off ? { ...D, ...this.part, ...this.off } : D, i.rain, i.wind, i.breeze!, v.matrix, SHUTTER.outside); i.sky *= p.dim; }
     i.storm = null; const T = told && this.tempest.style === 'now' && !this.tempestAsked ? THUNDERSTORM.storm : this.tempest; if (!calm && !this.before && T.style === 'new' && i.rain > .003) {
       const q = this.seen, P = g.tape, u = this.aloft, blows = i.air ? W.speed : 9, l = i.air ? 1 : Math.hypot(WIND[0], WIND[1]); u[0] = (i.air ? this.gale.dx : WIND[0]) / l * blows; u[1] = (i.air ? this.gale.dy : WIND[1]) / l * blows;
       const s = i.storm = this.storm.step(time, T, told ? w.storm! : i.rain, c.t, c.yaw, P ? t => { P.at(t, q); return q.yaw; } : null, v.matrix, u, st.lightning); i.sky *= s.dim; s.over(i.sky, v.mode === 'cockpit' || (v.mode === 'trackside' && v.shot === 'cabin'));

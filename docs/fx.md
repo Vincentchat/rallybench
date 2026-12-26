@@ -19,7 +19,7 @@ Everything that flies around the car: sheets out of puddles, spray of the tyres,
 | `src/fx/leaks.ts` | through which openings the steam of a broken engine gets out: edges of the bent bonnet, grille, louvres, wheel arches, the open bay; and the upper side of the bent car (CPU, no graphics) |
 | `src/fx/steam.ts` | class `Steam`: nozzles along these openings, where the car was during the last seconds, which part of the picture can be covered; one object for each car (CPU, no graphics) |
 | `src/fx/steam.wgsl`, `steam_draw.wgsl`, `steam_torn.wgsl` | the way of every parcel of steam and its light, the drawing, the fine wisps |
-| `src/render/flying.ts`, `src/fx/flying.wgsl` | what a [thunderstorm](weather.md#what-was-built-2) carries along: leaves, twigs, water that gusts tear off the road |
+| `src/render/flying.ts`, `src/fx/flying.wgsl` | what a [thunderstorm](weather.md#what-was-built-2) carries along: leaves, twigs, and, when somebody wants it, a faint white spray over the road |
 | `src/render/plumes.ts` | class `Plumes`: buffers, small pictures and passes of the steam |
 | `src/fx/make.wgsl` | pattern in which a sheet of water tears, made on the graphics card at the start |
 | `test/moments.test.ts` | what must not leap from one picture to the next: the mist behind a car that a blow stops, the attitude of a car that turns over |

@@ -17,7 +17,7 @@
  *   …&lights=1                      the lamps of the own car are on (0 = off); without it as the light of the stage wants it
  *   …&wind=now                      the wind that the game has always had, whatever F10 says; new = the new one; 8 = the new one with 8 m/s
  *   …&downpour=now                  the rain that the game has always had, whatever F10 says; new = the new one; 50 = the new one with 50 mm an hour. How much of it falls on this stage says rain=0 … 1
- *   …&storm=new                     a thunderstorm above the rain, whatever F10 says; now = none; 8 = the new one with 8 flashes a minute
+ *   …&storm=new                     a thunderstorm above the rain, whatever F10 says; now = none; white = with the faint white spray over the road; 8 = the new one with 8 flashes a minute
  *   …&dof=1                         depth of field in every picture (0 = never)
  *   ?s=300&dmg=front:12,left:6:.3   the car that stands there has just been hit (blows: Damage.strike in src/damage/model.ts)
  */

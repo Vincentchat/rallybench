@@ -4,8 +4,8 @@ export const install = () => {
   const fmt = A.gpu.canvasFormat, W = S.width, H = S.height, t = d.createTexture({ size: [W, H], format: fmt, usage: 16 | 1 | 4 }); S.context = { getCurrentTexture: () => t }; const row = Math.ceil(W * 4 / 256) * 256; let time = A.time ?? 0; const R = Math.PI / 180;
   const M = (p, a, e) => { const f = [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)], r = [Math.cos(a), -Math.sin(a), 0], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]; return new Float64Array([...r, 0, ...u, 0, -f[0], -f[1], -f[2], 0, ...p, 1]); };
   L.view = (g, v) => { // a camera that the game does not have
-    const [k, ...n] = v.split(':'), [a = 0, b = 0, c = 0, e = 0] = n.map(Number), T = A.track, q = g.car; let m, fov = 66;
-    if (k === 'walk') { const P = T.sample(q.s), h = P.heading, w = T.toWorld(q.s, e), z = Math.max(T.height(q.s, e), -1e9) + (c || 1.6); m = M([w.x, w.y, z], h + a * R, b * R); }
+    const [k, ...n] = v.split(':'), [a = 0, b = 0, c = 0, e = 0, o = 0] = n.map(Number), T = A.track, q = g.car; let m, fov = 66;
+    if (k === 'walk') { const at = q.s + o, P = T.sample(at), h = P.heading, w = T.toWorld(at, e), z = Math.max(T.height(at, e), -1e9) + (c || 1.6); m = M([w.x, w.y, z], h + a * R, b * R); }
     else if (k === 'out') { const y = q.yaw + a * R, x = [q.x + Math.sin(y) * b, q.y + Math.cos(y) * b, q.z + c], dx = q.x - x[0], dy = q.y - x[1], dz = q.z + .6 - x[2]; m = M(x, Math.atan2(dx, dy), Math.atan2(dz, Math.hypot(dx, dy))); fov = e || 50; }
     else return g; return { car: g.car, events: g.events, weather: g.weather, view: { mode: 'free', matrix: m, fov, inCar: null, car: g.view.car, cut: false } };
   };

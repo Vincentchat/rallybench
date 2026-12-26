@@ -17,7 +17,7 @@ const POND = .17;
 export interface Runoff {
   /** rows along the road */ n: number;
   /** for every row, left and right: height of the bottom as the water feels it, m; depth of running water in a cloudburst, m (< 0 = there is no ditch); outer and inner end of the ditch, metres from the middle of the road;
-   *  a pond: height of its lowest place, height at which it runs over (the same = there is none); speed of the water, m/s, + = towards larger s; heading of the road, radians */ ditch: Float32Array;
+   *  a pond: height of its lowest place, height at which it runs over (the same = there is none); speed of the water, m/s, + = towards larger s; left: heading of the road, radians, right: how steep the road goes downhill towards larger s */ ditch: Float32Array;
   /** cells across the road, both sides together; how deep water can stand in every cell, in UNITs */ across: number; hollows: Uint8Array;
 }
 /** What of a cloudburst runs in the ditches when it rains mm in an hour: the first drops stay in moss and gravel. */
@@ -51,7 +51,7 @@ export function runoff(track: Track, place: (d: number) => number = d => d): Run
     const least = new Float32Array(n); for (let i = 0; i < n;) { if (full[i] - bed[i] < .004) { least[i] = full[i]; i++; continue; } let j = i, m = 1e9; while (j < n && full[j] - bed[j] >= .004) m = Math.min(m, bed[j++]); for (; i < j; i++) least[i] = m; }
     for (let i = 0; i < n; i++) {
       const p = loop ? (i + n - 3) % n : Math.max(i - 3, 0), q = loop ? (i + 3) % n : Math.min(i + 3, n - 1), g = (falls[q] - falls[p]) / (6 * STEP), S = Math.max(Math.abs(g), .004), Q = much[i] * RAIN; let y = .05, w = .3; for (let t = 0; t < 6; t++) { w = .28 + 3.2 * y; y = (ROUGH * Q / w / Math.sqrt(S)) ** .6; }
-      const o = (i * 2 + side) * WIDE, room = Math.max(rim[i] - bed[i], .02); y = Math.min(y * 1.35 * (1 + .40 * ripple(i * STEP / 2.6, side * 9 + .5)), room * .72); /* grass and stones make it wide here and narrow there */ ditch[o] = bed[i]; ditch[o + 1] = is[i] > .02 ? y * is[i] - .06 * (1 - is[i]) : -.06; ditch[o + 2] = out[i]; ditch[o + 3] = inner[i]; ditch[o + 4] = least[i]; ditch[o + 5] = Math.min(level[i], least[i] + POND); ditch[o + 6] = -Math.sign(g || -way[i]) * (full[i] - bed[i] > .03 ? .05 : clamp(2.6 * Q / Math.max(w * y, .01), .05, 1.6)); /* on top, between the blades, it is much faster than the mean of all of it */ ditch[o + 7] = track.sample(i * STEP, at).heading; if (is[i] <= .02) ditch[o + 4] = ditch[o + 5] = bed[i] - .08;
+      const o = (i * 2 + side) * WIDE, room = Math.max(rim[i] - bed[i], .02); y = Math.min(y * 1.35 * (1 + .40 * ripple(i * STEP / 2.6, side * 9 + .5)), room * .72); /* grass and stones make it wide here and narrow there */ ditch[o] = bed[i]; ditch[o + 1] = is[i] > .02 ? y * is[i] - .06 * (1 - is[i]) : -.06; ditch[o + 2] = out[i]; ditch[o + 3] = inner[i]; ditch[o + 4] = least[i]; ditch[o + 5] = Math.min(level[i], least[i] + POND); ditch[o + 6] = -Math.sign(g || -way[i]) * (full[i] - bed[i] > .03 ? .05 : clamp(2.6 * Q / Math.max(w * y, .01), .05, 1.6)); /* on top, between the blades, it is much faster than the mean of all of it */ ditch[o + 7] = side ? (track.height(Math.max(i * STEP - 3, 0), 0) - track.height(Math.min(i * STEP + 3, track.length), 0)) / (Math.min(i * STEP + 3, track.length) - Math.max(i * STEP - 3, 0)) : track.sample(i * STEP, at).heading; if (is[i] <= .02) ditch[o + 4] = ditch[o + 5] = bed[i] - .08;
     }
   }
   return { n, ditch, ...puddles(track, place, n) };

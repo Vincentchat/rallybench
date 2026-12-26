@@ -29,7 +29,7 @@ export const force = (mm: number) => (clamp(mm, 0, MOST) / MOST) ** .6;
 export const dimmed = (mm: number, dark = 1) => Math.exp(-.33 * dark * (clamp(mm, 0, MOST) / 50) ** .75), sunny = (mm: number) => clamp(1.12 - mm / 34);
 
 export class Pour implements Shower {
-  readonly frame = new Float32Array(16); readonly soak = new Float32Array(4); readonly field = new Float32Array(24); mm = 0; force = 0; drops = 1; sheets = 1; splashes = 1; drips = 1; spray = 1; dim = 1; sunny = 1; glass = 0; dt = 0; private last = NaN;
+  readonly frame = new Float32Array(16); readonly soak = new Float32Array(4); /** parts that F10 has switched off, one bit each (parts.ts) */ skip = 0; readonly field = new Float32Array(24); mm = 0; force = 0; drops = 1; sheets = 1; splashes = 1; drips = 1; spray = 1; dim = 1; sunny = 1; glass = 0; dt = 0; private last = NaN;
   /** way of the rain past the camera and its direction, of the curtains; clock of the running water */ private way = 0; private axis: [number, number, number] = [0, 0, -1]; private drift = [0, 0]; private clock = 0; private eye = [NaN, 0, 0];
 
   /** A new picture at `time` seconds. rain = how much of it falls on this stage now, 0 … 1; wind near the ground and its mean, m/s; m = camera to world. */
@@ -39,7 +39,7 @@ export class Pour implements Shower {
     const e = this.eye, step = [m[12] - e[0], m[13] - e[1], m[14] - e[2]], far = Math.hypot(step[0], step[1], step[2]), v = t > 0 && far < 90 * t + .5 ? step.map(x => x / t) : t > 0 ? null : [0, 0, 0]; if (t > 0 || !Number.isFinite(e[0])) { e[0] = m[12]; e[1] = m[13]; e[2] = m[14]; }
     const fall = FALL * Math.min(1, .62 + .4 * k) * (.75 + .25 * w.size); if (t > 0 && v) { const now = [wind[0] * .9 - v[0], wind[1] * .9 - v[1], -fall - v[2]], a = this.axis, s = Math.hypot(a[0], a[1], a[2]) > 1.01 ? 1 - Math.exp(-t / .07) : 1; for (let i = 0; i < 3; i++) a[i] += (now[i] - a[i]) * s; } else if (Math.hypot(...this.axis) < 1.01) this.axis = [wind[0] * .9, wind[1] * .9, -fall];
     const a = this.axis, speed = Math.hypot(a[0], a[1], a[2]) || 1; this.way = (this.way + speed * t) % 8192; this.clock = (this.clock + t) % 4096; for (const i of [0, 1]) this.drift[i] = (this.drift[i] + (mean[i] * 1.6 + (i ? .5 : .9)) * t) % 65536;
-    f[0] = mm; f[1] = k; f[2] = w.splashes * w.rings * clamp(h ** .8, 0, 1.6); f[3] = 1;
+    f[0] = mm; f[1] = k; f[2] = w.splashes * w.rings * clamp(h ** .8, 0, 1.6); f[3] = 1 + 2 * this.skip;
     f[4] = .0132 * (h ** 1.18 + 1.6 * Math.max(h - 1, 0) ** 1.2) * w.veil; f[5] = w.curtains * (.22 + .22 * k); f[6] = clamp(1.3 * k ** .5) * clamp(w.veil * 1.5); f[7] = .026 * h ** 1.5 * w.mist;
     f[8] = this.drift[0]; f[9] = this.drift[1]; f[10] = this.clock; f[11] = clamp((h - .12) * 1.1, 0, 1.5) * w.water;
     f[12] = 3.4 * h ** .8 * w.water; f[13] = clamp(k * 1.35, 0, 1.3) * w.rings; f[14] = .27 * k * w.rings; f[15] = clamp(h * 1.15 - .2, 0, 1.4) * w.water;

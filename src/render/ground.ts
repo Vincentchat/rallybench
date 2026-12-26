@@ -14,6 +14,7 @@ import { wideLand, wideRoad, wideWater } from './wide';
 import { trackTexture } from './outside_tracks';
 import { ACROSS, REACH as ASIDE, STEP, WIDE, landRows, placeLand, runoff } from './weather/runoff';
 import boil from '../rain/boil.wgsl?raw';
+import windy from '../rain/windy.wgsl?raw';
 import rings from '../rain/rings.wgsl?raw';
 import besideCode from '../rain/runoff.wgsl?raw';
 import trackCode from './wgsl/outside_tracks.wgsl?raw';
@@ -23,7 +24,7 @@ import landCode from './wgsl/land.wgsl?raw';
 import waterCode from './wgsl/water.wgsl?raw';
 
 /** Text of the shader module of the ground, without SHARED_GROUND in front of it. */
-export const GROUND_CODE = [rings, trackCode, WIDE_CODE, common, boil, besideCode, roadCode, landCode, waterCode].join('\n');
+export const GROUND_CODE = [rings, trackCode, WIDE_CODE, common, windy, boil, besideCode, roadCode, landCode, waterCode].join('\n');
 
 interface TexInfo { file: string; size: [number, number]; layers: number; srgb: boolean; compress?: boolean }
 interface RoadMeta { rows: number; cols: number; lods: { first: number; count: number; until: number }[] }
