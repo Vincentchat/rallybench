@@ -12,7 +12,8 @@ import { lightOf } from '../world/lights';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
 import { NEAR_VERTEX, type Nearby } from './nearby';
-import { giveWay, together, type Grown, type Meadow } from './meadow';
+import { giveWay, swardOf, together, type Grown, type Meadow } from './meadow';
+import { GRASS } from './post/tuned';
 import type { StageSet } from './parts';
 import { widePlants } from './wide';
 import cullCode from './wgsl/scatter_cull.wgsl?raw';
@@ -49,7 +50,7 @@ export class ScatterView {
 /** What depends on the shapes: other ones come with nearby.ts. */
 interface Tables { /** for this choice */ key: string; /** metres up to which each class is drawn */ reach: number[]; variantBuf: GPUBuffer; partBuf: GPUBuffer; zero: GPUBuffer; buckets: Bucket[]; listSize: number; argsInit: Uint32Array }
 /** The plants of one stage. */
-interface Planted extends Tables { inst: GPUBuffer; sd: GPUBuffer; tables(): Tables; classes: { name: string; maxDist: number; cells: Cells }[]; gap: number; names: string[]; count: number; /** the summer has a meadow here; shown = our own grass gives way to it at the moment */ grown: Grown | null; shown: boolean; /** plants are green in this light */ summer: boolean }
+interface Planted extends Tables { inst: GPUBuffer; sd: GPUBuffer; tables(): Tables; classes: { name: string; maxDist: number; cells: Cells }[]; gap: number; names: string[]; count: number; /** the summer has a meadow here; shown = our own grass gives way to it at the moment */ grown: Grown | null; shown: boolean; /** plants are green in this light */ summer: boolean; /** how high and how dense the small plants stand (wgsl/sward.wgsl) */ sward: GPUTexture | null }
 
 export class Scatter {
   /** the shapes of all plants, for every stage */ private vb!: GPUBuffer; private ib!: GPUBuffer; private shapes: Record<string, VariantMeta> = {};
@@ -94,16 +95,18 @@ export class Scatter {
     await breathe();
     const near = sc.meta.near?.slice() ?? names.map(() => 0), RAD = 27; if (!sc.meta.near) for (const c of sc.meta.classes) { await breathe(); const cells = c.cell.length - 1, per = names.map(() => new Uint32Array(cells)); for (let k = 0; k < cells; k++) for (let i = c.cell[k]; i < c.cell[k + 1]; i++) per[word[i * 4 + 3] >>> 24][k]++; per.forEach((p, v) => { let m = 0; for (let k = 0; k < cells; k++) { let s = 0; for (let q = Math.max(0, k - RAD); q <= Math.min(cells - 1, k + RAD); q++) s += p[q]; m = Math.max(m, s); } near[v] = Math.max(near[v], m); }); }
     await breathe();
+    const many = new Uint32Array(names.length); for (let i = 3; i < word.length; i += 4) many[word[i] >>> 24]++;
     const tables = (): Tables => {
+    const wide = this.nearby.grass.reach / GRASS.reach, room = (v: number) => (wide > 1 && v >= own.meta.variants.length ? Math.min(many[v], Math.ceil(near[v] * wide ** 1.5)) : near[v]) + 8;   // the meadow may be drawn farther than its list was made for
     const vf = new Float32Array(names.length * STRIDE), vu = new Uint32Array(vf.buffer), buckets: Bucket[] = [], metas = names.map((k, v) => v >= own.meta.variants.length ? M.shape(k, this.nearby.models) : this.nearby.shape(k) ?? shapes[k] ?? null); let base = 0, missing = 0; names.forEach((name, v) => {
-      const m = metas[v], o = v * STRIDE; if (!m) { if (v < own.meta.variants.length) missing++; vf[o + 21] = 0; return; } const more = sc.meta.longer?.[sc.meta.classes[cls[v]].name] ?? 1, u = m.lods.map((l, k) => k > 0 ? l.until * more : l.until), last = m.lods.length - 1, tree = m.impostor != null, far = this.maxDist[sc.meta.classes[cls[v]].name] ?? m.far ?? u[last] ?? 100, tone = m.vary ?? VARY;
-      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, sc.meta.far?.[sc.meta.classes[cls[v]].name] ?? 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, m.thin ?? 0, ...tone.tint1, season(name, this.nearby.models.needles), ...tone.bright, 0, 0, GIVE[m.kind] ?? 0], o + 20);
+      const m = metas[v], o = v * STRIDE; if (!m) { if (v < own.meta.variants.length) missing++; vf[o + 21] = 0; return; } const more = sc.meta.longer?.[sc.meta.classes[cls[v]].name] ?? 1, u = m.lods.map((l, k) => k > 0 ? l.until * more : l.until), last = m.lods.length - 1, tree = m.impostor != null, grass = v >= own.meta.variants.length ? wide : grown && /^(grass|sedge)/.test(name) ? Math.min(wide, 1) : 1, far = (this.maxDist[sc.meta.classes[cls[v]].name] ?? m.far ?? u[last] ?? 100) * grass, tone = m.vary ?? VARY;
+      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, sc.meta.far?.[sc.meta.classes[cls[v]].name] ?? 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, (m.thin ?? 0) * grass, ...tone.tint1, season(name, this.nearby.models.needles), ...tone.bright, 0, 0, GIVE[m.kind] ?? 0], o + 20);
       for (let l = 0; l < 4; l++) {
         if (l < 3 && l > last) { vu[o + 12 + l] = vu[o + 12 + last]; vu[o + 16 + l] = vu[o + 16 + last]; for (let k = 0; k < vu[o + 16 + last]; k++) buckets[vu[o + 12 + last] + k].lods.push(l); continue; }
         const parts = l < 3 ? m.lods[l].parts : tree ? [{ mat: 'impostor' as Mat, zlo: 0, zhi: m.height, first: 0, count: 6 }] : m.lods[3]?.parts ?? []; vu[o + 12 + l] = buckets.length; vu[o + 16 + l] = parts.length;
-        for (const part of parts) { const cap = near[v] + 8; buckets.push({ variant: v, lods: [l], part, base, cap }); base += cap; }
+        for (const part of parts) { const cap = room(v); buckets.push({ variant: v, lods: [l], part, base, cap }); base += cap; }
       }
-      if (!tree && last > 3) { vu[o + 34] = buckets.length; vu[o + 35] = m.lods[4].parts.length; for (const part of m.lods[4].parts) { const cap = near[v] + 8; buckets.push({ variant: v, lods: [4], part, base, cap }); base += cap; } }    // far away a handful of triangles is enough
+      if (!tree && last > 3) { vu[o + 34] = buckets.length; vu[o + 35] = m.lods[4].parts.length; for (const part of m.lods[4].parts) { const cap = room(v); buckets.push({ variant: v, lods: [4], part, base, cap }); base += cap; } }    // far away a handful of triangles is enough
     });
     if (missing) console.warn(missing, 'plants without a shape'); const B = buckets.length, pf = new Float32Array(B * 4), pu = new Uint32Array(pf.buffer), a = new Uint32Array(B * 5); buckets.forEach((b, i) => { pf[i * 4] = b.part.zlo; pf[i * 4 + 1] = b.part.zhi; pu[i * 4 + 2] = b.base; pu[i * 4 + 3] = b.cap; a.set(b.part.mat === 'impostor' ? [6, 0, 0, b.base, b.base] : [b.part.count, 0, b.part.first, 0, b.base], i * 5); });
     return { key: this.nearby.key, variantBuf: bufferOf(d, vf, V.STORAGE), partBuf: bufferOf(d, pf, V.STORAGE), zero: bufferOf(d, a, V.COPY_SRC), buckets, listSize: base, argsInit: a, reach: sc.meta.classes.map(c => { let md = 0; names.forEach((_, v) => { if (vf[v * STRIDE + 21] && near[v] && sc.meta.classes[cls[v]] === c) md = Math.max(md, vf[v * STRIDE + 21]); }); return md; }) }; }, first = tables();
@@ -112,8 +115,8 @@ export class Scatter {
     const classes = sc.meta.classes.map((c, ci) => ({ name: c.name, maxDist: first.reach[ci], cells: new Cells(c.cell.slice(0, -1).map((first, k) => {
       const end = c.cell[k + 1]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = first; i < end; i++) { const x = pos[i * 4], y = pos[i * 4 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { first, count: end - first, x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: end > first ? Math.hypot(x1 - x0, y1 - y0) / 2 + 3 : 0 };
     })) }));
-    await breathe(); const all: Planted = { inst: bufferOf(d, inst, V.STORAGE, 'instances'), sd: bufferOf(d, sd, V.STORAGE, 'instance s, d'), ...first, tables, classes, gap: sc.meta.gap ?? 0, names, count: n, grown, shown, summer: !!lightOf(q.light)?.green };
-    return { show: () => this.plant(all), free: () => { for (const b of [all.inst, all.sd, all.variantBuf, all.partBuf, all.zero]) b.destroy(); } };
+    await breathe(); const all: Planted = { inst: bufferOf(d, inst, V.STORAGE, 'instances'), sd: bufferOf(d, sd, V.STORAGE, 'instance s, d'), ...first, tables, classes, gap: sc.meta.gap ?? 0, names, count: n, grown, shown, summer: !!lightOf(q.light)?.green, sward: field && await swardOf(d, field) };
+    return { show: () => this.plant(all), free: () => { for (const b of [all.inst, all.sd, all.variantBuf, all.partBuf, all.zero]) b.destroy(); all.sward?.destroy(); } };
   }
   bare() { this.now = null; this.instances = 0; }
   /** Other shapes were chosen (nearby.ts): the same plants at the same places, the lists for them made anew. */
@@ -181,6 +184,8 @@ export class Scatter {
   /** Size and levels of a shape, for the tools. */
   /** This stage has a meadow in this light, whether it is shown or not. */
   get hasMeadow() { return !!this.now?.grown; }
+  /** The map of the small plants; null = there is none here. */
+  get sward() { return this.now?.sward ?? null; }
   /** The plants are green here. */
   get summer() { return !!this.now?.summer; }
   shapeOf(name: string) { return this.shapes[name] ?? this.meadow.shapes[name]; }

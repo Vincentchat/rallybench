@@ -72,7 +72,7 @@ fn land_ground(i0: LandIn) -> Ground {
   c = mix(c, saturate_color(c, 1.1) * .42, wet * .7); c *= mix(1, .78, cov(big.y, .35, .75, 0)) * 1.44; let damp = cov(fine.z, .42, .68, vf.z); let bu = b * u; let gloss = max(wet, bu);
   let kept = .5 * (keep(lg, vec4f(1.35), vec4f(-7.6), vec4f(-6.3)).x + keep(lg, vec4f(1.35), vec4f(-6.3), vec4f(-7.6)).x); let lost = vs * (1 - kept) * near;
   var o: Ground; var s = surface_default(); let east = world_image_dir(select(vec3f(1, 0, 0), vec3f(0, 1, 0), side == 1), i.end); let T = normalize(east - geo * dot(geo, east)); let B = cross(geo, T) * hand(i.end) * select(select(1.0, -sign(geo.y), side == 2), sign(geo.x), side == 1); s.geo = geo; s.albedo = c * mix(shot_tone(.9), 1, smoothstep(.1, .7, edge) * b); s.normal = seen(normalize(tilt(geo, g, T, B) - screen_slope(i0.rel, geo, a) * (.020 * near)), geo, normalize(-i.rel), 1); s.rough = mix(.85, .62, damp); s.f0 = .034 * 2 * mix(.16, .20, gloss) * (1 - .92 * A.dry.y * (1 - b));   // blades that stand upright swallow the gloss of the ground
-  s.coatNormal = normalize(mix(s.normal, geo, .4)); s.coat = gloss; s.coatRough = mix(.34, .18, wet); s.ao = 1 - .5 * min(lost, .5); o.s = s; o.sheet = 0; o.sheetNormal = vec3f(0, 0, 1); o.lost = lost; o.coatLost = lost * .36; o.glitter = 1; if (soaks()) { o = land_soak(o, geo, i.rel, i0.place.z, beside, ax.xy, ay.xy, az, i.end, fine.w, L.h); } return o;
+  s.coatNormal = normalize(mix(s.normal, geo, .4)); s.coat = gloss; s.coatRough = mix(.34, .18, wet); s.ao = 1 - .5 * min(lost, .5); o.s = s; o.sheet = 0; o.sheetNormal = vec3f(0, 0, 1); o.lost = lost; o.coatLost = lost * .36; o.glitter = 1; let deep = sward_light(sward_place(i.k.zw, 0, 0)); o.deep = vec2f(1 - sqrt(deep.x), 1 - deep.y); /* the picture of the light on the ground has the shade of our own plants in it already */ if (soaks()) { o = land_soak(o, geo, i.rel, i0.place.z, beside, ax.xy, ay.xy, az, i.end, fine.w, L.h); } return o;
 }
 fn land_surface(i: LandIn) -> Surface { return land_ground(i).s; }
 
@@ -80,6 +80,30 @@ fn land_surface(i: LandIn) -> Surface { return land_ground(i).s; }
 fn land_color(m0: vec4f, wet: f32) -> vec3f { let grown = .75 * m0.z * A.dry.y; let m = m0 + vec4f(grown, 0, -grown, 0); var c = vec3f(.128, .078, .034); c = mix(c, vec3f(.070, .079, .020), smoothstep(.3, .7, m.y)); c = mix(c, vec3f(.107, .108, .041), smoothstep(.3, .7, m.x)); c = summer_ground(c, .6); c = mix(c, vec3f(.104, .083, .056), smoothstep(.35, .65, m.z)); return c * mix(1, .6, wet) * (1.25 * shot_tone(.9)); }
 
 @vertex fn land_vs(v: LandVertex, @builtin(instance_index) id: u32) -> LandIn { return land_vertex(v, id); }
-@fragment fn land_fs(i: LandIn) -> @location(0) vec4f { return with_shares(shade_ground(land_ground(i), i.rel, i.k.zw, i.pix.xy, 0), 1); }
+/** Grass as it looks where its plants are too far away to be drawn, out of the same numbers as they: rgb, and how much of the pixel it covers. sun = the share of it that comes straight from the sun.
+    One looks into it from the side, so one sees its leaves down to a depth that grows with the height of the eye, and they stand in the shade of those above them. For a carpet of leaves that stand in all directions both sums are simple. */
+struct Afar { color: vec3f, cover: f32, sun: vec3f }
+fn land_afar(i: LandIn) -> Afar {
+  let px = dpdx(i.xy); let py = dpdy(i.xy); var o: Afar; let away = length(i.rel); let begins = smoothstep(.45 * A.hs.w, .95 * A.hs.w, away); if (A.hs.w <= 0 || begins <= 0) { return o; }
+  let uv = sward_uv(i.k.zw); let q = textureSampleLevel(swardMap, linearClamp, uv, 0, 0.0); let c = textureSampleLevel(swardMap, linearClamp, uv, 1, 0.0); let geo = normalize(i.normal); let v = -i.rel / away; let up = max(dot(geo, v), .05);
+  // tufts of half a metre in groups of some metres: their tops stand in the light, between them it is dark. Some are fresh and some are straw
+  let at = i.xy + i.origin; let t = textureSampleGrad(noiseTex, softRepeat, at * .31, N_FINE, px * .31, py * .31); let u = textureSampleGrad(noiseTex, softRepeat, at * .071, N_FINE, px * .071, py * .071); let hill = (t.w - .5) + .8 * (u.w - .5) + .5 * (t.y - .5); let tuft = mix(.30, 1.75, smoothstep(-.42, .46, hill));
+  let leaf = q.a * 8 * SWARD_HIDES * clamp(1 + 1.2 * (u.x - .5), .3, 1.7); o.cover = (1 - exp(-leaf / up)) * begins * A.dry.z * (1 - smoothstep(.15, .5, i.k.y));
+  let albedo = c.rgb * c.rgb * shot_tone(1) * mix(vec3f(.82, 1.0, .76), vec3f(1.12, 1.03, 1.0), smoothstep(.25, .75, .5 * (t.x + u.y))); let body = albedo * (1 - c.a); let through = albedo * LEAF_TINT * c.a; let s = soft_fetch(i.k.zw, .3); let own = AFAR_OWN * tuft;
+  o.color = soft_eval(s.e, s.g, normalize(geo + v)) * (body + through * .8) * (own * beside_sky(i.rel) / (1 + SWARD_SKY * A.d.z * up));
+  if (F.sun > 0) {
+    let l = F.sunDir; let low = max(dot(geo, l), .03); let lit = sun_visible_ground(world_fold(i.rel + V.cam) - V.cam, geo, i.pix.xy); let k = clamp(dot(v, l), -1, 1); let a = acos(k); let r = sqrt(1 - k * k);
+    let e = F.sunColor * (F.sun * lit * own * mix(1, A.tone.z, .4) / PI * low / (low + A.d.z * up)); let f = .2122 * vec2f(r + (PI - a) * k, r - a * k); o.sun = e * body * f.x; o.color += o.sun + e * through * f.y;
+  }
+  return o;
+}
+/** What the leaves of a plant leave of the light for each other, on average (sky in pipeline/veg/means.json). */
+const AFAR_OWN = .72;
+@fragment fn land_fs(i: LandIn) -> @location(0) vec4f {
+  var c = shade_ground(land_ground(i), i.rel, i.k.zw, i.pix.xy, 0); let q = land_afar(i); if (q.cover > 0) { c = mix(c, q.color, q.cover); direct = mix(direct, q.sun, q.cover); kept *= 1 - q.cover; } return with_shares(c, 1);
+}
 /** Slopes that the mirror sees from below get the alpha -1: they are holes of the world and not sky. */
-@fragment fn land_far(i: LandIn, @builtin(front_facing) front: bool) -> @location(0) vec4f { return vec4f(land_color(i.m, i.k.x) * ground_light(i.k.zw, 1), select(-1.0, 1.0, front)); }
+@fragment fn land_far(i: LandIn, @builtin(front_facing) front: bool) -> @location(0) vec4f { return vec4f(mix(land_color(i.m, i.k.x), land_leaf(i.k.zw), land_leafy(i)) * ground_light(i.k.zw, 1), select(-1.0, 1.0, front)); }
+/** The same for the mirror and the cube, without its sun, like the ground there. */
+fn land_leafy(i: LandIn) -> f32 { if (A.hs.w <= 0) { return 0; } return A.dry.z * (1 - exp(-4 * 8 * SWARD_HIDES * textureSampleLevel(swardMap, linearClamp, sward_uv(i.k.zw), 0, 0.0).a)) * (1 - smoothstep(.15, .5, i.k.y)); }
+fn land_leaf(sd: vec2f) -> vec3f { let c = textureSampleLevel(swardMap, linearClamp, sward_uv(sd), 1, 0.0).rgb; return c * c * (.8 * shot_tone(1)); }

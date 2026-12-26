@@ -1,6 +1,6 @@
 # The land beside the road: what to do
 
-Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs, the new wind of step 6 (Vincent said yes on 25 December 2026), the new rain of step 7 (yes on 26 December 2026) and the thunderstorm of step 9, which waits for Vincent's eye. New wind and new rain are off until they are made the default; the storm is a weather of its own in the menu. Of step 8, the summer, the [colours](#8d-one-palette), the [meadow](#8c-dense-meadow) and the [sky](#8e-sky-and-daylight) stand on Granlia. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**. **Since 26 December 2026 both lines of work are together in `main`**: [what summer and weather do to each other](weather.md#in-summer).
+Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs, the new wind of step 6 (Vincent said yes on 25 December 2026), the new rain of step 7 (yes on 26 December 2026) and the thunderstorm of step 9, which waits for Vincent's eye. New wind and new rain are the default since 26 December 2026, the old ones stay in F10; the storm is a weather of its own in the menu. Of step 8, the summer, the [colours](#8d-one-palette), the [shade inside the grass](#8b-shade-inside-the-grass), the [meadow](#8c-dense-meadow) and the [sky](#8e-sky-and-daylight) stand on Granlia. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**. **Since 26 December 2026 both lines of work are together in `main`**: [what summer and weather do to each other](weather.md#in-summer).
 
 **Start here:** on the other computer [what it needs and how we work](#for-the-other-computer), then wind and rain in [weather.md](weather.md), with a [prompt to start with](weather.md#prompt-to-start-with).
 
@@ -8,7 +8,7 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 
 1. **Today's look stays.** The autumn of the film is not rebuilt. Only four things in it are repaired, because they are plainly bad: stones, logs, leaves on the ground, ferns.
 2. **New plants make a new theme**, a second world beside the autumn. Whatever changes the whole look (green, dense meadow, new sky) happens there.
-3. **Today's wind and rain stay the default.** New ones stand beside them, F10 compares.
+3. **The new wind and the new rain are the default** (Vincent, 26 December 2026). The old ones stay beside them, F10 compares.
 4. **Few models, but good ones.** Only the side of the road has to look great.
 5. Looks before speed. The target pictures are those of [Toni Macaroni's forest](https://www.youtube.com/watch?v=uR5EvBWxN14).
 6. **The project becomes closed source**, so Megascans may be used, in the repairs too. What that needs first: [Megascans](#megascans).
@@ -20,7 +20,7 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 | **First PC** (Fab library, Unreal 5.9, Blender 5.3) | 5 repairs (**done**), 8 summer, later 10 and 11 | needs models from Fab |
 | **Other computer** | 6 wind, 7 rain, 9 thunderstorm: all three are built | needs no Megascans, only shaders and one small simulation in Blender |
 
-**When both work at the same time:** the first PC on `main`, the other computer on a branch of its own that starts from `main`. The branch `weather` (steps 6, 7, 9) came into `main` on 26 December 2026. Step 8b waited for it, because both change `place()` in `scatter.wgsl`: now it can begin.
+**When both work at the same time:** the first PC on `main`, the other computer on a branch of its own that starts from `main`. The branch `weather` (steps 6, 7, 9) came into `main` on 26 December 2026. Step 8b had waited for it.
 
 ## Order of work
 
@@ -31,8 +31,8 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 | 7 | **Rain**, up to a cloudburst. **Built** | shader (without Blender) | [weather.md](weather.md#7-rain) |
 | 8 | **A second theme: summer** | | |
 | 8a | 50 m of Granlia with new models, a reference in Cycles | Blender, Unreal for some trees | game, Cycles and difference on one sheet |
-| 8b | Shade inside the grass | shader, one small map per stage | bright to dark in near grass at least 50 : 1 in the sun (today 21, his 79) |
-| 8c | Dense meadow (**built** on Granlia), and ground that looks like grass from afar | builder, shader | no bare ground up to 60 m in the camera `grass`, no visible edge behind that |
+| 8b | Shade inside the grass (**built** on Granlia) | shader, one small map per stage | it was: bright to dark in near grass at least 50 : 1 in the sun (his 79). At 65 : 1 Vincent found it much too strong; now 26 : 1 by eye |
+| 8c | Dense meadow, and ground that looks like grass from afar (both **built** on Granlia) | builder, shader | no bare ground up to 60 m in the camera `grass`, no visible edge behind that |
 | 8d | One palette for all plants (**built** for today's plants) | shader, a bake | grass has a hue of 70 to 90° (today 48 to 56°) |
 | 8e | Sky from a photo (**built**, on Granlia), daylight, tone | a sky, a bake | the day looks as real as the evening |
 | 9 | **Thunderstorm**, the top level: huge dark sky, lightning, thunder. **Built**, waits for Vincent's eye | 6, 7, a sky of its own | [weather.md](weather.md#9-storm) |
@@ -310,13 +310,36 @@ For the game the middle levels matter: 43 of the 54 large shapes have one betwee
 
 ### 8b. Shade inside the grass
 
-**Why it is flat today**
+![Left without the shade, right with it](pictures/summer/depth.jpg)
+
+#### What was built
+
+Built on 26 December 2026, for the light set `summer` of Granlia. Evening and autumn day have no such map and look as before. F10, *Post effects*, *Models*, **Shade inside the grass**: Old, New, and *How dark*, 0 to 100 %, usually **20 %**. In the address: `&grass=shade:0` to `shade:1`.
+
+* **How strong:** 100 % is what the formula says. Vincent saw it on 26 December 2026: "way too strong", try 20 %. The number of his meadow is no goal for ours, the eye decides. In the camera `grass`:
+
+  | *How dark* | bright to dark | mean light of the bank |
+  | --- | --- | --- |
+  | Old | 21 : 1 | .159 |
+  | **20 %** | 26 : 1 | .141 |
+  | 40 % | 35 : 1 | .128 |
+  | 100 % | 66 : 1 | .108 |
+  | his meadow | 79 : 1 | |
+
+* It costs .0 to .8 ms at Ultra.
+* **One map for plants and ground** (`pipeline/builder/sward.mjs`, made together with the meadow by `npm run stage granlia meadow`): 1 m per texel, over the same part of the world as the light. It holds the height of the small plants, how many m² of leaf stand over a m² of ground (all, and our own alone, for *Meadow: Old*), their colour from above, and how much light comes through their leaves. It is made from the plants that really stand there. What one plant of each shape brings to it stands in `pipeline/veg/means.json` (`means.mjs`, some seconds; run it again after changing a small plant or the greens in `ambient.wgsl`).
+* **The shader** (`src/render/wgsl/sward.wgsl`): the leaf over a point grows with the square of its depth, because a carpet is dense below and thin above. Sun, sky and the light through a leaf each fall in their own way. Every plant below 2.5 m reads the map once per corner; the ground lies at the bottom.
+* **What had to be found by eye:** worked out strictly the bank became black (122 : 1), because the map knows the mean height only. A plant that stays lower than its neighbours stands in a gap, or it would not have grown there: so only 30 % of what is above its own top counts (`SWARD_LOWER`), for the ground 55 % (`SWARD_FLOOR`).
+* **Moss** has a colour in the map but shades nothing: it lies on the ground.
+* **Whoever measures again:** `node tools/grass.mjs "sets=old:depth=0;new:"` takes both pictures from one page load.
+
+**Why it was flat**
 
 * The bake of the sun knows trees, shrubs, saplings and boulders. Everything without a picture for the distance is left out: grass, ferns, berries, heather, moss, stones, stumps (`pipeline/builder/sun.mjs`, `if (!n || n.impostor === undefined …) continue`).
 * Each plant knows the shade that it throws on **itself**, worked out alone on open ground (`trace.py`, [vegetation.md](vegetation.md)). It does not know its neighbours, apart from one factor per kind.
 * The contact shadows help within some centimetres only.
 
-**The idea** (not tried yet): a meadow is a layer that swallows light. How much arrives depends on how deep a point lies below the tips, and that is a formula, not a shadow map.
+**The idea it began with:** a meadow is a layer that swallows light. How much arrives depends on how deep a point lies below the tips, and that is a formula, not a shadow map.
 
 ```
 depth = max(height of the plants around − height of this point above the ground, 0)
@@ -324,15 +347,7 @@ sky   = exp(−k · density · depth)
 sun   = exp(−k · density · depth / max(sunDir.z, .15))
 ```
 
-1. `pipeline/builder/scatter.mjs` writes a small map with it: height and density of the small plants, 1 m per texel, smoothed over about 1.5 m. One picture per stage.
-2. `src/render/wgsl/scatter.wgsl`, `place()`: small plants (`T.height < 1.6`) read the map once per corner and hand on `sky` and `sun`.
-3. `scatter_shade.wgsl`, `leaf_light()`: `own` is multiplied by `sky`, `let sun = sun_visible_vertex(rel) * F.sun * vis` by `sun`. The light that shines *through* a leaf should fall more slowly than the direct one.
-4. `land.wgsl`: the ground itself lies at the full depth. The soft light on the ground already has round spots below plants (`shade` in `light.mjs`), so there only the sun is added.
-5. `k` is fitted to the meadow in Cycles (8a).
-
-**Watch out:** a plant must not be darkened by itself twice, so subtract its own share of the density. The car must still flatten and shade as before. In the evening the sun is 7 to 9° high: the formula gets dark quickly there, compare with the film.
-
-**Cost:** one texture read per corner. Nothing new per pixel.
+**Still open:** `SWARD_HIDES` (how much a m² of leaf hides) is an estimate; the reference in Cycles (8a) would give the real number. In the evening the sun is 7 to 9° high, there the formula gets dark quickly: whoever gives the autumn a map has to compare with the film.
 
 ### 8c. Dense meadow
 
@@ -378,7 +393,18 @@ Five plants from Fab stand along Granlia, only in the light set `summer`. Evenin
 * **Cost** in ms per picture at 1920 x 1080, first PC: Ultra + 2.4 to 3.7 (24 to 29 in all), High + 1.0 to 2.1 (12 to 16), Low + .7 to 1.3 (8 to 13). The flowers on top of that: Ultra + .8 to 1.2, High + .5 to .8, Low + .3 to .6. 12.1 MB more to load with the flowers, only in summer.
 * **Whoever changes `scatter.pack`** has to make the meadow again: it knows by number which tufts give way. The builder does it by itself, the test `stages meadow` says so if not.
 
-**Still open:** steps 2, 4 and 5 of the plan below: filling on the graphics card for wide meadows, ground that looks like grass from afar, a row for the reach. Wild and Velvet Grass end at 62 m, clover at 34 m; behind that stands our own grass. Lupins, goldenrod and cow parsley reach 95 m, the small flowers 62 m. The baked light still counts our own grass only.
+#### Grass from afar
+
+![Above the ground as it was, below it looks like grass](pictures/summer/afar.jpg)
+
+Built on 26 December 2026, step 4 of the plan below. Behind the last plants of the meadow the ground was pale and smooth. Now it goes on in the colour of the plants that stand there, with their shade, the light through their leaves, and tufts of half a metre with dark gaps (`land_afar()` in `land.wgsl`). It reads the [map of the shade](#8b-shade-inside-the-grass). It begins at 45 % of the reach, so there is no edge. Where the builder has put no plants because nobody comes there (34 m from the road, in clearings 58 m), the map goes on with their mean.
+
+* **F10**, *Post effects*, *Models*: **Grass from afar** Old, New, and *How much*. **Plants up to** sets how far the plants themselves are drawn, 20 to 120 m, usually 62; the high ones go half as far again. In the address: `&grass=reach:30,afar:0`.
+* **Measured** on an open patch about 45 m away: real plants have hue 89°, mean light .101; the painted ground (*Plants up to* 20 m) hue 92°, .093. The bare ground is paler and has no texture. It costs up to 1.2 ms at Ultra.
+* **To test it hard:** `node tools/grass.mjs "at=570:walk:-40:-14:9:-2.5" "sets=plants:;painted:reach=20;bare:reach=20,afar=0"`. The painted ground has no flowers, so up close it shows; at 62 m it does not.
+* From the road one sees little of it: on Granlia the wood hides the ground after 40 to 60 m. It will matter for the wide view (step 10).
+
+**Still open:** step 2 of the plan below, filling on the graphics card for wide meadows, and the reach on the settings page of the players (it is only in F10). Wild and Velvet Grass end at 62 m, clover at 34 m; behind that stands our own grass. Lupins, goldenrod and cow parsley reach 95 m, the small flowers 62 m. The baked light still counts our own grass only.
 
 #### The plan
 

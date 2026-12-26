@@ -78,6 +78,8 @@ await part('meadow', 'the plants of the summer', async () => {
     ok('  made for the plants that stand there now', m.meta.of === n && H.length === Math.ceil(n / 8), `${m.meta.of} of ${n}: npm run stage ${q.id} meadow`); ok('  its shapes are known, and one byte is enough for all', m.meta.variants.every((k: string) => shapes[k]) && own.meta.variants.length + m.meta.variants.length <= 256);
     let bad = 0; for (let i = 3; i < W.length; i += 4) if (W[i] >>> 24 >= m.meta.variants.length || !(W[i] >>> 8 & 255)) bad++; ok('  every plant has a shape and a size', !bad && m.meta.classes.reduce((a: number, c: any) => a + c.count, 0) === W.length / 4, `${bad} of ${W.length / 4}`);
     const grass = own.meta.classes.filter((c: any) => /^grass_/.test(c.name)), may = (i: number) => grass.some((c: any) => i >= c.first && i < c.first + c.count); let gone = 0, wrong = 0; for (let i = 0; i < n; i++) if (H[i >> 3] >> (i & 7) & 1) { gone++; if (!may(i)) wrong++; } ok('  only grass gives way to it', gone > 0 && !wrong, `${gone}, wrong ${wrong}`);
+    const [layers, high, wide, four] = m.shape('sward'), S = await m.bytes('sward'); let leafy = 0, lost = 0, dark = 0; for (let i = 0; i < wide * high; i++) { if (S[4 * i + 1] > 25) leafy++; if (S[4 * i + 2] > S[4 * i + 1]) lost++; const c = 4 * (wide * high + i); if (S[4 * i + 3] > 25 && S[c + 1] < 60) dark++; }
+    ok('  the map of the small plants fits: two layers, plants in many places, our own are a part of all, and all have a colour', layers === 2 && four === 4 && S.length === 8 * wide * high && leafy > wide * high * .1 && !lost && !dark, `${wide} x ${high}, ${leafy} with plants, ${lost}, ${dark}`);
   }
 });
 

@@ -32,6 +32,11 @@ export class Meadow {
   }
 }
 
+/** The map of the small plants (wgsl/sward.wgsl): two layers, as large as the stage on the map of the light. null = a file from before there was one. */
+export async function swardOf(d: GPUDevice, field: Pack<FieldMeta>): Promise<GPUTexture | null> {
+  if (!field.has('sward')) return null; const [layers, h, w] = field.shape('sward'), t = d.createTexture({ size: [w, h, layers], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: 'small plants' }); d.queue.writeTexture({ texture: t }, await field.get<Uint8Array>('sward') as Uint8Array<ArrayBuffer>, { bytesPerRow: w * 4, rowsPerImage: h }, [w, h, layers]); return t;
+}
+
 /** Its plants come behind those of the stage, its shapes behind theirs. */
 export async function together(meta: ScatterMeta, inst: Uint8Array, sd: Uint8Array, field: Pack<FieldMeta>): Promise<Grown> {
   const F = field.meta, n = inst.byteLength / 16, [more, bits] = await Promise.all([field.bytes('inst'), field.bytes('hide')]); if (F.of !== n) throw new Error(`the meadow was made for ${F.of} plants, the stage has ${n}: npm run stage NAME meadow`); if (meta.variants.length + F.variants.length > 256) throw new Error('more than 256 shapes');

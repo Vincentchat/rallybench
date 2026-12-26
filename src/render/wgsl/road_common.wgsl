@@ -46,8 +46,8 @@ fn seen(n: vec3f, geo: vec3f, v: vec3f, k: f32) -> vec3f { let a = k * F.sun; if
 /** Roughness that also holds the slope variance v (per axis) of what the pixel does not show. */
 fn wider(rough: f32, v: f32) -> f32 { let a = rough * rough; return sqrt(sqrt(min(a * a + 2 * v, 1))); }
 
-/** What a place on the ground looks like: the wet material below, and a closed sheet of water over a part of the pixel. lost, coatLost: variance (per axis) of the slopes below the size of a pixel. glitter: strength of the sun's mirror image. */
-struct Ground { s: Surface, sheet: f32, sheetRough: f32, sheetF0: f32, sheetNormal: vec3f, lost: f32, coatLost: f32, glitter: f32 }
+/** What a place on the ground looks like: the wet material below, and a closed sheet of water over a part of the pixel. lost, coatLost: variance (per axis) of the slopes below the size of a pixel. glitter: strength of the sun's mirror image. deep: share of the light from the sky and of the sun that the grass above it swallows (sward.wgsl), 0 = nothing stands there. */
+struct Ground { s: Surface, sheet: f32, sheetRough: f32, sheetF0: f32, sheetNormal: vec3f, lost: f32, coatLost: f32, glitter: f32, deep: vec2f }
 
 /** Fresnel's formula for water. */
 fn water_fresnel(c: f32) -> f32 { let g = sqrt(.7689 + c * c); let a = (g - c) / (g + c); let b = (c * (g + c) - 1) / (c * (g - c) + 1); return .5 * a * a * (1 + b * b); }
@@ -108,7 +108,7 @@ fn smith(NoV: f32, NoL: f32, a2: f32) -> f32 { if (NoL <= 0) { return 0; } retur
 
 /** Light on the ground. sd = place on the stage. The baked light on the ground gives the amount, the ambient cube how it changes when the bump turns the surface. */
 fn shade_ground(g: Ground, rel: vec3f, sd: vec2f, pix: vec2f, lod: f32) -> vec3f {
-  let s = g.s; let v = normalize(-rel); let cube = ambient_fetch(sd, .05); let base = ground_light(sd, lod) * beside_sky(rel); let gain = base / max(ambient_eval(cube, s.geo), vec3f(1e-5));
+  let s = g.s; let v = normalize(-rel); let cube = ambient_fetch(sd, .05); let base = ground_light(sd, lod) * (beside_sky(rel) * (1 - g.deep.x)); let gain = base / max(ambient_eval(cube, s.geo), vec3f(1e-5));
   // body and its own weak shine
   let n = above(s.normal, s.geo, v); let NoV = max(dot(n, v), .01); let e = film_share(NoV, s.rough, g.lost); let shine = s.f0 + (1 - s.f0) * max(e - .0201, 0) / .9799;
   var c = s.albedo * ambient_eval(cube, s.normal) * gain * s.ao * (1 - shine) + shine_at(rel, n, s.geo, s.rough, g.lost) * min(gain, vec3f(1)) * shine * s.ao;
@@ -116,7 +116,7 @@ fn shade_ground(g: Ground, rel: vec3f, sd: vec2f, pix: vec2f, lod: f32) -> vec3f
   let near = near_at(pix);
   let m = above(s.coatNormal, s.geo, v); let NcV = max(dot(m, v), .01);
   if (s.coat > .004) { let w = film_share(NcV, s.coatRough, g.coatLost) * s.coat; kept = film_at(rel, m, s.geo, s.coatRough, g.coatLost, pix) * w; c = c * (1 - w) + kept; }
-  let sunny = F.sun > 0; var sun = 0.0; if (sunny) { sun = sun_visible_ground(world_fold(rel + V.cam) - V.cam, s.geo, pix); } let l = F.sunDir; let h = normalize(l + v); let VoH = sat(dot(v, h)); let E = F.sunColor * F.sun * sun;
+  let sunny = F.sun > 0; var sun = 0.0; if (sunny) { sun = sun_visible_ground(world_fold(rel + V.cam) - V.cam, s.geo, pix) * (1 - g.deep.y); } let l = F.sunDir; let h = normalize(l + v); let VoH = sat(dot(v, h)); let E = F.sunColor * F.sun * sun;
   if (sun > 0) {
     let NoL = max(dot(s.normal, l), 0) * step(0.0, dot(s.geo, l)); let f = fresnel1(.02, VoH); let cover = 1 - s.coat * f;
     direct = E * cover * (s.albedo * (NoL / PI) + g.glitter * (s.f0 + (1 - s.f0) * (f - .02) / .98) * sun_on_bumps(v, l, s.normal, s.geo, s.rough, g.lost)); if (s.coat > .004) { direct += E * (g.glitter * s.coat * f * sun_on_bumps(v, l, s.coatNormal, s.geo, s.coatRough, g.coatLost)); } c += direct;

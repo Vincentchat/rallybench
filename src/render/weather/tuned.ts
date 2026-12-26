@@ -1,6 +1,6 @@
 /** Wind and rain as they were chosen in the F10 menu (src/dev/weather.ts). "Save to game" writes them into tuned.json beside this file, and from then on every player has them.
  *
- *  Every kind of weather has two styles: "now" is the one that the game has always had, "new" stands beside it. Nothing of the new one runs as long as the old one is chosen. Plain TypeScript, no DOM. */
+ *  Every kind of weather has two styles: "now" is the one that the game had first, F10 calls it Old; "new" came on 26 December 2026. New wind and new rain are the usual ones; a thunderstorm comes only when the weather is one. Nothing of the new one runs as long as the old one is chosen. Plain TypeScript, no DOM. */
 import saved from './tuned.json' with { type: 'json' };
 
 export type Style = 'now' | 'new';
@@ -46,8 +46,8 @@ export interface Storm {
 }
 export interface Weathers { wind: Wind; rain: Rain; storm: Storm }
 
-export const WIND: Wind = { style: 'now', speed: 5, to: 70, gusts: 1, length: 40, pause: 6, lean: 1, trees: 1, branches: 1, leaves: 1, water: 1 };
-export const RAIN: Rain = { style: 'now', amount: 50, size: 1, drops: 1, sheets: 1, veil: 1, dark: 1, curtains: 1, splashes: 1, splash: 1, life: 1, rings: 1, water: 1, mist: 1, beside: 1, drips: 1, spray: 1 };
+export const WIND: Wind = { style: 'new', speed: 5, to: 70, gusts: 1, length: 40, pause: 6, lean: 1, trees: 1, branches: 1, leaves: 1, water: 1 };
+export const RAIN: Rain = { style: 'new', amount: 50, size: 1, drops: 1, sheets: 1, veil: 1, dark: 1, curtains: 1, splashes: 1, splash: 1, life: 1, rings: 1, water: 1, mist: 1, beside: 1, drips: 1, spray: 1 };
 export const STORM: Storm = { style: 'now', dark: 1, clouds: 1, shafts: 1, gap: 1, often: 8, flash: 1, bolts: .5, thunder: 1, leaves: 1, gusts: 0 };
 
 export type SavedWeathers = { wind?: Partial<Wind>; rain?: Partial<Rain>; storm?: Partial<Storm> };
@@ -61,8 +61,11 @@ export function write(w: Weathers): SavedWeathers {
 /** What the game shows now. The menu changes it. */
 export const WEATHER: Weathers = read(saved as SavedWeathers);
 export const WEATHER_SAVED: Readonly<Weathers> = read(saved as SavedWeathers);
-/** What belongs together in the weather "Thunderstorm" of the menu (src/game/stage.ts): a gale, a cloudburst, and the storm above them. Whoever has chosen a new wind or a new rain in F10 gets those numbers instead. */
+/** What belongs together in the weather "Thunderstorm" of the menu (src/game/stage.ts): a gale, a cloudburst, and the storm above them. Whoever moves wind or rain in F10 meanwhile gets those numbers instead (weatherMoved). */
 export const THUNDERSTORM: Readonly<Weathers> = { wind: { ...WEATHER.wind, style: 'new', speed: 17 }, rain: { ...WEATHER.rain, style: 'new', amount: 100 }, storm: { ...WEATHER.storm, style: 'new' } };
+const KEYS = { wind: Object.keys(WIND), rain: Object.keys(RAIN) };
+/** Is it another one than the saved one? Asked in every picture. */
+export function weatherMoved(k: 'wind' | 'rain'): boolean { const a = WEATHER[k] as any, b = WEATHER_SAVED[k] as any; if (a === b) return false; for (const q of KEYS[k]) if (a[q] !== b[q]) return true; return false; }
 export const keepWeather = () => { Object.assign(WEATHER_SAVED, read(structuredClone(write(WEATHER)))); };
 export const putWeatherBack = () => { Object.assign(WEATHER, read(structuredClone(write(WEATHER_SAVED)))); };
 export const weatherUnsaved = () => JSON.stringify(write(WEATHER)) !== JSON.stringify(write(WEATHER_SAVED));

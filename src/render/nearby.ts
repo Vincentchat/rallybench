@@ -3,17 +3,17 @@ import type { Gpu } from '../core/gpu';
 import { bufferOf } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import type { Textures } from '../core/textures';
-import type { Models } from './post/tuned';
+import type { Grass, Models } from './post/tuned';
 import { TUNED } from './post/tuned';
 import type { VariantMeta } from './scatter';
 
 /** A shape out of near.pack. posts = the nine granite stones at the edge of the road, which are no plants but belong to props.ts; half = half of their width. */
-export interface NearShape extends VariantMeta { group: Exclude<keyof Models, 'bark' | 'meadow' | 'flowers' | 'needles'> | 'posts'; half?: number }
+export interface NearShape extends VariantMeta { group: Exclude<keyof Models, 'bark' | 'meadow' | 'flowers' | 'needles' | 'depth' | 'afar'> | 'posts'; half?: number }
 /** What the pipelines need to know about a vertex; the same 20 bytes as the plants have, but the place in the picture goes from 0 to 1. */
 export const NEAR_VERTEX: GPUVertexBufferLayout = { arrayStride: 20, attributes: [{ shaderLocation: 0, offset: 0, format: 'unorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x2' }, { shaderLocation: 2, offset: 10, format: 'unorm8x2' }, { shaderLocation: 3, offset: 12, format: 'unorm8x4' }, { shaderLocation: 4, offset: 16, format: 'unorm16x2' }] };
 
 export class Nearby {
-  /** which of the kinds are drawn with the second models */ models: Models = { ...TUNED.models };
+  /** which of the kinds are drawn with the second models */ models: Models = { ...TUNED.models }; /** how far the meadow is drawn */ grass: Grass = TUNED.grass;
   shapes: Record<string, NearShape> = {}; vb: GPUBuffer | null = null; ib: GPUBuffer | null = null; base!: GPUTextureView; nrm!: GPUTextureView; private coming: Promise<void> | null = null;
   constructor(private gpu: Gpu) {}
   /** Without the files the first models stay. Several parts of the picture ask for them. */
@@ -30,5 +30,5 @@ export class Nearby {
   /** The logs of the stacks are drawn here. */
   get timber() { return !!this.vb && this.models.timber; }
   /** Changes with every other choice. */
-  get key() { const m = this.models; return [!!this.vb, m.stones, m.logs, m.leaves, m.ferns, m.timber, m.bark, m.meadow, m.flowers, m.needles].map(Number).join(''); }
+  get key() { const m = this.models; return [!!this.vb, m.stones, m.logs, m.leaves, m.ferns, m.timber, m.bark, m.meadow, m.flowers, m.needles].map(Number).join('') + ' ' + this.grass.reach; }
 }

@@ -58,8 +58,8 @@ By day, on Granlia. The evening and the rain look more real than a clear day.
 | # | Step | Done when |
 | --- | --- | --- |
 | 5 | **Four repairs** in today's look: stones, logs, leaves on the ground, ferns. **Built**, and log stacks and bark too: [what and how](nature.md#what-was-built), old and new in F10, *Models* | each holds beside a photo, nothing else has changed |
-| 6 | **Wind**, natural and adjustable in F10 | no beat to be seen, today's wind still the default |
-| 7 | **Rain** up to a cloudburst, adjustable in F10 | drizzle, rain, pouring and cloudburst differ in a still picture, today's rain still the default |
+| 6 | **Wind**, natural and adjustable in F10 | no beat to be seen, the old wind still in F10 |
+| 7 | **Rain** up to a cloudburst, adjustable in F10 | drizzle, rain, pouring and cloudburst differ in a still picture, the old rain still in F10 |
 | 8 | **A second theme, summer**: new plants, dense meadow, sky from a photo; with a reference in Cycles | 50 m of Granlia hold beside a photo at 1920 x 1080 |
 | 9 | **Thunderstorm**, the top level | huge dark sky, lightning and thunder, beside its [target](weather.md#the-target-of-the-storm) |
 | 10 | **Wide view**: forest on far hills | a stage with an open valley, nothing pops |

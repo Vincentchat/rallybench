@@ -14,10 +14,10 @@ import { parseCube } from '../src/render/post/cube.ts';
 
 /** A file name and nothing else, no folder. */
 export const goodName = (n: unknown): n is string => typeof n === 'string' && n.length < 100 && /^[\w(][\w .()-]*\.cube$/i.test(n) && !n.includes('..');
-/** Objects of numbers, short texts and switches, with the six parts of tuned.ts at the top. */
+/** Objects of numbers, short texts and switches, with the seven parts of tuned.ts at the top. */
 export function goodNumbers(q: unknown): boolean {
   const plain = (v: any, deep: number): boolean => typeof v === 'number' ? Number.isFinite(v) : typeof v === 'boolean' || (typeof v === 'string' && v.length < 100) || (!!v && typeof v === 'object' && !Array.isArray(v) && deep < 5 && Object.values(v).every(x => plain(x, deep + 1)));
-  return !!q && typeof q === 'object' && !Array.isArray(q) && Object.entries(q).every(([k, v]) => ['look', 'grade', 'shade', 'focus', 'hood', 'models'].includes(k) && typeof v === 'object' && plain(v, 1));
+  return !!q && typeof q === 'object' && !Array.isArray(q) && Object.entries(q).every(([k, v]) => ['look', 'grade', 'shade', 'focus', 'hood', 'models', 'grass'].includes(k) && typeof v === 'object' && plain(v, 1));
 }
 /** Wind and rain as in src/render/weather/tuned.ts: only names that are known there, numbers, and one of the two styles. */
 export const WEATHER_NAMES: Record<string, string[]> = { wind: ['style', 'speed', 'to', 'gusts', 'length', 'pause', 'lean', 'trees', 'branches', 'leaves', 'water'], rain: ['style', 'amount', 'size', 'drops', 'sheets', 'veil', 'dark', 'curtains', 'splashes', 'splash', 'life', 'rings', 'water', 'mist', 'beside', 'drips', 'spray'], storm: ['style', 'dark', 'clouds', 'shafts', 'gap', 'often', 'flash', 'bolts', 'thunder', 'leaves', 'gusts'] };

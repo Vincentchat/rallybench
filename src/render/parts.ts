@@ -3,7 +3,7 @@ import type { Mat4, Vec3 } from '../core/math';
 import type { ViewData } from './view';
 import type { FocusNow } from './post/focus';
 import type { FilmLook } from './post/looks';
-import type { Grade, Models } from './post/tuned';
+import type { Grade, Grass, Models } from './post/tuned';
 import type { ScatterView } from './scatter';
 import type { Air } from './weather/wind';
 import type { Shower } from './weather/pour';
@@ -27,6 +27,8 @@ export interface FrameInput {
   shade?: { contact: number; ao: number };
   /** which models stones, logs, leaves and ferns are drawn with (nearby.ts); a new object when it has changed */
   models?: Models;
+  /** shade and reach of the grass (wgsl/sward.wgsl); a new object when it has changed */
+  grass?: Grass;
   /** strength of the haze in front of the sun: .8 in the cockpit shot of the film, .45 at its end */
   haze?: number; wind: Vec3; /** its mean, without the gusts: what stays in the air for a while drifts with it, m/s */ breeze?: Vec3; /** the new wind (weather/wind.ts); null = the one of now, `wind` is all there is of it */ air?: Air | null; /** the new rain (weather/pour.ts); null = the one of now, or it does not rain */ pour?: Shower | null; /** the thunderstorm (weather/storm.ts); null = none */ storm?: Tempest | null;
   /** car space to world, speed in m/s, place on the stage */

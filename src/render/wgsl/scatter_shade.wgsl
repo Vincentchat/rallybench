@@ -8,7 +8,6 @@ struct Imp { rect: vec4f, lo: vec3f, page: f32, size: vec3f, azimuth0: f32, cent
 @group(2) @binding(5) var<storage, read> imps: array<Imp>;
 @group(2) @binding(8) var<uniform> barkFull: vec4f;                         // x = 1: these are the second pictures of the bark, with hollows (alpha of the colour) and roughness (blue of the normal); 0 = the first ones
 
-const LEAF_TINT = vec3f(1.45, 1.38, .80);                                   // light that comes through a leaf is yellower
 /** Second layer of the bark and stone pictures: birch trunks turn black at the foot, stones and logs carry moss. */
 const SECOND = array<u32, 8>(6, 2, 2, 4, 4, 6, 6, 6);
 const RATIO = array<vec2f, 8>(vec2f(1.1, 1.24), vec2f(1), vec2f(1), vec2f(1), vec2f(1), vec2f(3.64), vec2f(1), vec2f(1.2));
@@ -19,18 +18,19 @@ fn sun_gain(low: f32) -> f32 { return mix(mix(SUN_HIGH, SUN_LOW, low), mix(1, A.
 
 /** Light of a leaf; w = the share of it that comes straight from the sun (not what comes through the leaf: that stays when something stands in front of its bright side).
     A leaf has two sides: the viewer sees the light on the side that looks at him, and what comes through from the other one. The change from one side to the other is soft, because one vertex stands for several leaves.
+    deep: what the grass above leaves of the light (sward_light() in sward.wgsl), 1 1 1 = nothing stands there.
     Colour, sky visibility and translucency of the plants are fitted to renders of the film with exactly these formulas (pipeline/veg/build.py, shader()): changes here must go there too. */
-fn leaf_light(albedo: vec3f, n: vec3f, rel: vec3f, sd: vec2f, height: f32, vis: f32, trans: f32, rough: f32, low: f32) -> vec4f {
+fn leaf_light(albedo: vec3f, n: vec3f, rel: vec3f, sd: vec2f, height: f32, vis: f32, trans: f32, rough: f32, low: f32, deep: vec3f) -> vec4f {
   let v = normalize(-rel); let d = dot(n, v); let r = 2 * d * n - v; let s = soft_fetch(sd, height); let zz = vec2f(n.z * n.z, r.z * r.z) - .3333; let tint = vec3f(s.tint.x, 0, s.tint.y);
   let k = dot(s.g.xyz, n); let m = 1 + s.g.w * zz.x; let one = max(m + k, .15) * (1 + tint * n.z); let two = max(m - k, .15) * (1 - tint * n.z); let front = mix(two, one, sat(.5 + 2.5 * d)); let back = one + two - front;
   let NoV = max(abs(d), .05); let eb = env_brdf(rough, NoV); let body = albedo * (1 - trans); let through = albedo * LEAF_TINT * trans;
-  let own = vis * beside_sky(rel); let e0 = s.e * own; let lamps = beside_lamps(rel, n, 1) * vis; var c = e0 * (body * front + through * back) + lamps * (body + through); var sun_part = 0.0; var g = e0 * (1 + tint * r.z) * (max(1 + dot(s.g.xyz, r) + s.g.w * zz.y, .15) * (.034 * eb.x + eb.y) * .85);
+  let own = vis * beside_sky(rel) * deep.x; let e0 = s.e * own; let lamps = beside_lamps(rel, n, 1) * vis; var c = e0 * (body * front + through * back) + lamps * (body + through); var sun_part = 0.0; var g = e0 * (1 + tint * r.z) * (max(1 + dot(s.g.xyz, r) + s.g.w * zz.y, .15) * (.034 * eb.x + eb.y) * .85);
   if (F.sun > 0) {
     let sun = sun_visible_vertex(rel) * F.sun * vis;
     if (sun > 0) {
       let l = F.sunDir; let q = select(-1.0, 1.0, d >= 0); let NoL = dot(n, l) * q; let e = F.sunColor * sun;
-      let w = SUN_WRAP * low; let a = max(vec2f(NoL, -NoL), vec2f(0)) * (1 - w) + w * .5; let f = e * (sun_gain(low) / PI); c += f * (body * a.x + through * a.y); sun_part = lum(f * body) * a.x;
-      if (NoL > 0) { let h = normalize(l + v); let t = e * (NoL * mix(1.0, SUN_GLOSS, low) * fresnel1(.034, sat(dot(v, h))) * ggx(sat(dot(n, h) * q), NoL, NoV, max(rough, .3))); g += t; sun_part += lum(t); }
+      let w = SUN_WRAP * low; let a = max(vec2f(NoL, -NoL), vec2f(0)) * (1 - w) + w * .5; let f = e * (sun_gain(low) / PI); c += f * (body * (a.x * deep.y) + through * (a.y * deep.z)); sun_part = lum(f * body) * a.x * deep.y;
+      if (NoL > 0) { let h = normalize(l + v); let t = e * (deep.y * NoL * mix(1.0, SUN_GLOSS, low) * fresnel1(.034, sat(dot(v, h))) * ggx(sat(dot(n, h) * q), NoL, NoV, max(rough, .3))); g += t; sun_part += lum(t); }
     }
   }
   if (flashing()) { let w = FLASH * (F.flash.w * vis * flash_open(s.e.g * 2)); g += flash_glint(select(-n, n, d >= 0), v, max(rough, .35)) * (.35 * vis * flash_open(s.e.g * 2)); c += w * through * (max(-dot(n, F.flash.xyz) * sign(d), 0) * .5); }       // a flash of the thunderstorm shines through leaves and glints on them
@@ -40,15 +40,15 @@ fn leaf_light(albedo: vec3f, n: vec3f, rel: vec3f, sd: vec2f, height: f32, vis: 
 struct LeafOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @location(1) way: vec3f }
 @vertex fn leaf_vertex(v: VegIn) -> LeafOut {
   let p = place_leaf(v, v.uv); var o: LeafOut; o.pos = V.viewProj * vec4f(p.rel, 1); o.way = p.way;
-  let T = variants[p.variant]; let low = select(0.0, 1.0, T.height < 1.3); let kind = u32(T.season); let q = summer_light(v.light, kind); let base = summer(srgb_to_linear(v.color.rgb) * vary(p.id, T), kind, v.light.y, p.id) * shot_tone(mix(.5, 1, low)); o.color = leaf_light(base, p.normal, p.rel, p.sd, p.height, q.x, q.y, v.color.a, low);
+  let T = variants[p.variant]; let low = select(0.0, 1.0, T.height < 1.3); let kind = u32(T.season); let q = summer_light(v.light, kind); let base = summer(srgb_to_linear(v.color.rgb) * vary(p.id, T), kind, v.light.y, p.id) * shot_tone(mix(.5, 1, low)); o.color = leaf_light(base, p.normal, p.rel, p.sd, p.height, q.x, q.y, v.color.a, low, sward_light(sward_place(p.sd, p.height, T.height * p.scale)));
   return o;
 }
 @fragment fn leaf_fragment(i: LeafOut) -> @location(0) vec4f { return pack_shares(i.color.rgb, 1, i.color.w, 0); }
 @fragment fn leaf_moved(i: LeafOut) -> Moved { return Moved(pack_shares(i.color.rgb, 1, i.color.w, 0), vec4f(i.way, i.pos.z)); }
 
-struct SolidOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @location(1) normal: vec3f, @location(2) color: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat) layer: u32, @location(5) e: vec3f, @location(6) g: vec4f, @location(7) vis: vec2f, @location(8) way: vec3f }
+struct SolidOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @location(1) normal: vec3f, @location(2) color: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat) layer: u32, @location(5) e: vec3f, @location(6) g: vec4f, @location(7) vis: vec4f /* sky, second layer; place in the grass */, @location(8) way: vec3f }
 @vertex fn solid_vertex(v: VegIn) -> SolidOut {
-  let p = place(v); var o: SolidOut; o.pos = V.viewProj * vec4f(p.rel, 1); o.way = p.way; o.rel = p.rel; o.normal = p.normal; o.color = vec4f(srgb_to_linear(v.color.rgb) * vary(p.id, variants[p.variant]), v.color.a); o.uv = v.uv; let b = u32(v.light.y * 255 + .5); o.layer = select(b & 7u, 255u, b == 255u); o.vis = vec2f(v.light.x, f32(b >> 3u) / 31);
+  let p = place(v); var o: SolidOut; o.pos = V.viewProj * vec4f(p.rel, 1); o.way = p.way; o.rel = p.rel; o.normal = p.normal; o.color = vec4f(srgb_to_linear(v.color.rgb) * vary(p.id, variants[p.variant]), v.color.a); o.uv = v.uv; let b = u32(v.light.y * 255 + .5); o.layer = select(b & 7u, 255u, b == 255u); o.vis = vec4f(v.light.x, f32(b >> 3u) / 31, sward_place(p.sd, p.height, variants[p.variant].height * p.scale));
   let s = soft_fetch(p.sd, p.height); o.e = s.e * (1 + vec3f(s.tint.x, 0, s.tint.y) * p.normal.z); o.g = s.g; return o;
 }
 @fragment fn solid_fragment(i: SolidOut) -> @location(0) vec4f { return solid_color(i); }
@@ -64,9 +64,10 @@ fn solid_color(i: SolidOut) -> vec4f {
     if (full) { ao = t.a; rough = clamp(m.b + (rough - .6) * .25, .3, 1); f0 = .04; env0 = .04; own = ao; }                   // measured roughness; the corners of the trunk only say where it is wetter
     let a = cross(dy, n); let b = cross(n, dx); let T = a * du.x + b * dv.x; let B = a * du.y + b * dv.y; let q = sign(dot(dx, a)) * inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); let k = m.rg * 2 - 1; n = normalize(n + (T * k.x + B * k.y) * q);   // the sign: y of the screen points down, and mirrored views turn it round again
   }
+  let bark = ao; let deep = sward_light(i.vis.zw); ao *= deep.x;
   let v = normalize(-i.rel); let NoV = max(dot(n, v), .05); let eb = env_brdf(rough, NoV);
   var o = c * soft_eval(i.e, i.g, n) * (i.vis.x * ao); let g = soft_eval(i.e, i.g, normalize(mix(reflect(-v, n), n, rough * rough))) * ((env0 * eb.x + eb.y) * .8 * i.vis.x * ao * own);
-  if (F.sun > 0) { let l = F.sunDir; let NoL = dot(n, l); if (NoL > 0) { let h = normalize(l + v); let hollow = select(ao, sat((NoL + 2 * ao * ao - 1) * 1.6 + .25), full); let e = F.sunColor * (F.sun * sun_visible(i.rel, n, i.pos.xy) * NoL * hollow); direct = e * (c / PI + fresnel1(f0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(rough, .25))); o += direct; } }
+  if (F.sun > 0) { let l = F.sunDir; let NoL = dot(n, l); if (NoL > 0) { let h = normalize(l + v); let hollow = select(bark, sat((NoL + 2 * bark * bark - 1) * 1.6 + .25), full) * deep.y; let e = F.sunColor * (F.sun * sun_visible(i.rel, n, i.pos.xy) * NoL * hollow); direct = e * (c / PI + fresnel1(f0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(rough, .25))); o += direct; } }
   return with_shares(o + g, 1);
 }
 

@@ -1,12 +1,12 @@
 # Wind, rain, storm: what to do
 
-Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026. **Built since then: the page *Weather*, the [new wind](#what-was-built) and the [new rain](#what-was-built-1) (Vincent has looked at both and said yes, the rain on 26 December 2026) and the [thunderstorm](#what-was-built-2), which waits for Vincent's eye.** This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)). What that computer needs, and how we work: [nature.md](nature.md#for-the-other-computer). The places in the code were checked again the same evening, after step 5.
+Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026. **New wind and new rain are the default since 26 December 2026 (Vincent); the old ones stay in F10 as *Old*.** **Built since then: the page *Weather*, the [new wind](#what-was-built) and the [new rain](#what-was-built-1) (Vincent has looked at both and said yes, the rain on 26 December 2026) and the [thunderstorm](#what-was-built-2), which waits for Vincent's eye.** This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)). What that computer needs, and how we work: [nature.md](nature.md#for-the-other-computer). The places in the code were checked again the same evening, after step 5.
 
 **Order:** the page *Weather* in F10, then wind. Vincent looks at it. Then rain. Then the thunderstorm, the top level; it gets a sky of its own and does not wait for step 8.
 
 **What it should look like:** wind after [real videos](#videos-of-real-wind), rain after [pictures of our own places in pouring rain](#the-target) and [real videos](#videos-of-real-rain), the storm after [its own pictures](#the-target-of-the-storm). DreamP gives numbers and formulas only; its wind and rain are not the target.
 
-**The rule for all of it:** today's wind and today's rain stay as they are, and they stay the default. The new ones stand beside them, F10 switches between the two. Only when Vincent says so does a new one become the default, and even then the old one stays in F10.
+**The rule for all of it:** the old wind and the old rain stay as they are, F10 switches between old and new. Vincent has made the new ones the default. The weather *Thunderstorm* keeps its own gale and its own cloudburst, unless somebody moves wind or rain in F10 or names them in the address.
 
 **Weather is for eyes and ears only.** Wind does not push the car, more rain does not make the road slower. So best times, ghosts and online races stay comparable.
 
@@ -19,8 +19,8 @@ It comes first, because everything else is judged with it. A third tab beside *D
 | Group | Controls |
 | --- | --- |
 | Ready-made | Now · Breeze · Windy · Drizzle · Rain · Pouring · Cloudburst · Thunderstorm |
-| Wind | **Style: now / new** · speed 0 to 30 m/s · direction 0 to 360° · strength of gusts · length of gusts 10 to 80 m · pause between gusts · how far grass lies down · swing of trees · branches · flutter of leaves · water on the ground · button *One gust now* |
-| Rain | **Style: now / new** · amount 0 to 100 mm/h (50 = pouring, 100 = cloudburst, the strongest there is) · size of drops · near drops · sheets of rain · veil far away · splashes: number, size, life · rings in puddles · water on the road · water beside the road · drips from trees · spray of the cars |
+| Wind | **Style: old / new** · speed 0 to 30 m/s · direction 0 to 360° · strength of gusts · length of gusts 10 to 80 m · pause between gusts · how far grass lies down · swing of trees · branches · flutter of leaves · water on the ground · button *One gust now* |
+| Rain | **Style: old / new** · amount 0 to 100 mm/h (50 = pouring, 100 = cloudburst, the strongest there is) · size of drops · near drops · sheets of rain · veil far away · splashes: number, size, life · rings in puddles · water on the road · water beside the road · drips from trees · spray of the cars |
 | Storm | darkness of the sky · speed of the low clouds · shafts of rain · gap at the horizon · flashes a minute · strength of a flash · how many show a bolt · loudness of the thunder · leaves in the air · white spray over the road: none / faint, and how much of it · button *One flash now* |
 | Look at one part | every line of the rain can be shown alone; and on the tab *Parts* each effect can be switched off by itself: five of the wind on the water, six of the water on the road, the water beside it, five layers in the air (`src/render/weather/parts.ts`). Never saved, but it stays while one drives |
 | Compare | hold a key: old style, let go: new style, at the same place and moment |
@@ -30,7 +30,7 @@ It comes first, because everything else is judged with it. A third tab beside *D
 * **Saving:** `tools/looks_server.ts` writes one file only and refuses every name it does not know (`goodNumbers`). The weather has an address of its own there, `/__weather`, with the same checks (`goodWeather`). A new number of the rain has to be added to `WEATHER_NAMES`, `test/tuned.test.ts` says so when it is forgotten. Restart the dev server after changing it.
 * **The page never changes the picture by itself.** What does nothing at this place is grey and says why.
 
-**Done when** with everything on *Now* the fixed cameras give the same pictures as before.
+**Done when** with everything on *Old* the fixed cameras give the same pictures as before. For such a comparison: `"more=&wind=now&downpour=now"`.
 
 ## 6. Wind
 
@@ -478,5 +478,5 @@ Now do, in this order:
 3. The new wind, from the trial and the rules in docs/weather.md. Look at the new ferns and bracken too, the trial is older than they are.
 4. Show me full HD pictures, now against new, by day and in the evening, at 3, 8 and 18 m/s, and tell me where to look in the game. Then stop. I look at it before you begin with the rain.
 
-Today's wind and rain stay the default until I say otherwise. Looks before speed. Quick checks only, no long runs of the whole game. I do git myself.
+New wind and new rain are the default, the old ones stay in F10. Looks before speed. Quick checks only, no long runs of the whole game. I do git myself.
 ```

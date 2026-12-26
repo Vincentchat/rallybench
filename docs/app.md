@@ -98,8 +98,9 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `sun= rain= fog= lod= grain=` | instead of the values of the stage |
 | `shadows= ao=` | strength of contact shadows and ambient occlusion, 0 … 1, instead of that of the light ([near.md](near.md)) |
 | `models=old` | first models of stones, logs, log stacks, leaves and ferns and the first bark, `new` = the second ones, whatever F10 says ([nature.md](nature.md#what-was-built)) |
-| `wind=now` | the wind that the game has always had, whatever F10 says; `new` = the new one with the numbers of F10, `wind=8` = the new one with 8 m/s ([weather.md](weather.md#what-was-built)) |
-| `downpour=now` | the rain that the game has always had, whatever F10 says; `new` = the new one with the numbers of F10, `downpour=50` = the new one with 50 mm in an hour (2 drizzle, 10 rain, 25 heavy, 50 pouring, 100 cloudburst), on dry stages too ([weather.md](weather.md#what-was-built-1)) |
+| `grass=shade:0` | the grass of the summer, whatever F10 says: `shade` = how dark it gets inside (0 not at all, .2 as usual, 1 very), `reach` = metres up to which its plants are drawn, `afar:0` = the ground behind them stays bare. Several: `grass=shade:.5,reach:30` ([nature.md](nature.md#8b-shade-inside-the-grass)) |
+| `wind=now` | the old wind, whatever F10 says; `new` = the new one with the numbers of F10, `wind=8` = the new one with 8 m/s ([weather.md](weather.md#what-was-built)) |
+| `downpour=now` | the old rain, whatever F10 says; `new` = the new one with the numbers of F10, `downpour=50` = the new one with 50 mm in an hour (2 drizzle, 10 rain, 25 heavy, 50 pouring, 100 cloudburst), on dry stages too ([weather.md](weather.md#what-was-built-1)) |
 | `storm=now` | no thunderstorm, whatever F10 says; `new` = a thunderstorm above the rain with the numbers of F10, `white` = the same with a faint white spray over the road, `storm=8` = the same with 8 flashes a minute (0 to 12) ([weather.md](weather.md#what-was-built-2)) |
 | `lights=1` | lamps of the own car on (0 = off); without it as the light of the stage wants it, frames of the film always with lamps |
 | `ui=0 audio=0 stats=1` | without interface, without sound, small table of times |
@@ -164,19 +165,19 @@ Something new that players must not see goes behind `if (!import.meta.env.RELEAS
 Everything that can be turned while the game runs (`src/dev/panel.ts`). It stops a drive and lets it go on from the same place. Beside the free camera it leaves the picture alone: drag to look, letters to fly. F8 in the menu brings the free camera, too.
 
 * **Driving** (`driving.ts`): which car, and its numbers ([handling.md](handling.md#turning-them-while-driving-f10)).
-* **Post effects** (`effects.ts`): Film, Colour, Lens, Focus, Shadows, Models, Quality ([film.md](film.md#tuning-it-by-eye)). *Models*: old and new stones, fallen wood, log stacks, leaves, ferns, bark, meadow, flowers, and lighter spruces and pines in summer ([nature.md](nature.md#what-was-built)). Sliders belong to the look and are kept by *Save to game*. Switches and levels are those of the settings page and are kept on this computer, like there.
+* **Post effects** (`effects.ts`): Film, Colour, Lens, Focus, Shadows, Models, Quality ([film.md](film.md#tuning-it-by-eye)). *Models*: old and new stones, fallen wood, log stacks, leaves, ferns, bark, meadow, flowers, lighter spruces and pines in summer ([nature.md](nature.md#what-was-built)), the shade inside the grass and the grass from afar, with how dark, how much and how far. Sliders belong to the look and are kept by *Save to game*. Switches and levels are those of the settings page and are kept on this computer, like there.
   * The page never changes the picture by itself: what F10 and F8 show is what the game shows. Rows that do nothing at this place are grey and say why (no depth of field while driving, no contact shadows without sun).
   * *Hold: as saved* shows the picture without what was changed since the last save; with nothing changed, without any tuning.
   * *Undo to saved* takes everything back, *Reset …* only this page for this light and view. ↺ puts one slider back.
   * Saving needs the dev server (`tools/looks_server.ts`); a server that was started before this file existed has to be started again. Without it *Copy JSON* gives the text for `src/render/post/tuned.json`.
-* **Weather** (`weather.ts`): wind, rain and storm ([weather.md](weather.md)). Every kind has two styles, *Now* (as the game has always been, the default) and *New*.
+* **Weather** (`weather.ts`): wind, rain and storm ([weather.md](weather.md)). Wind and rain have two styles, *Old* and *New* (the default); the storm is *None* or *Storm*.
   * While this page is open the air moves although the game stands still, beside the free camera too. On the other pages, and with F10 closed, a stopped game stands still as before.
   * *Ready-made wind*: Now, Breeze, Windy, Gale. *One gust now*: a strong one, it arrives in about a second.
   * *Ready-made rain*: Now, Drizzle, Rain, Heavy, Pouring, Cloudburst. On a dry stage they also turn on *Here and now*, so that it rains there; the light stays that of the stage. *Look at one part* shows one layer of the rain alone, until the page is closed.
   * *Ready-made weather* on the tab *Storm*: Now, Thunderstorm. It sets wind, rain and storm together, on dry stages too. *One flash now*: its thunder follows after some seconds, as far as it is away. Sliders for the clouds, the far rain, the gap at the horizon, flashes, thunder and leaves. *White spray over the road*: *None* or *Faint*, and how much of it. What the gusts do to the water itself is on the tab *Wind*, *Water on the ground*.
   * The tab *Parts* switches single effects of the new rain and of the wind on the water off and on, to find out which one makes what one sees. It works with the weather *Thunderstorm* of the menu, too, and stays while you drive. Never saved: *Reset Parts* or a reload brings all of them back.
-  * Hold F9 (or the button): wind and rain of now at the same place and moment; let go: the new ones. The storm goes away and comes back with them.
-  * *Save to game* writes `src/render/weather/tuned.json`. **If the style is *New* then, every player gets the new wind or the new rain with the next build.** The same goes for the storm: it then stands above every rain. A word `wind=`, `downpour=` or `storm=` in the address wins over the page; then its rows are grey.
+  * Hold F9 (or the button): the old wind and the old rain at the same place and moment; let go: the new ones. The storm goes away and comes back with them.
+  * *Save to game* writes `src/render/weather/tuned.json`. **Every player gets what is saved with the next build**, also the old style. The same goes for the storm: it then stands above every rain. A word `wind=`, `downpour=` or `storm=` in the address wins over the page; then its rows are grey.
   * The dev server has to be started again once after this page has come into the project.
 
 A new page is one more call of `page(…)` in `effects.ts` or `weather.ts`; a new setting with a line in `ROWS` appears in *Quality* by itself.
