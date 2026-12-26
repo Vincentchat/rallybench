@@ -8,6 +8,7 @@ import type { Pack } from '../core/pack';
 import { DEPTH, HDR, depthState, entry, layoutOf } from './layouts';
 import type { Textures } from '../core/textures';
 import { season } from '../world/season';
+import { lightOf } from '../world/lights';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
 import { NEAR_VERTEX, type Nearby } from './nearby';
@@ -43,7 +44,7 @@ export class ScatterView {
 /** What depends on the shapes: other ones come with nearby.ts. */
 interface Tables { /** for this choice */ key: string; /** metres up to which each class is drawn */ reach: number[]; variantBuf: GPUBuffer; partBuf: GPUBuffer; zero: GPUBuffer; buckets: Bucket[]; listSize: number; argsInit: Uint32Array }
 /** The plants of one stage. */
-interface Planted extends Tables { inst: GPUBuffer; sd: GPUBuffer; tables(): Tables; classes: { name: string; maxDist: number; cells: Cells }[]; gap: number; names: string[]; count: number; /** the summer has a meadow here; shown = our own grass gives way to it at the moment */ grown: Grown | null; shown: boolean }
+interface Planted extends Tables { inst: GPUBuffer; sd: GPUBuffer; tables(): Tables; classes: { name: string; maxDist: number; cells: Cells }[]; gap: number; names: string[]; count: number; /** the summer has a meadow here; shown = our own grass gives way to it at the moment */ grown: Grown | null; shown: boolean; /** plants are green in this light */ summer: boolean }
 
 export class Scatter {
   /** the shapes of all plants, for every stage */ private vb!: GPUBuffer; private ib!: GPUBuffer; private shapes: Record<string, VariantMeta> = {};
@@ -89,7 +90,7 @@ export class Scatter {
     const tables = (): Tables => {
     const vf = new Float32Array(names.length * STRIDE), vu = new Uint32Array(vf.buffer), buckets: Bucket[] = [], metas = names.map((k, v) => v >= own.meta.variants.length ? M.shape(k, this.nearby.models) : this.nearby.shape(k) ?? shapes[k] ?? null); let base = 0, missing = 0; names.forEach((name, v) => {
       const m = metas[v], o = v * STRIDE; if (!m) { if (v < own.meta.variants.length) missing++; vf[o + 21] = 0; return; } const more = sc.meta.longer?.[sc.meta.classes[cls[v]].name] ?? 1, u = m.lods.map((l, k) => k > 0 ? l.until * more : l.until), last = m.lods.length - 1, tree = m.impostor != null, far = this.maxDist[sc.meta.classes[cls[v]].name] ?? m.far ?? u[last] ?? 100, tone = m.vary ?? VARY;
-      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, sc.meta.far?.[sc.meta.classes[cls[v]].name] ?? 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, m.thin ?? 0, ...tone.tint1, season(name), ...tone.bright, 0, 0], o + 20);
+      vf.set([...m.lo, m.radius, ...m.size, m.height, last > 0 ? u[0] : 1e9, last > 1 ? u[1] : 1e9, tree || last > 2 ? u[2] : 1e9, !tree && last > 3 ? u[3] : 1e9], o); vf.set([cls[v], tree ? Math.max(far, sc.meta.far?.[sc.meta.classes[cls[v]].name] ?? 1e3) : far, m.impostor ?? -1, sc.meta.tilt?.[v] ?? .04, ...tone.tint0, m.thin ?? 0, ...tone.tint1, season(name, this.nearby.models.needles), ...tone.bright, 0, 0], o + 20);
       for (let l = 0; l < 4; l++) {
         if (l < 3 && l > last) { vu[o + 12 + l] = vu[o + 12 + last]; vu[o + 16 + l] = vu[o + 16 + last]; for (let k = 0; k < vu[o + 16 + last]; k++) buckets[vu[o + 12 + last] + k].lods.push(l); continue; }
         const parts = l < 3 ? m.lods[l].parts : tree ? [{ mat: 'impostor' as Mat, zlo: 0, zhi: m.height, first: 0, count: 6 }] : m.lods[3]?.parts ?? []; vu[o + 12 + l] = buckets.length; vu[o + 16 + l] = parts.length;
@@ -104,7 +105,7 @@ export class Scatter {
     const classes = sc.meta.classes.map((c, ci) => ({ name: c.name, maxDist: first.reach[ci], cells: new Cells(c.cell.slice(0, -1).map((first, k) => {
       const end = c.cell[k + 1]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = first; i < end; i++) { const x = pos[i * 4], y = pos[i * 4 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { first, count: end - first, x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: end > first ? Math.hypot(x1 - x0, y1 - y0) / 2 + 3 : 0 };
     })) }));
-    await breathe(); const all: Planted = { inst: bufferOf(d, inst, V.STORAGE, 'instances'), sd: bufferOf(d, sd, V.STORAGE, 'instance s, d'), ...first, tables, classes, gap: sc.meta.gap ?? 0, names, count: n, grown, shown };
+    await breathe(); const all: Planted = { inst: bufferOf(d, inst, V.STORAGE, 'instances'), sd: bufferOf(d, sd, V.STORAGE, 'instance s, d'), ...first, tables, classes, gap: sc.meta.gap ?? 0, names, count: n, grown, shown, summer: !!lightOf(q.light)?.green };
     return { show: () => this.plant(all), free: () => { for (const b of [all.inst, all.sd, all.variantBuf, all.partBuf, all.zero]) b.destroy(); } };
   }
   bare() { this.now = null; this.instances = 0; }
@@ -169,6 +170,8 @@ export class Scatter {
   /** Size and levels of a shape, for the tools. */
   /** This stage has a meadow in this light, whether it is shown or not. */
   get hasMeadow() { return !!this.now?.grown; }
+  /** The plants are green here. */
+  get summer() { return !!this.now?.summer; }
   shapeOf(name: string) { return this.shapes[name] ?? this.meadow.shapes[name]; }
   get bucketCount() { return this.now?.buckets.length ?? 0; }
 }

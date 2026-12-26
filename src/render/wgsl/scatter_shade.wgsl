@@ -39,7 +39,7 @@ fn leaf_light(albedo: vec3f, n: vec3f, rel: vec3f, sd: vec2f, height: f32, vis: 
 struct LeafOut { @builtin(position) pos: vec4f, @location(0) color: vec4f }
 @vertex fn leaf_vertex(v: VegIn) -> LeafOut {
   let p = place(v); var o: LeafOut; o.pos = V.viewProj * vec4f(p.rel, 1);
-  let T = variants[p.variant]; let low = select(0.0, 1.0, T.height < 1.3); let base = summer(srgb_to_linear(v.color.rgb) * vary(p.id, T), u32(T.season), v.light.y, p.id) * shot_tone(mix(.5, 1, low)); o.color = leaf_light(base, p.normal, p.rel, p.sd, p.height, v.light.x, v.light.y, v.color.a, low);
+  let T = variants[p.variant]; let low = select(0.0, 1.0, T.height < 1.3); let kind = u32(T.season); let q = summer_light(v.light, kind); let base = summer(srgb_to_linear(v.color.rgb) * vary(p.id, T), kind, v.light.y, p.id) * shot_tone(mix(.5, 1, low)); o.color = leaf_light(base, p.normal, p.rel, p.sd, p.height, q.x, q.y, v.color.a, low);
   return o;
 }
 @fragment fn leaf_fragment(i: LeafOut) -> @location(0) vec4f { return pack_shares(i.color.rgb, 1, i.color.w, 0); }
@@ -85,8 +85,8 @@ fn imp_pick(i: ImpOut) -> ImpHit {                                          // o
 @fragment fn imp_fragment(i: ImpOut) -> @location(0) vec4f {
   let size = vec2f(textureDimensions(impBase)); let ddx = dpdx(i.uv) * i.rect.zw * vec2f(.25, .5) / size; let ddy = dpdy(i.uv) * i.rect.zw * vec2f(.25, .5) / size; let h = imp_pick(i); let uv = h.uv / size;
   let b = textureSampleGrad(impBase, linearClamp, uv, h.page, ddx, ddy); if (sat((b.a - 0.06) * 1.25) < select(.5, clamp(noise4(i.pos.xy, F.frame + 3).x, .04, .96), V.kind == 0)) { discard; }
-  let m = textureSampleGrad(impNormal, linearClamp, uv, h.page, ddx, ddy); let q = textureSampleGrad(impLight, linearClamp, uv, h.page, ddx, ddy); let nv = normalize(m.rgb * 2 - 1); let right = vec3f(i.misc.yz, 0); let to = vec3f(right.y, -right.x, 0); let n = normalize(right * nv.x + vec3f(0, 0, 1) * nv.y + to * nv.z);
-  let c = summer(b.rgb * i.tone, u32(i.misc.w), q.g, u32(fract(i.misc.w) * 64 + .5));
+  let m = textureSampleGrad(impNormal, linearClamp, uv, h.page, ddx, ddy); let m2 = textureSampleGrad(impLight, linearClamp, uv, h.page, ddx, ddy); let q = vec3f(summer_light(m2.rg, u32(i.misc.w)), m2.b); let nv = normalize(m.rgb * 2 - 1); let right = vec3f(i.misc.yz, 0); let to = vec3f(right.y, -right.x, 0); let n = normalize(right * nv.x + vec3f(0, 0, 1) * nv.y + to * nv.z);
+  let c = summer(b.rgb * i.tone, u32(i.misc.w), m2.g, u32(fract(i.misc.w) * 64 + .5));
   var o = (c * (1 - q.g) * soft_eval(i.e, i.g, n) + c * LEAF_TINT * q.g * soft_eval(i.e, i.g, -n)) * q.r; let v = normalize(-i.rel); let NoV = max(dot(n, v), .08); let eb = env_brdf(q.b, NoV); let g = soft_eval(i.e, i.g, reflect(-v, n)) * ((.034 * eb.x + eb.y) * .8 * q.r);
   if (F.sun > 0) { let NoL = dot(n, F.sunDir); let e = F.sunColor * (F.sun * sun_visible(i.rel, n, i.pos.xy) * q.r * sun_gain(0) / PI); if (NoL > 0) { direct = e * NoL * c * (1 - q.g); o += direct; } else { o += e * -NoL * c * LEAF_TINT * q.g; } }
   return with_shares(o + g, 1);

@@ -58,16 +58,19 @@ fn shot_tone(k: f32) -> f32 { return exp2(A.tone.x * k * evening()); }
 
 // ---------------------------------------------------------------- summer
 // All models were made in autumn. A light set can turn them green (green in src/world/lights.ts); which plant gets which green says src/world/season.ts.
-const BIRCH = 1u; const ROWAN = 2u; const BLUEBERRY = 3u; const LINGONBERRY = 4u; const FERN = 5u; const GRASS = 6u; const HEATHER = 7u; const SPROUT = 8u; const FALLEN = 9u;
-/** Colour of the leaves at brightness 1; w = brightness to which they are pulled, because yellow and red leaves are not equally bright. */
-const GREENS = array<vec4f, 10>(vec4f(1), vec4f(.92, 1.09, .27, .34), vec4f(.83, 1.12, .27, .26), vec4f(.86, 1.11, .27, .15), vec4f(.76, 1.14, .29, .10), vec4f(.85, 1.11, .32, .11), vec4f(.95, 1.08, .32, .23), vec4f(1.04, 1.04, .52, .12), vec4f(.86, 1.11, .30, .08), vec4f(1.50, .92, .42, .10));
+const BIRCH = 1u; const ROWAN = 2u; const BLUEBERRY = 3u; const LINGONBERRY = 4u; const FERN = 5u; const GRASS = 6u; const HEATHER = 7u; const SPROUT = 8u; const FALLEN = 9u; const SPRUCE = 10u; const PINE = 11u;
+/** Colour of the leaves at brightness 1; w = brightness to which they are pulled, because yellow and red leaves are not equally bright. Needles throw back 5 to 7 % in the models of the film; in June, with the young shoots, it is about 14 %. */
+const GREENS = array<vec4f, 12>(vec4f(1), vec4f(.92, 1.09, .27, .34), vec4f(.83, 1.12, .27, .26), vec4f(.86, 1.11, .27, .15), vec4f(.76, 1.14, .29, .10), vec4f(.85, 1.11, .32, .11), vec4f(.95, 1.08, .32, .23), vec4f(1.04, 1.04, .52, .12), vec4f(.86, 1.11, .30, .08), vec4f(1.50, .92, .42, .10), vec4f(.96, 1.06, .33, .26), vec4f(1.0, 1.04, .40, .24));
 /** c = the colour in autumn, kind = one of the names above (0 = stays as it is), trans = light that comes through: twigs have none and stay brown, id = number of the plant. */
 fn summer(c: vec3f, kind: u32, trans: f32, id: u32) -> vec3f {
-  if (kind == 0u || A.dry.y <= 0) { return c; } let L = max(lum(c), 1e-5); let warm = sat((c.r / max(c.g, 1e-5) - .8) / .9); let G = GREENS[min(kind, 9u)];
-  var g = G.rgb; g.r *= 1 + .16 * (hash1(id * 5u + 1u) - .5) + .14 * (warm - .5);                    // no two plants, and no two leaves, have the same green
+  if (kind == 0u || A.dry.y <= 0) { return c; } let L = max(lum(c), 1e-5); let warm = sat((c.r / max(c.g, 1e-5) - .8) / .9); let G = GREENS[min(kind, 11u)];
+  var g = G.rgb; g.r *= 1 + select(.16, .08, kind >= SPRUCE) * (hash1(id * 5u + 1u) - .5) + .14 * (warm - .5);     // no two plants, and no two leaves, have the same green
   var o = g * (L * pow(G.w / L, .6)); if (kind == GRASS) { o = mix(o, c, .22 * warm); }                // some straw is left between the blades
-  return mix(c, o, A.dry.y * select(smoothstep(.02, .10, trans), 1.0, kind >= SPROUT));
+  return mix(c, o, A.dry.y * select(smoothstep(.02, .10, trans), 1.0, kind == SPROUT || kind == FALLEN));
 }
+/** Light needles pass light on to each other, and young shoots let some of it through. In autumn a spruce swallows nearly all of it. q = how open to the sky, how much comes through; twigs (nothing comes through) stay as they are. */
+const NEEDLE_OPEN = .6; const NEEDLE_THROUGH = .3;
+fn summer_light(q: vec2f, kind: u32) -> vec2f { if (kind < SPRUCE || A.dry.y <= 0) { return q; } let k = A.dry.y * smoothstep(.02, .10, q.y); return vec2f(pow(q.x, mix(1, NEEDLE_OPEN, k)), mix(q.y, max(q.y, NEEDLE_THROUGH), k)); }
 /** The same for the ground: k = how much grows there. Darker than in autumn, because fresh green throws back less than yellow grass. */
 fn summer_ground(c: vec3f, k: f32) -> vec3f { return mix(c, vec3f(.62, .80, .27) * lum(c), k * A.dry.y); }
 

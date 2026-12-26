@@ -46,7 +46,7 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 
 ### What was built
 
-Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or one by one: stones, fallen wood, log stacks, leaves, ferns, bark of trees, and in summer the [meadow and its flowers](#8c-dense-meadow). New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
+Built on 25 December 2026. The first models are still in the game: F10, *Post effects*, **Models** switches between old and new, all together or one by one: stones, fallen wood, log stacks, leaves, ferns, bark of trees, and in summer the [meadow and its flowers](#8c-dense-meadow) and the lighter [spruces and pines](#8d-one-palette). New is the default; *Save to game* keeps another choice. In the address: `&models=old`.
 
 | | Made of |
 | --- | --- |
@@ -262,14 +262,51 @@ The *Nordic Forest* series belongs together, so nothing looks collected.
 
 #### Out of Unreal
 
-The tree packs exist for Unreal only, and they bring levels, seasons and pivots for the wind (Pivot Painter).
+Tried on 26 December 2026: the tree packs load in Unreal **5.9**, although their page names 5.6 at most. Vincent chose five: Norway Maple, Common Hazel, European Beech, European Hornbeam, European Black Alder. They are source material. None of them is in the game, and nothing is decided about that.
 
-1. The page names Unreal 4.25 to 4.27 and 5.0 to 5.6. The first computer has **5.9**. Try it there; if the pack does not load, install 5.6.
-2. Add the pack to an empty project. Drive C and G have less than 60 GB left, L has 2.4 TB: put project and packs on L.
-3. A Python script in the editor exports meshes with all levels, and the textures. The glTF exporter and Python are part of the installed 5.9.
-4. Pivots lie in extra texture coordinates or textures. Read them out and store them per corner, then branches move properly ([weather.md](weather.md#6-wind)).
+![All large shapes of the five packs in light levels, the orange figure is 1.8 m tall](pictures/summer/trees.jpg)
 
-Best done **on the first computer, before moving**: Unreal and the library are there, and only the exported files have to travel.
+| Pack | Large trees | Young ones | Height | Triangles, finest | Size |
+| --- | --- | --- | --- | --- | --- |
+| Common Hazel | 7 | 8 | .3 to 9.8 m | 1.8 million | 2.0 GB |
+| European Beech | 9 | 8 | .2 to 48.5 m | 3.0 million | 5.2 GB |
+| European Hornbeam | 14 | 13 | .2 to 16.7 m | 3.0 million | 4.1 GB |
+| European Black Alder | 14 | 8 | .4 to 20.9 m | .6 million | 2.6 GB |
+| Norway Maple | 10 | 5 | .3 to 25.3 m | 4.8 million | 3.4 GB |
+
+Together 96 shapes in 537 models. All are checked: whole files, the right number of triangles, no corner missing.
+
+They lie on the first computer in a small project of their own, outside the repository:
+
+| Folder in `L:\RallyTrees` | What |
+| --- | --- |
+| `Content` | the packs as Unreal stores them |
+| `Export\PACK\meshes` | one `.glb` per shape and level, in metres, y upwards |
+| `Export\PACK\textures` | bark, leaves, trunks as `.png`; points to turn around as `.exr` and `.png` |
+| `Export\PACK\pack.json` | triangles per level, sizes, which material belongs where, all numbers of the materials |
+| `Scripts` | `run.ps1` exports one pack, `all.ps1` all five, `big.ps1` the largest shapes, `parts.mjs` and `check.mjs` look through the result, `look.py` draws it in Blender |
+
+```powershell
+& L:\RallyTrees\Scripts\run.ps1 -pack CommonHazel -limit 3000
+```
+
+What to know before doing it again:
+
+1. **Loading.** The Fab plugin of the editor puts free packs straight into a project. They need not be in the library, but somebody has to be signed in. **Never export while a pack is loading:** all packs share the folder `MSPresets`, the export keeps its files open, and the installer gives up (`MF02-32`). The plugin says "completed" all the same; the truth is in the line `ProcessSuccess` of the editor's log.
+2. **Script.** Start the editor without a window with `-ExecutePythonScript`. With `-run=pythonscript` a part is missing which the script needs.
+3. **Finest level.** The shapes are made for Nanite, and Unreal hands out only a coarse stand-in for the finest level. `r.Nanite.Builder.FallbackTriangleThreshold=100000000` in `DefaultEngine.ini` gives the full one. Where a pack still asks for a stand-in, the script lifts that in memory.
+4. **Last level.** It is a few flat cards for the pictures of the distance. The exporter loses their corners, unless it is told to take the source model.
+5. **Memory.** One large tree takes about 10 GB while it is built. One pack at a time, the largest shapes last, with the editor closed.
+6. **Two kinds of wind.** Each shape is there twice, with points to turn around (`PivotPainter`) and without (`SimpleWind`). Shape, colours and texture coordinates are the same in both (compared on one shape), so only the first is exported.
+7. **Points to turn around.** They lie in two small textures per shape: `PosParent` (place and parent of a branch) and `DirLen` (direction and length). The second set of texture coordinates (`TEXCOORD_1`) says which point a corner belongs to: it hits the middle of one pixel of these textures. Stored per corner, they let branches move properly ([weather.md](weather.md#6-wind)).
+8. **Colour of the leaves.** Four packs store it as usual, about (54, 65, 21). The summer leaves of the hazel, (9, 13, 1), look black: these numbers are light already, although the file says sRGB. Read as linear light they fit the other four. Its winter twigs are the same. In `pack.json` of the hazel both pictures have `linear: true`.
+9. **Mask of the leaves.** Red cuts the leaf out, green is the gloss, blue the light through the leaf (wood is dark).
+10. **Which material on which part.** In 63 of 394 coarse levels the packs name trunk, bark and decoration in the wrong order; Unreal does not show it, because Nanite never draws them. `parts.mjs` recognises each part by its height and texture coordinates and writes `parts` into `pack.json`. Use that, not `slots`.
+11. **Empty folders** in the project vanish whenever a download is finished: Epic's installer clears them. Files are safe.
+
+**Not exported:** Unreal's own pictures for the distance (186 pictures of 4096 or 8192 pixels, for its own material; our game draws its own) and the shapes without points to turn around.
+
+For the game the middle levels matter: 43 of the 54 large shapes have one between 40,000 and 110,000 triangles, ours for a tree has about 70,000.
 
 ### 8b. Shade inside the grass
 
@@ -382,6 +419,20 @@ Our own `grass_tall_a` has 5,260 up to 6 m, then 1,262, 237 and 58. Rendered sid
 ![Autumn day, summer in the game, painted target](pictures/summer/green.jpg)
 
 The light set `summer` has `green: 1`: our own plants in green, near and far, in sun and rain, with fallen leaves gone and the light baked anew. How it works: [light.md](light.md#green-plants). Autumn by day and in the evening is as it was.
+
+**Spruces and pines** (26 December 2026) were too dark for June. Vincent's photo of conifers on a slope in the sun was the measure:
+
+![Left the needles of autumn, right those of the summer](pictures/summer/needles.jpg)
+
+| | Hue | Middle brightness |
+| --- | --- | --- |
+| Photo, trees in the sun | 77 to 93° | .066 to .073 |
+| Photo, one tree against the light | 121° | .022 |
+| Wood behind the road in `open`, before → now | 121° → 114° | .042 → .063 |
+| Big spruce in `open`, before → now | 106° → 103° | .027 → .047 |
+| Spruce up close, against the light, before → now | 92° → 90° | .022 → .039 |
+
+Pines stay a little darker than spruces, as in nature. F10, *Models*, **Spruces and pines** switches back.
 
 | | Autumn day | Summer now | Target, sun |
 | --- | --- | --- | --- |
@@ -548,5 +599,5 @@ The last one makes the pictures that every later step is compared with. Times fr
 * His description of the grass is short. How many cards per m² he draws, and what they cost, he has not said; he has announced more videos.
 * The formula of 8b and the filling of 8c on the graphics card are ideas that fit our code. Neither has been tried.
 * From Fab only the five grasses of 8c are here; some of the rest I know by name only. Step 5 did without it.
-* Whether the tree packs load in Unreal 5.9 has not been tried.
+* The five tree packs are exported, but no shape has been through the import of 8a yet.
 * DreamP's times come from its own notes and were not measured again.

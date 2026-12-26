@@ -99,8 +99,9 @@ npm run stage granlia summer
 
 `green: 1` in a light set turns the autumn into summer, in sun and rain. No model is made anew: `summer()` in `ambient.wgsl` gives the leaves another colour while they are drawn.
 
-* **Which plant gets which green** says `src/world/season.ts` by the name of the model: birch, rowan, blueberry, lingonberry, fern, grass, heather, sprouts. Spruces, pines, moss, stones and wood stay. A new plant needs its line there.
+* **Which plant gets which green** says `src/world/season.ts` by the name of the model: birch, rowan, blueberry, lingonberry, fern, grass, heather, sprouts, spruce, pine. Moss, stones and wood stay. A new plant needs its line there.
 * **The colours** are the table `GREENS`: colour at brightness 1, and the brightness to which the leaves are pulled, because yellow and red ones are not equally bright. Twigs stay brown, since no light comes through them.
+* **Spruces and pines** need more than a colour (`summer_light()`). The models of the film swallow nearly all light: their needles throw back 5 to 7 %, and almost nothing comes through. In June light needles pass light on to each other, so their shade inside the tree gets softer (`NEEDLE_OPEN`) and more light comes through (`NEEDLE_THROUGH`). With the colour alone the trees stayed nearly as dark as before. F10, *Models*, **Spruces and pines**: *Old* leaves them as in autumn.
 * **Fallen leaves:** 94 % are left out (`scatter_cull.wgsl`). The car throws up less, and torn grass instead of leaves.
 * **The ground** (`land.wgsl`) gets more moss and turf, also over the bare earth of the banks. Under the sun its ditches are dry. They are stored as wet as after days of rain, and that film of water made a green bank look like pale cement; it still does by `day`.
 * **Baked in:** leaves and ground throw back other light (`throwBack` in `pipeline/builder/light.mjs`). The fingerprint in `made.txt` knows the number `green`, but not these colours: whoever changes them has to run `npm run stage granlia summer` himself.
