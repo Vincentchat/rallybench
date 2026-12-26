@@ -13,8 +13,10 @@ fn rain_depth(eye: vec3f, dir: vec3f, len: f32) -> vec2f {
   let l = min(len, 700.0); let r = dir.xy * min(l, 190.0); let c = vec3f(drape(eye.xy + r * .16), drape(eye.xy + r * .48), drape(eye.xy + r * .88)); let m = dot(c, vec3f(.32, .36, .32));
   return vec2f(F.veil.x * l * l / (l + 50) * m, 1.12 - .12 * m);
 }
+/** Colour of the air full of rain: grey by day (the air of the game is bluish, the water in it takes that away); at dusk, when nothing but the high sky gives light, it turns blue. Below a thunderstorm the air is darker than the road: over it hang the same clouds as over us. */
+fn rain_tint() -> vec3f { return mix(mix(vec3f(1.05, 1, .92), vec3f(.60, .84, 1.16), smoothstep(.50, .12, F.sky)), vec3f(.24, .27, .29), F.storm.x); }
 /** The sky behind the rain: grey, a little lighter low down, with the curtains in it. */
 fn rain_sky(c: vec3f, dir: vec3f) -> vec3f {
   let up = max(dir.z, 0.0); let l = 260 / (up + .22); let far = dir.xy / max(length(dir.xy), .05); let a = drape(V.cam.xy + far * 60); let b = drape(V.cam.xy + far * 170 + 31.7); let m = a * .55 + b * .45;
-  let hide = min(1 - exp(-F.veil.x * l * m), .97) * F.veil.z; let grey = vec3f(.575, .640, .700) * (F.sky * (.50 - .08 * m) * (1.3 - .45 * F.pour.y) * (1 - .06 * up)); return mix(c, grey, hide);
+  let hide = min(1 - exp(-F.veil.x * l * m), .97) * F.veil.z; let grey = vec3f(.590, .648, .722) * (F.sky * (.50 - .08 * m) * (1.3 - .45 * F.pour.y) * (1 - .06 * up)) * rain_tint(); return mix(c, grey, hide);
 }

@@ -3,7 +3,7 @@
 import { half, parseCube } from '../src/render/post/cube.ts';
 import { blurOf, opening } from '../src/render/post/focus_math.ts';
 import { BARE, HOOD, LENS, NEUTRAL, PLAIN, SAVED, TUNED, keep, placeOf, putBack, read, tintOf, unsaved, write } from '../src/render/post/tuned.ts';
-import { RAIN, WEATHER, WIND, read as readWeather, weatherUnsaved, windOf, write as writeWeather } from '../src/render/weather/tuned.ts';
+import { RAIN, STORM, WEATHER, WIND, read as readWeather, weatherUnsaved, windOf, write as writeWeather } from '../src/render/weather/tuned.ts';
 import { BELOW, Gale } from '../src/render/weather/wind.ts';
 import { WEATHER_NAMES, goodName, goodNumbers, goodWeather } from '../tools/looks_server.ts';
 
@@ -40,8 +40,8 @@ check('half floats', half(1) === 0x3C00 && half(0) === 0 && half(-2) === 0xC000 
 check('good names', goodName('Kodak 2383 (D65).cube') && goodName('a.CUBE')); check('no folders', !['../x.cube', 'a/b.cube', 'a\\b.cube', '..cube', 'x.json', '', '.cube', 'a..cube', null].some(goodName)); check('no other numbers', !goodNumbers({ x: {} }) && !goodNumbers([]) && !goodNumbers({ look: { a: [1] } }) && !goodNumbers({ look: { a: { ev: null } } }) && !goodNumbers({ look: 1 }));
 
 // ---- weather
-check('no weather chosen is an empty file', same(writeWeather(readWeather({})), {}) && !weatherUnsaved()); check('the wind of now is the usual one', WIND.style === 'now' && RAIN.style === 'now'); check('the saved weather is good', goodWeather(writeWeather(WEATHER)));
-const windy = readWeather({ wind: { style: 'new', speed: 18 } }); check('only what differs is written', same(writeWeather(windy), { wind: { style: 'new', speed: 18 } }) && goodWeather(writeWeather(windy)), writeWeather(windy)); check('the server knows every number', same(WEATHER_NAMES, { wind: Object.keys(WIND), rain: Object.keys(RAIN) })); check('and nothing else', ![[], { x: {} }, { wind: 1 }, { wind: { style: 'x' } }, { wind: { speed: '5' } }, { wind: { speed: -1 } }, { wind: { far: 1 } }, { __proto__: null, constructor: {} }].some(goodWeather));
+check('no weather chosen is an empty file', same(writeWeather(readWeather({})), {}) && !weatherUnsaved()); check('the wind of now is the usual one', WIND.style === 'now' && RAIN.style === 'now' && STORM.style === 'now'); check('the saved weather is good', goodWeather(writeWeather(WEATHER)));
+const windy = readWeather({ wind: { style: 'new', speed: 18 } }); check('only what differs is written', same(writeWeather(windy), { wind: { style: 'new', speed: 18 } }) && goodWeather(writeWeather(windy)), writeWeather(windy)); check('the server knows every number', same(WEATHER_NAMES, { wind: Object.keys(WIND), rain: Object.keys(RAIN), storm: Object.keys(STORM) })); check('and nothing else', ![[], { x: {} }, { wind: 1 }, { wind: { style: 'x' } }, { wind: { speed: '5' } }, { wind: { speed: -1 } }, { wind: { far: 1 } }, { __proto__: null, constructor: {} }].some(goodWeather));
 check('words of the address', same(windOf('8'), { style: 'new', speed: 8 }) && same(windOf('now'), { style: 'now' }) && [null, '', 'x', '-1', '99'].every(q => windOf(q) === null));
 { // the mean over place and time is what the slider says, gusts come and go, and nothing jumps
   for (const speed of [3, 8, 18]) { const G = new Gale(), w = { ...WIND, style: 'new' as const, speed }; let sum = 0, lo = 1e9, hi = 0, jump = 0, was = NaN; for (let k = 0; k < 6000; k++) { const v = G.step(k / 60, w, 100, 200).here / BELOW; sum += v; lo = Math.min(lo, v); hi = Math.max(hi, v); if (k) jump = Math.max(jump, Math.abs(v - was)); was = v; } check(`${speed} m/s: mean, lulls, gusts, no jumps`, Math.abs(sum / 6000 / speed - 1) < .3 && lo < speed * .85 && hi > speed * 1.2 && jump < speed * .12, [sum / 6000, lo, hi, jump]); }

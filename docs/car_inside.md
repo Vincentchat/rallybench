@@ -66,3 +66,7 @@ The light pictures were made before `quiet`, `spots` and the helmet mix came int
 - Not in the pictures either: specular level of suit and gloves (.22-.35), roughness of the clear coats, index 1.72 of the helmet's coat.
 - The light pictures belong to both hands on the wheel. When the right arm goes to the levers, only the sun and its shadows follow.
 - Small dark shards in the deep fold on the right shoulder; the film has a thin dark line there.
+
+## An old fault in its light
+
+Found on 26 December 2026 while building the [thunderstorm](weather.md#what-was-built-2), and left alone because a repair changes the picture in every weather. `car.wgsl` has a marker `inside` that should tell the cabin from the bodywork, but `car.ts` never sets it. So the cabin is lit like the bodywork: it mirrors the sky outside, and with the new rain it gets a little of the wet skin of the car. The storm uses a marker of its own (`cabin`), which works.

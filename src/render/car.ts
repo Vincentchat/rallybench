@@ -12,6 +12,7 @@ import { DEPTH, HDR, depthState, entry, layoutOf } from './layouts';
 import { mat4, type Mat4 } from '../core/math';
 import type { Hurt } from './hurt';
 import commonCode from './wgsl/car_common.wgsl?raw';
+import wetCode from '../rain/wet_car.wgsl?raw';
 import carCode from './wgsl/car.wgsl?raw';
 import floorCode from './wgsl/car_floor.wgsl?raw';
 
@@ -48,7 +49,7 @@ export class Car {
     const { sto, tex, uni } = entry; const d = gpu.device; this.sets = like?.sets ?? new Map(); this.pipes = like?.pipes ?? new Pipes(d);
     this.layout = like?.layout ?? layoutOf(gpu, 'car', [sto(0), sto(1), tex(2, 'float', 'cube'), tex(3), tex(4, 'depth'), uni(5), tex(6), tex(7), tex(8)]);
     this.setLayout = like?.setLayout ?? layoutOf(gpu, 'car set', [tex(0), tex(1), tex(2), tex(3, 'float', '2d-array'), tex(4, 'float', '2d-array'), tex(5), tex(6), uni(7), sto(8), sto(9)]);
-    for (let b = 0; b < BONES; b++) for (let k = 0; k < 3; k++) this.bones[b * 12 + k * 5] = 1; this.nodeBuf = d.createBuffer({ size: NODE_FLOATS * ALL_NODES * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'car nodes' }); this.code = `${shared}\n${commonCode}\n${carCode}\n${floorCode}`; this.module = like?.module ?? shader(d, this.code, 'car');
+    for (let b = 0; b < BONES; b++) for (let k = 0; k < 3; k++) this.bones[b * 12 + k * 5] = 1; this.nodeBuf = d.createBuffer({ size: NODE_FLOATS * ALL_NODES * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'car nodes' }); this.code = `${shared}\n${commonCode}\n${wetCode}\n${carCode}\n${floorCode}`; this.module = like?.module ?? shader(d, this.code, 'car');
   }
   /** All parts that move. Those of a second car are made when the first one has them. */
   private get nodes(): Node[] { const L = this.like?.list; if (L) for (let k = this.list.length; k < L.length; k++) this.list.push({ ...L[k], local: mat4.create() }); return this.list; }
@@ -62,7 +63,7 @@ export class Car {
     for (const n of m.nodes) if (!n.parent && n.name.startsWith('wheel_') && m.nodes.some(h => h.name === n.name.replace('wheel', 'hub'))) n.parent = n.name.replace('wheel', 'hub');       // a wheel steers and moves with its hub
     for (const n of m.nodes) for (const x of n.draws) { if (x.kind === 'lamp') x.index = LAMP[x.light ?? ''] ?? 0; if (x.kind === 'glass') x.index = (x as { tint?: number[] }).tint?.every(k => k === 1) ? 1 : 0; }
     // light scales, morph table
-    const u = new Float32Array(64), uu = new Uint32Array(u.buffer); for (let i = 0; i < 24; i++) { u[i] = m.prtScale?.[i] ?? 1; u[24 + i] = m.indScale?.[i] ?? 1; } u[48] = m.fillScale ?? 0; u[49] = m.emitScale ?? 0; u[51] = m.plain ? 1 : 0; u[58] = name === 'exterior' ? 1 : 0;
+    const u = new Float32Array(64), uu = new Uint32Array(u.buffer); for (let i = 0; i < 24; i++) { u[i] = m.prtScale?.[i] ?? 1; u[24 + i] = m.indScale?.[i] ?? 1; } u[48] = m.fillScale ?? 0; u[49] = m.emitScale ?? 0; u[51] = m.plain ? 1 : 0; u[58] = name === 'exterior' ? 1 : 0; u[59] = name === 'cabin' || name === 'driver' || name === 'wheel' ? 1 : 0;
     if (m.morph) { uu[52] = m.morph.first ?? 0; uu[53] = m.morph.count ?? p.shape('morph_pos')[1]; u[54] = m.morph.scale; uu[55] = m.morph.angles.length; uu[56] = m.morph.grip?.first ?? 0; uu[57] = m.morph.grip?.count ?? 0; }
     const nodes: Node[] = m.nodes.map(meta => { const a = meta.axes ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]], c = meta.pivot ?? [0, 0, 0], rest = mat4.create(); for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) rest[k * 4 + i] = a[k][i]; rest[12] = c[0]; rest[13] = c[1]; rest[14] = c[2]; return { meta, id: 0, rest, inv: mat4.invert(mat4.create(), rest), local: mat4.create() }; });
     for (const n of nodes) { n.id = this.nodes.length; this.nodes.push(n); if (n.id >= MAX_NODES) throw new Error('too many car nodes'); }

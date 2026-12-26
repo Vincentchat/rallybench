@@ -16,7 +16,7 @@ struct Blob { a: vec4f, b: vec4f, c: vec4f }                               // a:
   let px = hs.x * per.x; let way = length((q.now.xy - q.old.xy) * hs); let all = d.w * px * px; let near = smoothstep(.2, .8, q.now.z); if (all * near < .02) { return; }
   if (d.kind >= 6u) {
     // mud, stones, leaves: opaque, tumbling
-    dice = hash_u(slot * 7u + 3u); let off = s.p - F.carPos; let sd = light_beside(off.xy, X.along); let amb = ambient_fetch(sd, max(s.p.z - d.p.z, .1)); var tint = vec3f(.055, .042, .030); var long = d.r * (.2 + 1.2 * roll()); var half = d.r; let turn = a * (12 + 30 * roll()) + 6.28 * roll(); let which = roll();
+    dice = hash_u(slot * 7u + 3u); let off = s.p - F.carPos; let sd = light_beside(off.xy, X.along); let amb = ambient_drops(sd, max(s.p.z - d.p.z, .1)); var tint = vec3f(.055, .042, .030); var long = d.r * (.2 + 1.2 * roll()); var half = d.r; let turn = a * (12 + 30 * roll()) + 6.28 * roll(); let which = roll();
     if (d.kind == 8u) { tint = mix(vec3f(.40, .25, .05), vec3f(.24, .095, .03), roll()); if (which > .8) { tint = vec3f(.15, .15, .04); } long = d.r * 1.1; half *= .12 + .42 * abs(sin(turn * .7)); }
     let axis = normalize(vec3f(gauss(), gauss(), gauss())); let e = vec2f(dot(axis, V.right), dot(axis, V.up)) * cos(turn) + vec2f(dot(axis, V.up), -dot(axis, V.right)) * sin(turn); let o = e * long * per; let hw = max(half * px, .5); let way = length((q.now.xy + o - q.old.xy + o) * hs); let still = length(o * hs) * 2; let need = sat(half * px / hw) * min((still + 2 * hw) / (way + 2 * hw), 1.0);
     if (need < .01) { return; } let n = atomicAdd(&args[1], 1u); if (n >= STREAKS) { return; } let blur = X.lens.x * px * abs(1 - q.now.z * X.lens.y); let light = ambient_mean(amb) * .6 + ambient_eval(amb, vec3f(0, 0, 1)) * .4 + F.sunColor * (F.sun * sun_visible_vertex(rel) * .25);
@@ -25,7 +25,7 @@ struct Blob { a: vec4f, b: vec4f, c: vec4f }                               // a:
   // when a blow has stopped the car, the spray behind it goes on and lands on the tail: more than half of it is gone soon
   let ahead = smoothstep(2.0, 6.0, dot(s.v.xy + vec2f(sin(X.tail), cos(X.tail)) * X.veil.z, X.along)); if (hash1(slot * 17u + 9u) < .6 * ahead) { return; }
   let n = u32(clamp(all * 1.1 * X.flame.w, 1, 10)); let blur = X.lens.x * px * abs(1 - q.now.z * X.lens.y); let first = atomicAdd(&args[1], n); if (first + n > STREAKS) { return; }
-  let c = air_light(s.p, rel, s.p.z - d.p.z, .72); let fog = fog_between(V.cam, s.p); let up = normalize(cross(d.d, vec3f(d.d.y, -d.d.x, .3))); let side = cross(d.d, up); dice = hash_u(slot * 13u + 5u);
+  var c = air_light(s.p, rel, s.p.z - d.p.z, .72); if (flashing()) { let sd = light_beside((s.p - F.carPos).xy, X.along); let up = max(s.p.z - d.p.z, .1); c *= lum(ambient_mean(ambient_drops(sd, up))) / max(lum(ambient_mean(ambient_fetch(sd, up))), 1e-6); } let fog = fog_between(V.cam, s.p); let up = normalize(cross(d.d, vec3f(d.d.y, -d.d.x, .3))); let side = cross(d.d, up); dice = hash_u(slot * 13u + 5u);
   for (var k = 0u; k < n; k++) {
     var o = vec2f(0); if (k > 0u) { let r = d.d * (gauss() * far * .10 + .008 * gauss()) + up * (gauss() * far * .042) + side * (gauss() * far * .042); o = vec2f(dot(r, V.right), dot(r, V.up)) * per; }
     let big = exp(.35 * gauss()); var half = max(d.r * big * px, .5); let area = (way + half * 1.6) * half * 2; var need = all / f32(n) * big / area; let grown = clamp(need / .8, 1, 2.2); need = 1 - exp(-need / grown); let shine = roll();

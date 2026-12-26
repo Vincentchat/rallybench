@@ -1,5 +1,5 @@
 // How high the car is, seen from above: one number for every 4 cm. The splashes of the new rain stand on it (src/render/weather/pour.ts).
-//   node tools/car_top.mjs        reads public/assets/car/exterior.pack â†’ src/render/weather/car_top.json. Only needed again when the body has another shape
+//   node tools/car_top.mjs        reads public/assets/car/exterior.pack → src/render/weather/car_top.json. Only needed again when the body has another shape
 import fs from 'fs'; import { parsePack } from '../src/core/pack.ts';
 const CELL = .04, X0 = -.96, Y0 = -2, W = 48, H = 104, p = parsePack(new Uint8Array(fs.readFileSync('public/assets/car/exterior.pack'))), N = p.meta.nodes[0], vb = await p.bytes('vb'), ib = await p.get('ib'), v = new DataView(vb.buffer, vb.byteOffset, vb.byteLength), top = new Float32Array(W * H).fill(-1);
 const at = k => [0, 1, 2].map(a => N.lo[a] + N.size[a] * v.getUint16(k * 20 + a * 2, true) / 65535);

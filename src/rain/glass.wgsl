@@ -70,6 +70,12 @@ fn gw_ray(p: vec3f, d1: vec3f, N: vec3f, ex: vec3f, ey: vec3f, s: vec2f, bend: f
   let angle = bend * min(GLASS_N * ci / ct - 1.0, 4.0) + 0.001; return vec4f(gw_look(p, d, angle), gw_sun(d, angle)) * min((1.0 - F) * 1.045, 1.0) + cabin * F;
 }
 
+/** Only for the new rain: at least so much of the picture behind it every drop lets through, so that none of them is black. */
+var<private> drop_clear: f32 = 0.0;
+/** The same: share of the small drops that the running water has taken along. */
+var<private> drop_gone: f32 = 0.0;
+/** The same: how far around a place the running water mixes the picture behind it, share of the picture. */
+var<private> drop_blur: vec2f = vec2f(0.0);
 /** Colour of the pane from inside.
     uv      texture coordinates of WS_GLASS (derivatives are taken: call it outside of branches)
     dir     from the camera to this point, car space, metres
@@ -78,7 +84,7 @@ fn gw_ray(p: vec3f, d1: vec3f, N: vec3f, ex: vec3f, ey: vec3f, s: vec2f, bend: f
     sun     0 ... 1, how much of the sun reaches this point of the glass */
 fn glass_shade(uv: vec2f, dir: vec3f, screen: vec2f, mirror: vec3f, sun: f32) -> vec3f {
   let m = ws_plane(uv); let dx = dpdx(m); let dy = dpdy(m); let d = normalize(dir); let N = ws_n(m); let c = max(dot(d, N), 0.05); let t = gw_uv(m);
-  var dry = textureSampleLevel(world, glassSmp, screen, 0.0).rgb; let refl = min((0.045 + 0.96 * pow(1.0 - c, 5.0)) * 1.25, 1.0);
+  var dry = textureSampleLevel(world, glassSmp, screen, 0.0).rgb; if (drop_blur.x > 0.0) { let o = drop_blur; dry = dry * .2 + .1 * (textureSampleLevel(world, glassSmp, screen + o * vec2f(.95, .30), 0.0).rgb + textureSampleLevel(world, glassSmp, screen + o * vec2f(.46, .89), 0.0).rgb + textureSampleLevel(world, glassSmp, screen + o * vec2f(-.35, .60), 0.0).rgb + textureSampleLevel(world, glassSmp, screen + o * vec2f(-.98, .18), 0.0).rgb + textureSampleLevel(world, glassSmp, screen + o * vec2f(-.66, -.75), 0.0).rgb + textureSampleLevel(world, glassSmp, screen + o * vec2f(.10, -.62), 0.0).rgb + textureSampleLevel(world, glassSmp, screen + o * vec2f(.72, -.69), 0.0).rgb + textureSampleLevel(world, glassSmp, screen + o * vec2f(-.12, -.10), 0.0).rgb); } let refl = min((0.045 + 0.96 * pow(1.0 - c, 5.0)) * 1.25, 1.0);
   // smears, scratches and the film behind the blade throw a small share of the light off its way: only seen next to something bright
   let grime = textureSampleLevel(glassGrime, glassSmp, t, 0.0); let f = textureLoad(waterField, vec2i(t * vec2f(textureDimensions(waterField))), 0); let age = GU.time - f.g; var film = 0.0;
   if (age < 1.0) { let b = ws_sweep(m); let r = length(b); let which = f32(age > GU.time - GU.turns.x) * 7.0 + floor(GU.turns.y * 3.0) * 0.37; film = gw_streaks(r, atan2(b.x, b.y), which) * exp(-age / (0.11 + 0.22 * grime.b)) * GU.film; }
@@ -88,7 +94,7 @@ fn glass_shade(uv: vec2f, dir: vec3f, screen: vec2f, mirror: vec3f, sun: f32) ->
   if (textureSampleLevel(waterTex, glassSmp, t, 3.0).w > 0.00001) {
     // the lens is sharp far away, the pane is near: every drop is softened over a small disc, its size belongs to the picture, not to the pixels
     let o = max(GU.size.x * GLASS_SOFT, 0.35) / GU.size.xy; let a = screen - o; let b = screen + o; let l = (textureSampleLevel(dropLight, glassSmp, a, 0.0) + textureSampleLevel(dropLight, glassSmp, b, 0.0) + textureSampleLevel(dropLight, glassSmp, vec2f(a.x, b.y), 0.0) + textureSampleLevel(dropLight, glassSmp, vec2f(b.x, a.y), 0.0)) * 0.25;
-    sum = dry * (1.0 - l.a) + l.rgb;
+    sum = mix(dry * (1.0 - l.a) + max(l.rgb, dry * (l.a * drop_clear)), dry, drop_gone);
     if (sun > 0.0) { sum += GU.sunColor * (sun * 0.25 * (textureSampleLevel(dropSun, glassSmp, a, 0.0).r + textureSampleLevel(dropSun, glassSmp, b, 0.0).r + textureSampleLevel(dropSun, glassSmp, vec2f(a.x, b.y), 0.0).r + textureSampleLevel(dropSun, glassSmp, vec2f(b.x, a.y), 0.0).r)); }
   }
   return sum * GLASS_TINT * (1.0 - refl) + mirror * refl;

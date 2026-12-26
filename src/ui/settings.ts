@@ -7,7 +7,7 @@ const KEY = 'trollvei84.settings';
 let own = false;
 export const chosen = () => own;
 /** Parts of the picture that follow the level until somebody wants one otherwise, and the two effects that a level can leave out. */
-const PARTS = ['forest', 'shadows', 'reflections', 'beams', 'contacts', 'occlusion', 'smoothing', 'spray', 'lens', 'focus', 'contactsOn', 'occlusionOn'] as const;
+const PARTS = ['forest', 'shadows', 'reflections', 'beams', 'contacts', 'occlusion', 'smoothing', 'spray', 'rain', 'lens', 'focus', 'contactsOn', 'occlusionOn'] as const;
 /** What the measurement chooses, and what goes with it. */
 const MEASURED: readonly (keyof Settings)[] = ['quality', 'maxPixels', 'renderScale', ...PARTS];
 
@@ -75,11 +75,13 @@ export const ROWS: Row[] = [
   part('focus', 'Depth of field', 'Soft where the lens is not focused: in replays, at the finish and in the view over the hood. Enter switches it on and off.', 'focusOn'),
   part('smoothing', 'Anti-aliasing', 'Smooth edges, and thin stems that stay whole.'),
   part('spray', 'Rain and spray', 'How many drops there are, and how many rivals throw some.'),
+  part('rain', 'New rain', 'Drops near the camera, layers behind them, splashes. Only where the new rain falls; the row above is for the other one.'),
   part('lens', 'Lens and film', 'Low is a simple version for weak graphics cards. All others are the same.'),
   flip(EFFECTS, 'glow', 'Bloom and glare', 'Light that spreads around bright things.'),
   flip(EFFECTS, 'flare', 'Lens flare', 'Star and mirror pictures of lamps and of the sun.'),
   flip(EFFECTS, 'fringes', 'Colour fringes', 'Fine coloured edges near the sides of the picture.'),
   flip(EFFECTS, 'vignette', 'Vignette', 'Darker corners.'),
+  choice(EFFECTS, 'lightning', 'Lightning', [['full', 'Full'], ['soft', 'Soft'], ['off', 'Off']], 'Soft: a slow glow in the clouds, nothing flickers. Off: only the thunder is heard.'),
   scale(EFFECTS, 'motionBlur', 'Motion blur', 0, 1, .1, percent, '100 % is the open shutter of a film camera.'),
   scale(EFFECTS, 'grain', 'Film grain', 0, 1, .1, percent, 'Grain of the film stock.'),
   scale(EFFECTS, 'fov', 'Field of view', 50, 90, 2, v => v + '°', 'How wide the camera sees.'),

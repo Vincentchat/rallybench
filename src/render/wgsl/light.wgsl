@@ -9,7 +9,7 @@ fn soft_read(p: vec3f) -> Soft {
 }
 /** The same place as in ambient_fetch(). */
 fn soft_fetch(sd: vec2f, height: f32) -> Soft {
-  let w = evening(); let z = min(log2(1.0 + max(height - A.h.x, 0.0) * A.h.y) * A.h.z, A.h.w) * A.hs.x + A.hs.y; if (w >= 1) { var s = soft_read(vec3f(evening_uv(sd), z)); s.e *= F.sky; return s; }
+  let w = evening(); let z = min(log2(1.0 + max(height - A.h.x, 0.0) * A.h.y) * A.h.z, A.h.w) * A.hs.x + A.hs.y; if (w >= 1) { var s = soft_read(vec3f(evening_uv(sd), z)); s.e *= F.sky; if (flashing()) { return flash_soft(s); } return s; }
   var s = soft_read(vec3f(volume_uv(sd), z));
   if (F.sun > w) {                                                          // bright clouds around the first sun: on the three sides that look at it
     let d = F.sunDir; let k = 1 - s.g.w * .3333; let v = clamp(s.e.g * (vec3f(k, k, k + s.g.w) + sign(d) * s.g.xyz) * vec3f(5, 5, 2.5), vec3f(0), vec3f(1)); let G = abs(d) * v * v * sqrt(v);
@@ -17,7 +17,7 @@ fn soft_fetch(sd: vec2f, height: f32) -> Soft {
   }
   s.e *= closed_gain() * F.sky;
   if (w > 0) { let q = soft_read(vec3f(evening_uv(sd), z)); s.e = mix(s.e, q.e * F.sky, w); s.g = mix(s.g, q.g, w); s.tint = mix(s.tint, q.tint, w); }
-  return s;
+  if (flashing()) { return flash_soft(s); } return s;
 }
 /** Light from the direction n, without the tint. */
 fn soft_eval(e: vec3f, g: vec4f, n: vec3f) -> vec3f { return e * max(1 + dot(g, vec4f(n, n.z * n.z - .3333)), .15); }
@@ -36,5 +36,6 @@ fn shade(s: Surface, rel: vec3f, a: AmbientCube, sun: f32, mirror: vec3f) -> vec
     c = c * (1 - f) + w * f; direct *= 1 - f; kept = w * f;
     let NoL = dot(n, l); if (sun > 0 && NoL > 0) { let g = e * NoL * s.coat * fresnel1(.02, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NcV, s.coatRough); c += g; direct += g; }
   }
+  if (flashing()) { c += flash_glint(select(s.normal, s.coatNormal, s.coat > 0), v, select(s.rough, s.coatRough, s.coat > 0)) * (flash_open(a.zp.g) * max(s.coat, .3)); }
   kept += s.emit; return c + s.emit;
 }

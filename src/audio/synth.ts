@@ -10,6 +10,7 @@ import { Engine, type Drive } from './engine.ts';
 import { BUS, Road } from './road.ts';
 import { Crash } from './crash.ts';
 import { Bangs } from './bangs.ts';
+import { Thunder } from './thunder.ts';
 import { Space, SRC } from './space.ts';
 import { Kit, type SoundData } from './kit.ts';
 import { C, EV, MADE, STEPS } from './controls.ts';
@@ -40,7 +41,7 @@ class Tones {
 const DEEP = .7;
 
 export class Synth {
-  readonly kit: Kit; readonly engine: Engine; readonly road: Road; readonly space: Space; readonly crash: Crash; readonly bangs = new Bangs(); private sampler: Sampler; private bus: Float32Array[]; private G: Record<string, number>; private tones = new Tones();
+  readonly kit: Kit; readonly engine: Engine; readonly road: Road; readonly space: Space; readonly crash: Crash; readonly bangs = new Bangs(); readonly thunder = new Thunder(); private sampler: Sampler; private bus: Float32Array[]; private G: Record<string, number>; private tones = new Tones();
   // ---- way of the sound in the cabin
   private pipe: Matrix; private room: Matrix; private tin = F(); private bay = F(); private t = F(); private el = F(); private er = F(); private cl = F(); private cr = F(); private engineComp = new Compressor(-28, 2.6, .012, .10, 8); private boxComp = new Compressor(-17, 1.5, .010, .15, 8, 1); private boxEq: Biquad[]; private tail: Matrix; private tailComp = new Compressor(-27, 2, .012, .12, 8);
   // ---- outside, sum, master
@@ -63,6 +64,7 @@ export class Synth {
     for (let k = 0; k < 120; k++) { row[C.rpm] = 3000 + 40 * k; row[C.speed] = 10 + .1 * k; row[C.throttle] = k % 40 < 25 ? 1 : 0; row[C.inside] = k % 30 < 15 ? 1 : 0; this.post(row, k % 10 ? [] : [EV.knock, .6, 0, k & 3, EV.splash, .5, 0, 1], k / 60); for (let b = 0; b < 6; b++) this.render(l, r); }
     // the crash by itself: nothing of it may be left in the filters of the others
     for (let k = 0; k < 160; k++) { if (k % 40 === 0) for (const [type, what] of [[EV.crunch, MADE.tree], [EV.scrape, MADE.stone], [EV.shatter, ID.doorL], [EV.torn, ID.bumperF]]) this.crash.event(type, .8, 0, what); this.crash.frame(this.x); }
+    this.thunder.strike(.8, 0, 600); for (let k = 0; k < 60; k++) this.thunder.frame(); this.thunder.clear();
     this.first = true; this.level = 0; this.age = 1e9; this.queued = 0; for (const q of this.rows) q.t = -1e9; this.clear(true, true); this.limiter.reset(); this.tapeL.fill(0); this.tapeR.fill(0); this.made = this.head = 0; this.speed = 1;
   }
   private clear(cabin: boolean, outside: boolean) {
@@ -108,7 +110,7 @@ export class Synth {
     const goal = x[C.inside]; if (goal > .5 && this.inside === 0) this.clear(true, false); if (goal < .5 && this.inside === 1) this.clear(false, true); const in0 = this.inside, move = FRAME / (.080 * SR), in1 = this.inside = goal > .5 ? Math.min(1, in0 + move) : Math.max(0, in0 - move), cabin = in0 > 0 || in1 > 0, outside = in0 < 1 || in1 < 1; E.cabin = W.cabin = cabin; W.outside = outside;
     // ---- events
     let kept = 0; for (let i = 0; i + 3 < this.queued; i += 4) {
-      const q = this.queue, k = q[i], s = q[i + 1];
+      const q = this.queue, k = q[i], s = q[i + 1]; if (k === EV.thunder) { this.thunder.strike(s, q[i + 2], q[i + 3]); continue; }
       // a backfire waits for its own moment between two pictures
       if (k === EV.backfire) { const late = q[i + 2] - this.clock; if (late >= FRAME / SR && late < .25) { q.copyWithin(kept, i, i + 4); kept += 4; } else (this.bangs.ready ? this.bangs.fire(s, late < .25 ? Math.max(0, late) * SR : 0) : E.backfire(s, late < .25 ? Math.max(0, late) * SR : 0)); continue; }
       if (k === EV.shiftUp || k === EV.shiftDown) E.shift(k === EV.shiftUp); W.event(k, s, q[i + 2], q[i + 3]); this.crash.event(k, s, q[i + 2], q[i + 3]);
@@ -120,7 +122,7 @@ export class Synth {
     }
     E.frame(); const K = this.crash, hurt = K.frame(x), Z = this.bangs, bang = Z.frame(), vol = this.volume, was = this.volWas; for (let i = 0; i < 3; i++) { was[i] = vol[i]; vol[i] += (this.gainOf(i) - vol[i]) * .15; }
     // engine and road step back for a moment when it crashes: e, f; the engine alone for a bang in the exhaust; the crash itself: c, the bang: b
-    const b0 = was[1] * K.duck0, b1 = vol[1] * K.duck1, e0 = b0 * Z.duck0, de = (b1 * Z.duck1 - e0) / FRAME, dz = (b1 - b0) / FRAME, f0 = was[2] * K.duck0, df = (vol[2] * K.duck1 - f0) / FRAME, c0 = was[2], dc = (vol[2] - c0) / FRAME;
+    const rolls = this.thunder.frame(), { duck0: h0, duck1: h1 } = this.thunder, b0 = was[1] * K.duck0 * h0, b1 = vol[1] * K.duck1 * h1, e0 = b0 * Z.duck0, de = (b1 * Z.duck1 - e0) / FRAME, dz = (b1 - b0) / FRAME, f0 = was[2] * K.duck0 * h0, df = (vol[2] * K.duck1 * h1 - f0) / FRAME, c0 = was[2], dc = (vol[2] - c0) / FRAME;
     if (cabin) {
       const { cl, cr, el, er, bay, tin, t } = this, P = this.pipe, Q = this.room; for (let i = 0; i < FRAME; i++) bay[i] = E.shake[i] * G.shake + E.intake[i] * G.intake + B[BUS.clatter][i] * G.clatter + E.gate[i] * G.gate;
       P.feed(0, E.wall); P.feed(1, E.hot); P.feed(3, bay); P.collect(0, tin); for (let i = 0; i < FRAME; i++) tin[i] = tanh(tin[i]); P.feed(2, tin); P.collect(1, el); P.collect(2, er); this.engineComp.run(el, er, FRAME);
@@ -143,6 +145,8 @@ export class Synth {
       const p = this.p1, d = Math.max(1, Math.hypot(p[0], p[1], p[2] - .4)), over = loss(d) - L10, tail = x[C.still] > .5 ? 0 : sst(.2, .9, -p[1] / d) * (1 - sst(10, 25, d)); this.exhaust += (tail - this.exhaust) * (in0 >= 1 || x[C.shot] !== this.shot ? 1 : .012); this.shot = x[C.shot]; const want = db(OUTSIDE.level + over * (over < 0 ? OUTSIDE.close : x[C.still] > .5 ? OUTSIDE.stands : OUTSIDE.far) - OUTSIDE.exhaust * this.exhaust); this.space.run(this.p0, this.p1, x[C.shot], x[C.open], x[C.still] > .5 ? 1.2 : .92, want, ol, or);
       const g0 = Math.cos(Math.PI / 2 * in0), dg = (Math.cos(Math.PI / 2 * in1) - g0) / FRAME; for (let i = 0; i < FRAME; i++) { const g = g0 + dg * i, f = (f0 + df * i) * g, w = cabin && in0 > 0 && in1 > 0 && goal > .5 ? 0 : 1; L[i] += ol[i] * g + (B[BUS.woodL][i] + B[BUS.windL][i] * w) * f; R[i] += or[i] * g + (B[BUS.woodR][i] + B[BUS.windR][i] * w) * f; }
     }
+    // ---- thunder: it comes from everywhere, so it goes straight to the ears; in the cabin what the sheet metal lets through and what is felt in the seat
+    if (rolls) { const T = this.thunder, a0 = Math.cos(Math.PI / 2 * in0), a1 = Math.cos(Math.PI / 2 * in1), n0 = Math.sin(Math.PI / 2 * in0), n1 = Math.sin(Math.PI / 2 * in1); for (let i = 0; i < FRAME; i++) { const u = i / FRAME, v = c0 + dc * i, a = (a0 + (a1 - a0) * u) * v, n = (n0 + (n1 - n0) * u) * v; L[i] += T.left[i] * a + T.inL[i] * n; R[i] += T.right[i] * a + T.inR[i] * n; } }
     // ---- master of the film: rumble out, bass in the middle, glue
     this.hp[0].run(L, L, FRAME); this.hp[1].run(R, R, FRAME); const s = this.t; for (let i = 0; i < FRAME; i++) s[i] = .5 * (L[i] - R[i]); this.low.run(s, s, FRAME); for (let i = 0; i < FRAME; i++) { L[i] -= s[i]; R[i] += s[i]; } this.glue.run(L, R, FRAME);
     // ---- start, pause, a car that was put somewhere else: down in 30 ms, up in 70 ms

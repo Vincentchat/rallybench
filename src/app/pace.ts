@@ -27,25 +27,25 @@ export interface Preset {
   /** levels of contact shadows and ambient occlusion (src/render/near.ts) and of the anti-aliasing (SMOOTH in src/render/renderer.ts), 0 = none */
   contact: number; ao: number; smooth: number;
   /** rain and spray: share of the drops, so many of the other cars throw some; lens and film: 0 = the cheap version */
-  drops: number; sprays: number; film: 0 | 1;
+  drops: number; sprays: number; film: 0 | 1; /** the new rain, level of src/render/downpour.ts */ rain: number;
   /** depth of field: rings of samples in the opening of the lens (src/render/post/focus.ts) */
   focus: number;
 }
 export const PRESETS: Record<Quality, Preset> = {
-  low: { rate: 60, scale: [.5, .75], size: .4, lod: 1.8, mirror: .35, mirrorLod: 2.2, beams: 7, shadowSize: 1024, shadowLod: 1, sharp: 1, contact: 1, ao: 1, smooth: 0, drops: .4, sprays: 1, film: 0, focus: 3 },
-  medium: { rate: 60, scale: [.55, .85], size: .45, lod: 1.3, mirror: .42, mirrorLod: 1.8, beams: 9, shadowSize: 1536, shadowLod: 1, sharp: 1, contact: 1, ao: 1, smooth: 1, drops: .65, sprays: 1, film: 1, focus: 3 },
-  high: { rate: 60, scale: [.6, 1], size: .5, lod: 1, mirror: .5, mirrorLod: 1.5, beams: 12, shadowSize: 2048, shadowLod: 0, sharp: 1, contact: 2, ao: 2, smooth: 2, drops: 1, sprays: 2, film: 1, focus: 4 },
-  very: { rate: 40, scale: [.68, 1], size: .58, lod: .62, mirror: .75, mirrorLod: 1, beams: 22, shadowSize: 2048, shadowLod: 0, sharp: 2, contact: 3, ao: 3, smooth: 3, drops: 1, sprays: 3, film: 1, focus: 5 },
-  ultra: { rate: 24, scale: [.75, 1], size: .65, lod: .4, mirror: 1, mirrorLod: .6, beams: 36, shadowSize: 3072, shadowLod: 0, sharp: 2, contact: 4, ao: 4, smooth: 4, drops: 1, sprays: 3, film: 1, focus: 6 },
+  low: { rate: 60, scale: [.5, .75], size: .4, lod: 1.8, mirror: .35, mirrorLod: 2.2, beams: 7, shadowSize: 1024, shadowLod: 1, sharp: 1, contact: 1, ao: 1, smooth: 0, drops: .4, sprays: 1, film: 0, rain: 0, focus: 3 },
+  medium: { rate: 60, scale: [.55, .85], size: .45, lod: 1.3, mirror: .42, mirrorLod: 1.8, beams: 9, shadowSize: 1536, shadowLod: 1, sharp: 1, contact: 1, ao: 1, smooth: 1, drops: .65, sprays: 1, film: 1, rain: 1, focus: 3 },
+  high: { rate: 60, scale: [.6, 1], size: .5, lod: 1, mirror: .5, mirrorLod: 1.5, beams: 12, shadowSize: 2048, shadowLod: 0, sharp: 1, contact: 2, ao: 2, smooth: 2, drops: 1, sprays: 2, film: 1, rain: 2, focus: 4 },
+  very: { rate: 40, scale: [.68, 1], size: .58, lod: .62, mirror: .75, mirrorLod: 1, beams: 22, shadowSize: 2048, shadowLod: 0, sharp: 2, contact: 3, ao: 3, smooth: 3, drops: 1, sprays: 3, film: 1, rain: 3, focus: 5 },
+  ultra: { rate: 24, scale: [.75, 1], size: .65, lod: .4, mirror: 1, mirrorLod: .6, beams: 36, shadowSize: 3072, shadowLod: 0, sharp: 2, contact: 4, ao: 4, smooth: 4, drops: 1, sprays: 3, film: 1, rain: 4, focus: 6 },
 };
 /** A level says how fine, a switch says whether. Contact shadows and ambient occlusion are the only two that a level leaves out. */
 export const withShade = (on: boolean | null, level: Quality) => on ?? level !== 'low';
 
-type Parts = Pick<Settings, 'quality'> & Partial<Pick<Settings, 'forest' | 'shadows' | 'reflections' | 'beams' | 'contacts' | 'occlusion' | 'smoothing' | 'spray' | 'lens' | 'focus' | 'contactsOn' | 'occlusionOn' | 'beamsOn'>>;
+type Parts = Pick<Settings, 'quality'> & Partial<Pick<Settings, 'forest' | 'shadows' | 'reflections' | 'beams' | 'contacts' | 'occlusion' | 'smoothing' | 'spray' | 'rain' | 'lens' | 'focus' | 'contactsOn' | 'occlusionOn' | 'beamsOn'>>;
 /** The preset of the settings, with the parts that somebody wants finer, coarser or not at all. */
 export function presetOf(s: Parts): Preset {
   const of = (q?: Quality | null) => PRESETS[q ?? s.quality], r = of(s.reflections), c = of(s.shadows), w = of(s.spray);
-  return { ...PRESETS[s.quality], lod: of(s.forest).lod, mirror: r.mirror, mirrorLod: r.mirrorLod, beams: s.beamsOn === false ? 0 : of(s.beams).beams, shadowSize: c.shadowSize, shadowLod: c.shadowLod, sharp: c.sharp, contact: withShade(s.contactsOn ?? null, s.quality) ? of(s.contacts).contact : 0, ao: withShade(s.occlusionOn ?? null, s.quality) ? of(s.occlusion).ao : 0, smooth: of(s.smoothing).smooth, drops: w.drops, sprays: w.sprays, film: of(s.lens).film, focus: of(s.focus).focus };
+  return { ...PRESETS[s.quality], lod: of(s.forest).lod, mirror: r.mirror, mirrorLod: r.mirrorLod, beams: s.beamsOn === false ? 0 : of(s.beams).beams, shadowSize: c.shadowSize, shadowLod: c.shadowLod, sharp: c.sharp, contact: withShade(s.contactsOn ?? null, s.quality) ? of(s.contacts).contact : 0, ao: withShade(s.occlusionOn ?? null, s.quality) ? of(s.occlusion).ao : 0, smooth: of(s.smoothing).smooth, drops: w.drops, sprays: w.sprays, rain: of(s.rain).rain, film: of(s.lens).film, focus: of(s.focus).focus };
 }
 
 /** What a picture costs, milliseconds. */

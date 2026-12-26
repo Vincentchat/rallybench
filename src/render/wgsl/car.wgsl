@@ -1,5 +1,5 @@
 // The car: vertices, light, materials. Needs car_common in front of it.
-struct SetU { prt: array<vec4f, 6>, ind: array<vec4f, 6>, fill: f32, emit: f32, inside: f32, plain: f32, morphFirst: u32, morphCount: u32, morphScale: f32, morphAngles: u32, gripFirst: u32, gripCount: u32, below: f32 }
+struct SetU { prt: array<vec4f, 6>, ind: array<vec4f, 6>, fill: f32, emit: f32, inside: f32, plain: f32, morphFirst: u32, morphCount: u32, morphScale: f32, morphAngles: u32, gripFirst: u32, gripCount: u32, below: f32, /* 1 = cabin, driver, steering wheel; only the storm asks for it. `inside` is never set: the cabin has always been lit like the bodywork */ cabin: f32 }
 @group(2) @binding(0) var tBase: texture_2d<f32>;
 @group(2) @binding(1) var tNrm: texture_2d<f32>;
 @group(2) @binding(2) var tOrm: texture_2d<f32>;
@@ -86,7 +86,13 @@ fn indirect_sun(uv: vec2f) -> vec3f { var s = vec3f(0); for (var k = 0u; k < 8u;
 struct Mat { base: vec3f, coat: f32, n: vec3f, rough: f32, g: vec3f, metal: f32, cavity: f32, r: vec3f }
 fn material(i: CarOut) -> Mat {
   var m: Mat; let b = textureSampleBias(tBase, linearClamp, i.uv, -.5); let q = textureSampleBias(tNrm, linearClamp, i.uv, -.5); let o = textureSampleBias(tOrm, linearClamp, i.uv, -.5); m.base = b.rgb; m.coat = o.r; m.rough = clamp(o.g, .03, 1); m.metal = o.b; m.cavity = q.b;
-  m.g = normalize(i.normal); m.r = m.g; let t = normalize(i.tangent.xyz - m.g * dot(m.g, i.tangent.xyz)); let bt = cross(m.g, t) * i.tangent.w; let k = q.rg * 2 - 1; let z = sqrt(max(1 - dot(k, k), .02)); m.n = normalize(t * k.x + bt * k.y + m.g * z); return m;
+  m.g = normalize(i.normal); m.r = m.g; let t = normalize(i.tangent.xyz - m.g * dot(m.g, i.tangent.xyz)); let bt = cross(m.g, t) * i.tangent.w; let k = q.rg * 2 - 1; let z = sqrt(max(1 - dot(k, k), .02)); m.n = normalize(t * k.x + bt * k.y + m.g * z); if (F.pour.y > 0 && U.inside < .5) { m = rained(m, i); } return m;
+}
+/** The new rain on the bodywork: beads and running drops turn its mirror images, the skin of water makes it smooth, and the spray of the drops lies over it as a grey breath. */
+fn rained(m0: Mat, i: CarOut) -> Mat {
+  var m = m0; let pixel = max(length(dpdx(i.p)), length(dpdy(i.p))) * 1000; let w = car_water(i.p, m.g, pixel); if (m.g.z > -.35) { m.n = normalize(m.n - w.xyz); m.rough = mix(m.rough, min(m.rough, .16), w.w * .8); m.coat = max(m.coat, w.w * .9); }
+  // a dark paint would be black in the dim light of the rain: its own colour is lifted, white hardly
+  m.base = m.base * (1 + 1.3 * F.pour.y * (1 - sat(lum(m.base) * 3))); m.base = mix(m.base, mix(vec3f(.40, .42, .44), min(m.base * 3 + .03, vec3f(.8)), .5), F.pour.y * mix(.15, .21, sat(m.g.z)) + .08 * w.w * F.pour.y); return m;
 }
 /** Light from below for a car that is off its wheels: its light maps know only the ground under a standing one. q: all of the light from there, its share on the right, ahead (first terms of its course round the car). w = how open the point is. */
 fn below_light(q: vec3f) -> vec4f {
@@ -99,8 +105,11 @@ fn car_shade(i: CarOut, m: Mat) -> vec3f {
   var L: Lit; if (U.plain > .5) { L = plain_light(n, m.g, v, m.rough, NoV, m.cavity); } else { L = lobe_light(i.uv, n, m.r, v, m.rough, NoV); } var soft = L.diffuse; let inside = U.inside > .5; let fq = textureSample(tFill, linearClamp, i.uv).rgb; soft += fq * fq * U.fill * C.fill;
   if (U.below > 0 && C.below0.x > 0) { let b = below_light(fq * fq); soft += b.rgb; L.open += b.w; }
   if (C.sun > 0) { soft += indirect_sun(i.uv) * C.sun; }
+  if (U.cabin < .5) { soft *= 1 + 1.1 * F.storm.x; }
+  let bright = flashing(); if (bright) { soft += flash_car(to_world(n), soft, sat(L.open * select(1.0, 1.6, inside))); }
   let r = reflect(-v, n); let hor = sat(1 + 1.2 * dot(r, m.g)); let eb = env_brdf(m.rough, NoV); var mirror: vec3f; let occ = m.cavity * hor * hor;
   if (inside) { mirror = inside_mirror(i.p, r, m.rough) * occ; } else { mirror = outside_mirror(r, m.rough) * occ * sat(L.open * 1.15 + .05); }
+  if (bright) { mirror *= 1 + F.glare.rgb; }
   let film = select(.04 + .65 * (1 - m.coat), .06, inside);                                                      // outside the clear coat gets dull where mud lies on it
   // sharp reflections from the picture of the surroundings, wide ones from the lobes, which know what is hidden from this very point
   let wide = smoothstep(.28, .5, m.rough) * select(.0, 1.0, inside); let F1 = F0 * eb.x + eb.y; kept = mirror * F1 * mix(1, .35, wide); var c = body * soft * mix(1, m.cavity, .6) + mix(mirror * F1, L.spec * F0 * mix(1, m.cavity, .8) + mirror * F1 * .35, wide);
@@ -110,9 +119,11 @@ fn car_shade(i: CarOut, m: Mat) -> vec3f {
       let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); let e = C.sunColor * C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy); direct = e * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); if (m.coat > .01) { let hc = sat(dot(m.g, h)); direct += e * m.coat * fresnel1(.04, sat(dot(v, h))) * ggx(hc, max(dot(m.g, l), .01), NoV, max(film, .1)); } c += direct; }
     }
   }
+  if (bright && !inside) { c += flash_glint(to_world(m.g), normalize(-i.rel), max(film, .22)) * (max(m.coat, .25) * sat(L.open * 1.2)); }
   // the lamps of the car behind, in a race, and the flame at the own exhaust
   if (!inside) { let lamps = m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); c += lamps; kept += lamps; }
-  return c;
+  // below a storm it is much darker in here than out there, and the camera opens up for the road
+  if (U.cabin > .5) { let k = 1 - .74 * F.storm.x * (1 - .85 * sat(F.glare.g * 1.6)); c *= k; kept *= k; } return c;
 }
 /** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. All of another car has the number of that one. */
 fn tag(i: CarOut) -> f32 { if (faded(i.pos.xy)) { discard; } let k = i.id & 255u; return select(select(select(f32(k + 1u) / 64.0, .5, k >= 64u), his_tag(), C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
@@ -137,9 +148,18 @@ fn shade_glass(i: CarOut) -> vec4f {
   let v = normalize(C.cam - i.p); var n = normalize(i.normal); if (dot(n, v) < 0) { n = -n; } let NoV = max(dot(n, v), .02); let t = textureSample(tBase, linearClamp, i.uv); let r = reflect(-v, n);
   if (U.inside > .5) { let f = fresnel1(.04, NoV) * 1.8; var c: vec3f; if (dot(C.cam - C.panoPos, C.cam - C.panoPos) < 1.4) { c = inside_mirror(i.p, r, .04); } else { c = outside_mirror(r, .02); } return vec4f(c * f, sat(f + .08)); }
   let print = ((i.id >> 8u) & 255u) == 1u; let cover = textureSample(tOrm, linearClamp, i.uv).r; let f = fresnel1(.04, NoV) * select(1.8, 1.0, print); let L = lobe_light(i.uv, n, n, v, .6, NoV);
+  if (F.pour.y > 0) { let pixel = max(length(dpdx(i.p)), length(dpdy(i.p))) * 1000; if (!print) { return rained_glass(i, v, n, t.rgb, cover, L, pixel); } }
   var c = t.rgb * L.diffuse * cover + outside_mirror(r, .02 + .5 * cover) * f * sat(L.open * 1.3 + .1);
   if (C.sun > 0) { let l = C.sunDir; let NoL = dot(n, l); if (NoL > 0) { let e = C.sunColor * C.sun * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy); let h = normalize(l + v); c += e * (t.rgb * cover / PI + f * ggx(sat(dot(n, h)), NoL, NoV, .06 + .4 * cover)); } }
   return vec4f(c, 1 - (1 - cover) * (1 - sat(f)) * select(.91, 1.0, print));
+}
+
+/** A pane from outside in the new rain: every drop is a small lens that shows sky and wood, between them runs a thin skin of water, and the glass behind it looks a little milky. */
+fn rained_glass(i: CarOut, v: vec3f, n: vec3f, dirt: vec3f, cover: f32, L: Lit, pixel: f32) -> vec4f {
+  let w = car_water(i.p, n, pixel); let m = normalize(n - w.xyz * 1.6); let NoV = max(dot(m, v), .04); let f = min(fresnel1(.04, NoV) * 1.8, 1.0); let open = sat(L.open * 1.3 + .1);
+  // what a drop bends into the eye comes from above and from the side, soft and pale
+  let lens = outside_mirror(normalize(m + vec3f(0, 0, .35) + w.xyz * .8), .12) * (.52 * w.w * open); let milk = F.pour.y * .21; let mud = cover * (1 - .6 * F.pour.y); let c = dirt * L.diffuse * mud + outside_mirror(reflect(-v, m), .03 + .4 * mud) * f * open + lens + L.diffuse * milk;
+  return vec4f(c, 1 - (1 - mud) * (1 - sat(f)) * .91 * (1 - milk) * (1 - .45 * w.w));
 }
 
 // every kind for one target (world) and for two (cabin and bonnet: colour and movement)

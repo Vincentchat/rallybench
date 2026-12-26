@@ -12,7 +12,7 @@ fn air_lit(p: vec3f, rel: vec3f, height: f32, g: f32, sun: f32) -> vec3f {
 /** Lamps of one car. q = the place in its space, d = the direction in which it is looked at. */
 fn lamps_of(q: vec3f, d: vec3f, lamps: vec4f, burns: u32, g: f32) -> vec3f {
   var c = vec3f(0);
-  if (q.y < -1.7 && q.y > -9 && lamps.z + lamps.w > 0) { for (var k = 0u; k < 2; k++) { if (((burns >> (6 + k)) & 1u) == 0) { continue; } let to = q - vec3f(f32(k) * 1.24 - .62, -1.84, .74); let d2 = dot(to, to) + .45; let back = max(-to.y / sqrt(d2), 0.0); c += vec3f(1, .035, .012) * (((.040 * lamps.w + .10 * lamps.z) * select(1.0, .45, g > .6)) * back * (.3 + .7 * back) * .16 * (1 + dot(to, d) * -.6 / sqrt(d2)) / d2); } }
+  if (q.y < -1.7 && q.y > -9 && lamps.z + lamps.w > 0) { for (var k = 0u; k < 2; k++) { if (((burns >> (6 + k)) & 1u) == 0) { continue; } let to = q - vec3f(f32(k) * 1.24 - .62, -1.84, .74); let d2 = dot(to, to) + .45; let back = max(-to.y / sqrt(d2), 0.0); c += vec3f(1, .035, .012) * (((.040 * lamps.w + .10 * lamps.z) * select(1.0, .45, g > .6)) * back * (.3 + .7 * back) * (.16 - F.pour.y * (.05 + .07 * smoothstep(.15, .45, F.sky))) * (1 + dot(to, d) * -.6 / sqrt(d2)) / d2); } }
   if (q.y > 2.0 && lamps.x + lamps.y > 0) { let on = front_lamps(burns); let to = q - vec3f(clamp(q.x, on.z, on.w), 1.95, .62); let d2 = dot(to, to) + .3; let cone = to.y / sqrt(d2); c += vec3f(1, .86, .66) * ((lamps.x * on.x + 1.5 * lamps.y * on.y) * 5 * exp(-(1 - cone) * 60) / d2); }
   return c;
 }

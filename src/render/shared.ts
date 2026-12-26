@@ -2,6 +2,8 @@
 import frame from './wgsl/frame.wgsl?raw';
 import ends from './wgsl/ends.wgsl?raw';
 import veil from './weather/veil.wgsl?raw';
+import dome from './weather/dome.wgsl?raw';
+import storm from './weather/storm.wgsl?raw';
 import ambient from './wgsl/ambient.wgsl?raw';
 import brdf from './wgsl/brdf.wgsl?raw';
 import surface from './wgsl/surface.wgsl?raw';
@@ -13,6 +15,6 @@ import read from './wgsl/crowd_read.wgsl?raw';
 import { besideAll } from './two';
 
 /** No number of a stage may stand in here: compiling the shaders is the longest work of the start, so all stages share them. What is different comes with the uniforms of the light (AmbientParams, ambient.ts). They know the other cars of a race (two.ts). */
-export const SHARED = [frame, ends, veil, ambient, brdf, surface, sun, light, besideAll(beside, read)].join('\n');
+export const SHARED = [frame, ends, veil, dome, storm, ambient, brdf, surface, sun, light, besideAll(beside, read)].join('\n');
 /** For road, ditch water, props: uses group 1. */
 export const SHARED_GROUND = SHARED + '\n' + around;

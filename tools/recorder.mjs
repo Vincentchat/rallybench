@@ -1,4 +1,4 @@
-// Films of the game: runs in the page after install() of studio.mjs. wind.mjs and rain.mjs use it; mp4.mjs makes the file out of what comes back.
+// Films of the game: runs in the page after install() of studio.mjs. rain.mjs uses it (wind.mjs still has a recorder of its own); mp4.mjs makes the file out of what comes back.
 export const recorder = () => {
   const A = window.__app, S = A.scene, L = window.__look, d = A.gpu.device, W = S.width, H = S.height;
   const b64 = a => { let s = ''; for (let i = 0; i < a.length; i += 0x6000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x6000)); return btoa(s); };

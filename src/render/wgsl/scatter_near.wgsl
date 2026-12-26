@@ -11,6 +11,7 @@ fn scan_color(i: ScanOut) -> vec4f {
   let v = normalize(-i.rel); let NoV = max(dot(n, v), .05); let eb = env_brdf(rough, NoV);
   var o = c * soft_eval(i.e, i.g, n) * own; let g = soft_eval(i.e, i.g, normalize(mix(reflect(-v, n), n, rough * rough))) * ((.034 * eb.x + eb.y) * .8 * own);
   if (F.sun > 0) { let l = F.sunDir; let NoL = dot(n, l); if (NoL > 0) { let h = normalize(l + v); let e = F.sunColor * (F.sun * sun_visible(i.rel, n0, i.pos.xy) * NoL * s.ao * smoothstep(-.1, .15, dot(n0, l))); direct = e * (c / PI + fresnel1(.034, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(rough, .25))); o += direct; } }
+  if (flashing()) { o += flash_glint(n, v, max(rough, .35)) * (.35 * own * flash_open(i.e.g * 2)); }
   return with_shares(o + g, 1);
 }
 
@@ -47,5 +48,6 @@ fn card_light(albedo: vec3f, n: vec3f, i: CardOut, trans: f32, rough: f32, shine
       if (NoL > 0) { let h = normalize(l + v); let t = e * (NoL * mix(1.0, SUN_GLOSS, low) * fresnel1(.034, sat(dot(v, h))) * ggx(sat(dot(n, h) * q), NoL, NoV, max(rough, .3))); g += t; sun_part += lum(t); }
     }
   }
+  if (flashing()) { let o = vis * flash_open(i.e.g * 2); g += flash_glint(select(-n, n, d >= 0), v, max(rough, .35)) * (.35 * o); c += FLASH * (F.flash.w * o * max(-dot(n, F.flash.xyz) * sign(d), 0) * .5) * through; }
   let all = c + g; return vec4f(all, sun_part / max(lum(all), 1e-6));
 }

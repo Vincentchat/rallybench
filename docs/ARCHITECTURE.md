@@ -21,12 +21,12 @@ Stack: TypeScript + WebGPU (WGSL), no engine, no framework. Vite for development
 | --- | --- | --- |
 | `src/core` | device, buffers, textures, packs, the way of all data to the graphics card (`flow.ts`), helpers beside the page (`hands.ts`), math, WGSL includes | renderer |
 | `src/render` | frame graph, all passes, world and cabin shaders | renderer |
-| `src/render/weather` | wind (later rain and storm): how strong it blows at a place, how plants give way, what was chosen in F10 ([weather.md](weather.md)) | renderer |
+| `src/render/weather` | wind, the new rain and the thunderstorm: how strong it blows at a place, how plants give way, how hard it rains and what follows from it, the picture book of the splashes, the clouds of the storm, when and where it flashes, what was chosen in F10 ([weather.md](weather.md)) | renderer |
 | `src/world` | stage data at runtime (`track.ts`), scatter | stage / game |
 | `src/physics` | car physics, engine, gearbox | physics |
 | `src/game` | session, timer, ghost, cameras, input | physics |
-| `src/audio` | engine, tyres, wind, rain, wiper | audio |
-| `src/rain` | water on the windscreen, wiper, rain in the air, spray | rain |
+| `src/audio` | engine, tyres, wind, rain, thunder, wiper | audio |
+| `src/rain` | water on the windscreen, wiper, rain in the air, spray; of the new rain: water that boils on the road (`boil.wgsl`) and runs down the car (`wet_car.wgsl`) | rain |
 | `src/ui` | menu, HUD, loading screen, settings (DOM + CSS) | ui |
 | `src/net` | online races: the referee, the player's end, the words between them, rooms ([race.md](race.md)), voice chat ([voice.md](voice.md)) | race |
 | `pipeline/<part>` | offline scripts that make `public/assets/<part>` from the film scene | per part |

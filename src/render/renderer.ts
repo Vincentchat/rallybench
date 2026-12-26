@@ -6,7 +6,7 @@ import type { Loader } from '../core/loader';
 import { Textures } from '../core/textures';
 import { cross, dot, halton, mat4, norm, type Mat4, type Vec3 } from '../core/math';
 import { burning } from '../damage/parts';
-import { AIR, DEPTH, FRAME_BYTES, HDR, POUR, SUN_BYTES, VIEW_BYTES, depthState, entry, layoutOf, MOVE } from './layouts';
+import { AIR, DEPTH, FRAME_BYTES, HDR, POUR, STORM, SUN_BYTES, VIEW_BYTES, depthState, entry, layoutOf, MOVE } from './layouts';
 import { ViewData } from './view';
 import { Scatter, type ViewOptions } from './scatter';
 import { loadAmbient, type Ambient } from './ambient';
@@ -21,6 +21,7 @@ import { FilmPost, HERO, OUTSIDE, type FilmQuality } from './post/film';
 import { FocusPass } from './post/focus';
 import { SHARED } from './shared';
 import { Gusts } from './weather/gusts';
+import { StormSky } from './weather/storm_sky';
 import type { Stage } from '../world/stages';
 import type { Track } from '../world/track';
 import type { FrameInput, Piece, StageSet, ViewTarget, WorldPart, WorldView } from './parts';
@@ -63,6 +64,8 @@ export class Renderer {
   readonly behind: ((enc: GPUCommandEncoder, i: FrameInput, picture: GPUTexture) => void)[] = [];
   /** the new wind: how strongly it blows where; how far the plants have moved since the last picture, null while it does not blow */
   readonly gusts: Gusts; private ways: GPUTexture | null = null; private readonly plant: WorldPart; private movedFor: GPUBindGroup | null = null;
+  /** the clouds of the thunderstorm; what takes the place of the sky of the stage while there is one, null = nothing */
+  readonly storm: StormSky; private clouds: GPUTexture | null = null;
   /** group 1 of the ground shaders */
   readonly aroundLayout: GPUBindGroupLayout; readonly aroundNone: GPUBindGroup;
 
@@ -71,7 +74,7 @@ export class Renderer {
 
   constructor(readonly gpu: Gpu) {
     const d = gpu.device, { tex, smp, uni } = entry; this.textures = new Textures(gpu); this.timer = new Timer(gpu);
-    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15), tex(16), tex(17), tex(18, 'float', '2d', 1 | 4)]); this.gusts = new Gusts(gpu); this.crowd = new Crowd(gpu); this.near = new Near(this); this.focus = new FocusPass(d);
+    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15), tex(16), tex(17), tex(18, 'float', '2d', 1 | 4)]); this.gusts = new Gusts(gpu); this.storm = new StormSky(gpu); this.crowd = new Crowd(gpu); this.near = new Near(this); this.focus = new FocusPass(d);
     this.frameBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame' }); this.viewBuf = d.createBuffer({ size: VIEW_BYTES * SLOTS, usage: 72, label: 'views' }); this.sunBuf = d.createBuffer({ size: SUN_BYTES, usage: 72, label: 'sun' });
     this.samplers = [d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }), d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }), d.createSampler({ compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' })];
     this.noise = d.createTexture({ size: [NOISE, NOISE], format: 'rgba8unorm', usage: 6, label: 'blue noise' }); this.sunMap = target(d, { w: 16, h: 16, layers: 2, format: DEPTH, label: 'sun map' });
@@ -116,7 +119,7 @@ export class Renderer {
   models(o: Partial<Models>) { const was = this.nearby.key; this.nearby.models = { ...this.nearby.models, ...o }; if (this.nearby.key !== was) this.scatter.choose(); }
   bindFrame() { this.group = this.frameGroup('frame', this.frameBuf); this.bare = this.frameGroup('frame without the maps of the others', this.frameBuf, false); for (const o of this.cars) o.frame = this.frameGroup(`frame, car ${o.id + 2}`, o.buffer); }
   private frameGroup(label: string, buffer: GPUBuffer, maps = true): GPUBindGroup {
-    const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {}); return this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }, { binding: 16, resource: v(maps ? this.crowd.lamps : this.white) }, { binding: 17, resource: v(maps ? this.crowd.shade : this.white) }, { binding: 18, resource: v(this.gusts.field) }] });
+    const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {}); return this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(this.clouds ?? a.sky) }, { binding: 14, resource: v(a.ground) }, { binding: 16, resource: v(maps ? this.crowd.lamps : this.white) }, { binding: 17, resource: v(maps ? this.crowd.shade : this.white) }, { binding: 18, resource: v(this.gusts.field) }] });
   }
 
   resize(o: RenderOptions) {
@@ -129,12 +132,14 @@ export class Renderer {
 
   /** Uniforms of the frame and of the main view. */
   prepare(i: FrameInput) {
-    this.input = i; if (i.models && i.models !== this.chosen) { this.chosen = i.models; this.models(i.models); } if (i.cut) this.reset = true; this.meet(i);
+    this.input = i; if (i.models && i.models !== this.chosen) { this.chosen = i.models; this.models(i.models); } if (i.cut) this.reset = true; this.heaven(i); this.meet(i);
     const f = this.frameData, q = this.gpu.queue, n = this.frame++, j = n % this.smoothing[this.smooth][0] + 1, jx = halton(j, 2) - .5, jy = halton(j, 3) - .5, c = i.car;
     f.set([...i.sunDir, i.sun, ...i.sunColor, i.sky, c[12], c[13], c[14], i.time, c[0], c[1], c[2], i.rain, c[4], c[5], c[6], 1, c[8], c[9], c[10], i.fog, ...i.road, ...i.wind, 0, i.sd[0], i.sd[1], i.speed, i.dt, i.lamps?.head ?? 0, i.lamps?.aux ?? 0, (i.state?.brake ?? 0) > .04 ? 1 : 0, i.lamps?.tail ?? 0]); this.frameU32[31] = n; this.list(i, f, this.frameU32);
     const v = this.main.data; for (const p of this.parts) p.prepare?.(i); v.set(i.camera, { tanX: i.tanX, tanY: i.tanY, near: i.near ?? .08 }, this.rw, this.rh, jx, jy, 0, i.lodScale); if (v.jumped) this.reset = true; this.writeView(this.main.slot);
     if (this.ambient.haze !== (i.haze ?? .8)) { this.ambient.haze = i.haze ?? .8; q.writeBuffer(this.ambient.params, 7 * 16 + 12, new Float32Array([this.ambient.haze])); }
   }
+  /** The clouds of a storm come and go. Until they are ready for the first time the sky stays as it is. */
+  private heaven(i: FrameInput) { const s = i.storm, S = this.storm, map = s && S.on(s) ? S.map : null; if (s && map) S.step(s); if (map === this.clouds) return; this.clouds = map; this.bindFrame(); this.reset = true; }
   /** Which other cars are in this picture, and which of them have a sharp shadow. */
   private meet(i: FrameInput) {
     const C = this.cars, N = this.nearest; for (const o of C) { o.was = o.seen; o.seen = false; }
@@ -143,7 +148,7 @@ export class Renderer {
   }
   /** The own car and the list of the others for the shaders of the world, then for each of the others the whole once more in which that one is "the car". */
   private list(i: FrameInput, f: Float32Array, u: Uint32Array) {
-    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); if (i.air) f.set(i.air.frame, AIR); if (i.pour) f.set(i.pour.frame, POUR); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
+    const F = this.flames, L = this.others; F.step(i); f.fill(0, 40); u[41] = L.reduce((n, o) => Math.max(n, o.id + 1), 0); u[43] = burning(i.damage); f[44] = F.light; f[45] = F.place; f[46] = 1; this.crowd.place(i, f, L.length > 0); if (i.air) f.set(i.air.frame, AIR); if (i.pour) f.set(i.pour.frame, POUR); if (i.storm && this.clouds) f.set(i.storm.frame, STORM); for (const o of L) o.list(f, u); this.gpu.queue.writeBuffer(this.frameBuf, 0, f); for (const o of L) o.write(f, u);
   }
   /** Finished picture as background of a pass that has a depth buffer; alpha 0 = world. */
   blitInto(p: GPURenderPassEncoder, src: GPUTextureView, offsets: number[]) { p.setPipeline(this.blitPipe); p.setBindGroup(0, this.group, offsets); p.setBindGroup(1, this.pictureGroup(src)); p.draw(3); }
@@ -187,7 +192,7 @@ export class Renderer {
   private follow(on: boolean) { const o = this.ways; if (on ? o && o.width === this.rw && o.height === this.rh : !o) return; o?.destroy(); this.ways = on ? target(this.gpu.device, { w: this.rw, h: this.rh, format: HDR, label: 'ways of the plants' }) : null; this.groups.delete('taa0'); this.groups.delete('taa1'); }
   /** The world layer up to the finished, blurred picture in t.world. */
   world(enc: GPUCommandEncoder, i: FrameInput) {
-    if (i.air) this.gusts.encode(enc, i.air, this.timer); this.follow(!!i.air && this.scatter.instances > 0 && this.scatter.movers);
+    if (i.storm && this.clouds) this.storm.encode(enc, i.storm, this.timer); if (i.air) this.gusts.encode(enc, i.air, this.timer); this.follow(!!i.air && this.scatter.instances > 0 && this.scatter.movers);
     const t = this.t, view = this.main.data, v = (x: GPUTexture, m = 0) => x.createView({ baseMipLevel: m, mipLevelCount: 1 }); this.crowd.encode(enc, this.bare, this.frameU32[41], l => this.timer.pass(l)); this.car.encodeShadow(enc, i); for (const f of this.before) f(enc, i); this.car.encodeMask(enc, i);
     this.encodeView(enc, this.main, v(t.color), v(t.depth));
     const N = this.near; N.encode(enc, i); for (const f of this.air) f(enc, i); const more = [this.shaft ?? this.white, N.darkness, N.openness]; if (more.some((x, k) => x !== this.fogBound[k])) { this.groups.delete('fog'); this.fogBound = more; }

@@ -30,22 +30,35 @@ export interface Rain {
   /** big slow drops below trees and from the edges of the car; what the wheels throw up */
   readonly drips: number; readonly spray: number;
 }
-export interface Weathers { wind: Wind; rain: Rain }
+export interface Storm {
+  /** now = no thunderstorm, as it has always been; new = the storm of all numbers below. It comes with the rain, whichever of the two that is */
+  readonly style: Style;
+  /** all of them: 1 = as chosen, 0 = none of it. How much darker the day gets; how fast the clouds run; rain that hangs from far clouds; light below the clouds at the horizon */
+  readonly dark: number; readonly clouds: number; readonly shafts: number; readonly gap: number;
+  /** flashes a minute; how bright; share of them that show a bolt, 0 … 1 */
+  readonly often: number; readonly flash: number; readonly bolts: number;
+  /** loudness of the thunder; leaves and twigs in the air; water that gusts drive over the road */
+  readonly thunder: number; readonly leaves: number; readonly gusts: number;
+}
+export interface Weathers { wind: Wind; rain: Rain; storm: Storm }
 
 export const WIND: Wind = { style: 'now', speed: 5, to: 70, gusts: 1, length: 40, pause: 6, lean: 1, trees: 1, branches: 1, leaves: 1 };
 export const RAIN: Rain = { style: 'now', amount: 50, size: 1, drops: 1, sheets: 1, veil: 1, dark: 1, curtains: 1, splashes: 1, splash: 1, life: 1, rings: 1, water: 1, mist: 1, drips: 1, spray: 1 };
+export const STORM: Storm = { style: 'now', dark: 1, clouds: 1, shafts: 1, gap: 1, often: 8, flash: 1, bolts: .5, thunder: 1, leaves: 1, gusts: 1 };
 
-export type SavedWeathers = { wind?: Partial<Wind>; rain?: Partial<Rain> };
-export const read = (q: SavedWeathers): Weathers => ({ wind: { ...WIND, ...q.wind }, rain: { ...RAIN, ...q.rain } });
+export type SavedWeathers = { wind?: Partial<Wind>; rain?: Partial<Rain>; storm?: Partial<Storm> };
+export const read = (q: SavedWeathers): Weathers => ({ wind: { ...WIND, ...q.wind }, rain: { ...RAIN, ...q.rain }, storm: { ...STORM, ...q.storm } });
 /** As it goes into the file: only what differs from the numbers above. */
 export function write(w: Weathers): SavedWeathers {
-  const less = (o: any, base: any) => Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== base[k]).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(3)) : v])), out: any = { wind: less(w.wind, WIND), rain: less(w.rain, RAIN) };
+  const less = (o: any, base: any) => Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== base[k]).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(3)) : v])), out: any = { wind: less(w.wind, WIND), rain: less(w.rain, RAIN), storm: less(w.storm, STORM) };
   for (const k in out) if (!Object.keys(out[k]).length) delete out[k]; return out;
 }
 
 /** What the game shows now. The menu changes it. */
 export const WEATHER: Weathers = read(saved as SavedWeathers);
 export const WEATHER_SAVED: Readonly<Weathers> = read(saved as SavedWeathers);
+/** What belongs together in the weather "Thunderstorm" of the menu (src/game/stage.ts): a gale, a cloudburst, and the storm above them. Whoever has chosen a new wind or a new rain in F10 gets those numbers instead. */
+export const THUNDERSTORM: Readonly<Weathers> = { wind: { ...WEATHER.wind, style: 'new', speed: 17 }, rain: { ...WEATHER.rain, style: 'new', amount: 100 }, storm: { ...WEATHER.storm, style: 'new' } };
 export const keepWeather = () => { Object.assign(WEATHER_SAVED, read(structuredClone(write(WEATHER)))); };
 export const putWeatherBack = () => { Object.assign(WEATHER, read(structuredClone(write(WEATHER_SAVED)))); };
 export const weatherUnsaved = () => JSON.stringify(write(WEATHER)) !== JSON.stringify(write(WEATHER_SAVED));
@@ -57,4 +70,8 @@ export function windOf(word: string | null): Partial<Wind> | null {
 /** downpour=now, downpour=new, or an amount in mm an hour, which means the new one. (rain= is something else: how much of it falls on this stage, 0 … 1.) */
 export function rainOf(word: string | null): Partial<Rain> | null {
   if (word === 'now' || word === 'new') return { style: word }; const v = word ? Number(word) : NaN; return Number.isFinite(v) && v >= 0 && v <= 100 ? { style: 'new', amount: v } : null;
+}
+/** storm=now, storm=new, or flashes a minute, which means the new one. */
+export function stormOf(word: string | null): Partial<Storm> | null {
+  if (word === 'now' || word === 'new') return { style: word }; const v = word ? Number(word) : NaN; return Number.isFinite(v) && v >= 0 && v <= 12 ? { style: 'new', often: v } : null;
 }

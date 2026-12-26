@@ -28,6 +28,13 @@ struct Frame {
   veil: vec4f,                          // how much light the falling rain takes away on a metre, how uneven it is from place to place, share of the sky that it hides, mist of tiny drops on the road (its thickness from above)
   drape: vec4f,                         // way of the curtains of rain since the start, m; clock of the running water, s; waves on it
   flood: vec4f,                         // more water on the road, mm; rings in it; roughness of the water between them; foam
+  storm: vec4f,                         // the thunderstorm (src/render/weather/storm.ts): how much of it is here, 0 = none; how far the older picture of the clouds has turned into the newer one; which of the three they are
+  flow: vec4f,                          // how far the clouds have come since each of the two was made, m
+  scud: vec4f,                          // way of the low torn clouds, m; light below the clouds at the horizon; where they run to, radians from north
+  flash: vec4f,                         // a flash: direction to its light, how strong that is on whatever looks at it
+  glare: vec4f,                         // what it adds to the light from everywhere, as a share of that; how bright it is in the clouds
+  bolt: vec4f,                          // the bolt: its direction, radians from north; height of its upper end, radians; brightness of its main line, of its branches
+  light: vec4f,                         // a second, small glow of the same flash elsewhere in the clouds: radians from north; how wide the clouds glow around the flash, radians; height of the second one, radians; its brightness
 }
 /** Another car: its place and axes; show = how clearly it can be seen, 0..1, 0 = nobody is here. */
 struct OtherCar { pos: vec3f, show: f32, x: vec3f, burns: u32, y: vec3f, flame: f32, z: vec3f, place: f32, lamps: vec4f }

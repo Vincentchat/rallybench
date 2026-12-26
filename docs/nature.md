@@ -1,6 +1,6 @@
 # The land beside the road: what to do
 
-Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs, and the new wind of step 6, which waits for Vincent's yes. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**.
+Written on 25 December 2026. Two computers work on it, see [who does what](#which-computer-does-what). This is the detailed part of the [photorealism plan](photoreal.md). **Built so far: step 5**, the four repairs, the new wind of step 6 (Vincent said yes on 25 December 2026), the new rain of step 7 (yes on 26 December 2026) and the thunderstorm of step 9, which waits for Vincent's eye. New wind and new rain are off until they are made the default; the storm is a weather of its own in the menu. Everything else is a plan. Wind, rain and storm have a page of their own: **[weather.md](weather.md)**.
 
 **Start here:** on the other computer [what it needs and how we work](#for-the-other-computer), then wind and rain in [weather.md](weather.md), with a [prompt to start with](weather.md#prompt-to-start-with).
 
@@ -18,7 +18,7 @@ Written on 25 December 2026. Two computers work on it, see [who does what](#whic
 | | Steps | Why |
 | --- | --- | --- |
 | **First PC** (Fab library, Unreal 5.9, Blender 5.3) | 5 repairs (**done**), 8 summer, later 10 and 11 | needs models from Fab |
-| **Other computer** | **next:** 6 wind, 7 rain, then 9 thunderstorm | needs no Megascans, only shaders and one small simulation in Blender |
+| **Other computer** | 6 wind, 7 rain, 9 thunderstorm: all three are built | needs no Megascans, only shaders and one small simulation in Blender |
 
 Step 5 is in `main`, so the other computer begins there. Steps 6 and 8b both change `place()` in `scatter.wgsl`. If both computers work at the same time, each gets a branch of its own, and the first one that is done goes into `main` before the other goes on.
 
@@ -28,14 +28,14 @@ Step 5 is in `main`, so the other computer begins there. Steps 6 and 8b both cha
 | --- | --- | --- | --- |
 | 5 | **Four repairs** in today's look: stones, logs, leaves, ferns. **Built**, see [below](#what-was-built) | free scans (CC0), a leaf material with textures | each of the four holds beside a photo in the free camera; nothing else has changed |
 | 6 | **Wind**, and the page *Weather* in F10 | shader | [weather.md](weather.md#6-wind) |
-| 7 | **Rain**, up to a cloudburst | shader, one small simulation in Blender | [weather.md](weather.md#7-rain) |
+| 7 | **Rain**, up to a cloudburst | shader (built without Blender) | [weather.md](weather.md#7-rain) |
 | 8 | **A second theme: summer** | | |
 | 8a | 50 m of Granlia with new models, a reference in Cycles | Blender, Unreal for some trees | game, Cycles and difference on one sheet |
 | 8b | Shade inside the grass | shader, one small map per stage | bright to dark in near grass at least 50 : 1 in the sun (today 21, his 79) |
 | 8c | Dense meadow, and ground that looks like grass from afar | builder, shader | no bare ground up to 60 m in the camera `grass`, no visible edge behind that |
 | 8d | One palette for all plants | data, a bake | grass has a hue of 70 to 90° (today 48 to 56°) |
 | 8e | Sky from a photo, daylight, tone | a sky, a bake | the day looks as real as the evening |
-| 9 | **Thunderstorm**, the top level: huge dark sky, lightning, thunder | 6, 7, a sky of its own, sounds of thunder | [weather.md](weather.md#9-storm) |
+| 9 | **Thunderstorm**, the top level: huge dark sky, lightning, thunder. **Built**, waits for Vincent's eye | 6, 7, a sky of its own | [weather.md](weather.md#9-storm) |
 | 10 | **Wide view**: forest on far hills | builder, shader | a stage with an open valley, nothing pops |
 | 11 | **Everywhere**: the theme on all stages, softer changes of the trees | time for bakes | all stages pass their tests |
 

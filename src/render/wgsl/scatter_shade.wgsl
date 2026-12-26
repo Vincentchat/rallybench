@@ -33,6 +33,7 @@ fn leaf_light(albedo: vec3f, n: vec3f, rel: vec3f, sd: vec2f, height: f32, vis: 
       if (NoL > 0) { let h = normalize(l + v); let t = e * (NoL * mix(1.0, SUN_GLOSS, low) * fresnel1(.034, sat(dot(v, h))) * ggx(sat(dot(n, h) * q), NoL, NoV, max(rough, .3))); g += t; sun_part += lum(t); }
     }
   }
+  if (flashing()) { let w = FLASH * (F.flash.w * vis * flash_open(s.e.g * 2)); g += flash_glint(select(-n, n, d >= 0), v, max(rough, .35)) * (.35 * vis * flash_open(s.e.g * 2)); c += w * through * (max(-dot(n, F.flash.xyz) * sign(d), 0) * .5); }       // a flash of the thunderstorm shines through leaves and glints on them
   let all = c + g; return vec4f(all, sun_part / max(lum(all), 1e-6));
 }
 

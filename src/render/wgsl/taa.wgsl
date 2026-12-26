@@ -38,6 +38,11 @@ fn way_of(p: vec2i, z: f32) -> vec3f { if (P.blown > 0) { let w = textureLoad(wa
 fn before(rel: vec3f, way: vec3f) -> vec3f { let c = V.prevViewProj * vec4f(rel + V.camStep - way, 1); return vec3f(vec2f(c.x, -c.y) / max(c.w, 1e-4) * .5 + .5, c.w); }
 fn guide_at(uv: vec2f) -> vec4f { return textureLoad(guide, clamp(vec2i(uv * P.outSize), vec2i(0), vec2i(P.outSize) - 1), 0); }
 
+/** The new rain: water that boils and runs on the ground is another one in every picture, a long memory would iron it flat. Share of the new picture on what lies level near the camera; z = depth of this pixel, of the one to the right, of the one below. */
+fn boiling(p: vec2i, size: vec2f, z: f32, zx: f32, zy: f32) -> f32 {
+  if (min(z, min(zx, zy)) <= 0) { return 0; } let q = (vec2f(p) + .5) / size; let a = rel_from_depth(q, z); let l = length(a); if (l > 40) { return 0; } let n = cross(rel_from_depth(q + vec2f(1 / size.x, 0), zx) - a, rel_from_depth(q + vec2f(0, 1 / size.y), zy) - a);
+  return .46 * F.pour.y * smoothstep(.90, .97, abs(n.z) / max(length(n), 1e-9)) * smoothstep(40.0, 14.0, l);
+}
 @fragment fn taa(i: FsOut) -> Out {
   let size = V.size.xy; let at = (i.uv + V.jitter.xy) * size; let base = vec2i(floor(at)); let hi = vec2i(size) - 1;
   var sum = vec3f(0); var ws = 0.0; var m1 = vec3f(0); var m2 = vec3f(0); var n = 0.0; var zn = -1.0; var zp = base; var kind = 0.0; var lo = vec3f(1e9); var up = vec3f(-1e9); var zf = 9.0; var fp = base; var soft = 0.0; var softs = 0.0; var zs: array<f32, 9>;
@@ -77,7 +82,7 @@ fn guide_at(uv: vec2f) -> vec4f { return textureLoad(guide, clamp(vec2i(uv * P.o
       // Where near and far move differently, what was here a moment ago has gone somewhere else, unless the thing itself is thin and where it should be.
       var strict = 0.0; if (still && zf < zn * .98) { let far = i.uv - before(rel_from_depth(quv, max(zf, 1e-7)), way_of(fp, zf)).xy; let z1 = V.prevViewProj * vec4f(prev, 1); let same = near < 3.5 && abs(abs(g0.w) * z1.w - zn * c0.w) < zn * c0.w * .03; strict = smoothstep(.15, .4, length((far - step) * P.outSize)) * (1 - max(tracked, select(0.0, 1.0, same))); }
       let relax = P.relax * smoothstep(.5, 1.2, score) * amp * slow * (1 - strict); let more = vec3f(relax, relax * .25, relax * .25); let g = mix(1.35, 1.0, sat(px / 24)); var q = ycc(squash(max(old.rgb / old.a, vec3f(0)))); if (tracked > 0 || relax > 1e-4) { q = no_rims(q, back); } let e = max(dev * g, vec3f(1e-4)) + more; let r = (q - mean) / e; let k = max(abs(r.x), max(abs(r.y), abs(r.z))); h = select(q, mean + (q - mean) / k, k > 1); h = clamp(h, lo - more, up + more); h = mix(h, q, tracked * P.track * slow * select(smoothstep(.5, 1.2, score), 1.0, mine));
-      a = mix(P.weight, max(P.weight, P.moving), sat(px / P.fast)); if (swept) { a = max(a, .2); }                       // what the wind moves gets soft from being read again and again
+      a = mix(P.weight, max(P.weight, P.moving), sat(px / P.fast)); if (F.pour.w > 0 && still) { a = max(a, boiling(base, size, zs[4], zs[5], zs[7])); } if (swept) { a = max(a, .2); }                       // what the wind moves gets soft from being read again and again
     }
   }
   o.motion = vec4f(i.uv - select(i.uv - step, back, tracked > 0), away, select(kind, .5, tracked > 0 && own && kind > .75)); o.guide = vec4f(light, select(score + select(0.0, 32.0, swept), -1 - score, own), max(amp, 1e-6) * turn, keepZ);

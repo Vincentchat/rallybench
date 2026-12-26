@@ -1,6 +1,6 @@
 # Photorealism: plan and hand-over
 
-**Steps 1 to 5 are built** (25 December 2026). Steps 6 to 11 are next, wind and rain first: **[nature.md](nature.md)** (repairs, a second theme, where models come from) and **[weather.md](weather.md)** (wind, rain, storm).
+**Steps 1 to 7 and 9 are built** (26 December 2026): wind, rain and thunderstorm came last. The others are next: **[nature.md](nature.md)** (repairs, a second theme, where models come from) and **[weather.md](weather.md)** (wind, rain, storm).
 
 Numbers marked **measured** come from one PC: RTX 2070 8 GB, driver 560.94, 1920 x 1080 at 60 Hz. Everything else names its source.
 

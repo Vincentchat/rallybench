@@ -13,14 +13,14 @@ export const SPLITS = FIRST.splits;
 // ---------------------------------------------------------------- weather
 const RAD = Math.PI / 180;
 export const newWeather = (): Weather => ({ rain: .8, sun: 0, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, fog: 1, sky: 1 });
-export function weatherAt(s: number, o: Weather, stage: Stage = FIRST) { s = inRound(stage, s); const late = s > stage.late, w = stage.weather, L = lightOf(stage.light); o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (L ? L.azimuth : late ? -76.5 : -41) * RAD; o.sunElevation = (L ? L.elevation : late ? 6.9 : 9) * RAD; o.haze = undefined; }
+export function weatherAt(s: number, o: Weather, stage: Stage = FIRST) { s = inRound(stage, s); const late = s > stage.late, w = stage.weather, L = lightOf(stage.light); o.sun = curve(w.sun, s); o.rain = curve(w.rain, s); o.fog = curve(w.fog, s); o.sky = curve(w.sky, s); o.sunAzimuth = (L ? L.azimuth : late ? -76.5 : -41) * RAD; o.sunElevation = (L ? L.elevation : late ? 6.9 : 9) * RAD; o.haze = undefined; o.storm = undefined; }
 
 /** Another weather than that of the stage. Only for the eyes and ears: the road is as wet as it was made, and nobody is faster or slower. sun 1 = the whole sun of the light it is shown in: the evening, or a light set (lights.ts). Names for the menu. */
-export type Sky = 'stage' | 'clear' | 'clear2' | 'clear3' | 'clouds' | 'rain' | 'fog';
+export type Sky = 'stage' | 'clear' | 'clear2' | 'clear3' | 'clouds' | 'rain' | 'fog' | 'thunder';
 const CLEAR = { rain: 0, sun: 1, fog: .85 };
 /** `only`: the same sun from start to finish, on a stage that has two of them (0 = the first, 1 = the late one). No other stage offers these. */
 export const SKIES: Readonly<Record<Sky, { name: string; is: Partial<Weather> | null; only?: 0 | 1 }>> = {
-  stage: { name: 'Changing', is: null }, clear: { name: 'Clear', is: CLEAR }, clear2: { name: 'Clear v2', is: { ...CLEAR, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, haze: .8 }, only: 0 }, clear3: { name: 'Clear v3', is: { ...CLEAR, sunAzimuth: -76.5 * RAD, sunElevation: 6.9 * RAD }, only: 1 }, clouds: { name: 'Clouds', is: { rain: 0, sun: 0, fog: 1 } }, rain: { name: 'Rain', is: { rain: .95, sun: 0, fog: 1.25 } }, fog: { name: 'Fog', is: { rain: .08, sun: 0, fog: 2.6 } },
+  stage: { name: 'Changing', is: null }, clear: { name: 'Clear', is: CLEAR }, clear2: { name: 'Clear v2', is: { ...CLEAR, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, haze: .8 }, only: 0 }, clear3: { name: 'Clear v3', is: { ...CLEAR, sunAzimuth: -76.5 * RAD, sunElevation: 6.9 * RAD }, only: 1 }, clouds: { name: 'Clouds', is: { rain: 0, sun: 0, fog: 1 } }, rain: { name: 'Rain', is: { rain: .95, sun: 0, fog: 1.25 } }, fog: { name: 'Fog', is: { rain: .08, sun: 0, fog: 2.6 } }, thunder: { name: 'Thunderstorm', is: { rain: 1, sun: 0, fog: 1.25, storm: 1 } },
 };
 /** The sun changes its place on the way (Stage.late). */
 const twoSuns = (q: Stage) => !q.light && q.late > 0;

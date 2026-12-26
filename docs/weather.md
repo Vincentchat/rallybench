@@ -1,6 +1,6 @@
 # Wind, rain, storm: what to do
 
-Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026. **Built since then: the page *Weather* and the [new wind](#what-was-built).** Both wait for Vincent's eye; rain and storm are not begun. This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)). What that computer needs, and how we work: [nature.md](nature.md#for-the-other-computer). The places in the code were checked again the same evening, after step 5.
+Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December 2026. **Built since then: the page *Weather*, the [new wind](#what-was-built) and the [new rain](#what-was-built-1) (Vincent has looked at both and said yes, the rain on 26 December 2026) and the [thunderstorm](#what-was-built-2), which waits for Vincent's eye.** This is the work for the **other computer**: it needs no Megascans ([who does what](nature.md#which-computer-does-what)). What that computer needs, and how we work: [nature.md](nature.md#for-the-other-computer). The places in the code were checked again the same evening, after step 5.
 
 **Order:** the page *Weather* in F10, then wind. Vincent looks at it. Then rain. Then the thunderstorm, the top level; it gets a sky of its own and does not wait for step 8.
 
@@ -12,7 +12,7 @@ Steps 6, 7 and 9 of [nature.md](nature.md#order-of-work). Written on 25 December
 
 ## The page *Weather* in F10
 
-**Built** (`src/dev/weather.ts`), how to use it: [app.md](app.md#the-f10-menu). *Wind* is complete, with *Gale* (18 m/s) among the ready-made ones. *Rain* and *Storm* are tabs that say what is missing; their rows come with steps 7 and 9, and so does `downpour=` in the address. The key to compare is F9.
+**Built** (`src/dev/weather.ts`), how to use it: [app.md](app.md#the-f10-menu). *Wind* is complete, with *Gale* (18 m/s) among the ready-made ones, and so is *Rain*, with *Heavy* (25 mm/h) between rain and pouring, a switch that lets it rain on a dry stage, and one that shows one layer alone. *Storm* is complete too: ten sliders, *One flash now*, and the ready-made weather *Thunderstorm*, which sets wind, rain and storm together. The key to compare is F9.
 
 It comes first, because everything else is judged with it. A third tab beside *Driving* and *Post effects* (`src/dev/weather.ts`, built from the parts in `kit.ts`; one more entry in `pages` of `panel.ts`). F10 stops a drive; beside the free camera (F8) the page has to show wind and rain **moving**, although the game stands still.
 
@@ -21,7 +21,7 @@ It comes first, because everything else is judged with it. A third tab beside *D
 | Ready-made | Now · Breeze · Windy · Drizzle · Rain · Pouring · Cloudburst · Thunderstorm |
 | Wind | **Style: now / new** · speed 0 to 30 m/s · direction 0 to 360° · strength of gusts · length of gusts 10 to 80 m · pause between gusts · how far grass lies down · swing of trees · branches · flutter of leaves · button *One gust now* |
 | Rain | **Style: now / new** · amount 0 to 100 mm/h (50 = pouring, 100 = cloudburst, the strongest there is) · size of drops · near drops · sheets of rain · veil far away · splashes: number, size, life · rings in puddles · water on the road · drips from trees · spray of the cars |
-| Storm | darkness of the sky · speed of the low clouds · shafts of rain · gap at the horizon · flashes a minute · strength of a flash · how many show a bolt · button *One flash now*. Comes with step 9 |
+| Storm | darkness of the sky · speed of the low clouds · shafts of rain · gap at the horizon · flashes a minute · strength of a flash · how many show a bolt · loudness of the thunder · leaves in the air · water that gusts blow over the road · button *One flash now* |
 | Look at one part | every line of the rain can be shown alone |
 | Compare | hold a key: old style, let go: new style, at the same place and moment |
 | Files | *Copy*, *Reset*, *Save to game* → `src/render/weather/tuned.json`, as with the post effects |
@@ -64,7 +64,7 @@ Files: `src/render/weather`. `wind.ts` how strong it blows (processor), `gusts.w
 * **Films:** `node tools/wind.mjs video` makes ten seconds at 60 pictures a second with a gust after two, and a sheet that shows which way every point moves. Judge movement with these, not with single pictures.
 * **Trees have to tell the anti-aliasing how far they moved at every distance**, or they get horizontal stripes in a gale. Small plants may stop at 26 m.
 * **Marks of the judges** (agents that only saw pictures, three rounds, 0 to 10): stills at 8 m/s 6 → 7, at 18 m/s 4 → 6; steps between the speeds 4 → 6; size of the movement 4 → 7; abrupt jumps 8 → 6 → 8, uneven beat 4 → 6.
-* **Known limits:** at 18 m/s a lull can last 8 to 13 s, that is long; *Pause* makes it shorter. Low plants still go down within .3 s. Thin stalks in front of a fern sparkle a little in a gale. The shadows on the ground do not move. No leaves fly yet, they belong to the storm.
+* **Known limits:** at 18 m/s a lull can last 8 to 13 s, that is long; *Pause* makes it shorter. Low plants still go down within .3 s. Thin stalks in front of a fern sparkle a little in a gale. The shadows on the ground do not move. Leaves fly only in the [storm](#what-was-built-2).
 
 ### Tried out
 
@@ -144,6 +144,32 @@ The [article on Blender](https://80.lv/articles/procedural-wind-blown-trees-set-
 **Done when** nobody sees a beat within 20 seconds of the free camera at 3, 8 and 18 m/s, nothing smears, and the time of the plants grows by less than 1 ms at High.
 
 ## 7. Rain
+
+### What was built
+
+One number, millimetres in an hour, moves everything (`Pour` in `src/render/weather/pour.ts`): drops, veil, light of the sky, splashes, water on road, car and glass, spray, sound. *Now* leaves all of it out.
+
+| Layer [below](#layers-of-the-new-rain) | How it was done |
+| --- | --- |
+| 1 Splashes | `downpour.wgsl`: places are drawn by lot in the finished picture, so every square metre that can be seen gets its share, also stones and the car (`car_top.json`, its height map from above). Each opens and collapses out of a picture book that is worked out when it is first needed (`crowns.ts`; no Blender). Most are only a flick. They are gone after .2 s, so replays need not repeat them drop by drop |
+| 2 Veil | `veil.wgsl`, in the fog: hides more the harder it rains, wanders in curtains with the wind |
+| 3 Road | `boil.wgsl`: film with small waves that run downhill, more rings, white flicks, foam where currents meet, mist just above it. The tracks of the wheels stay darker |
+| 4, 5 Drops and sheets | up to 40,000 single drops at High, 84,000 at Ultra; behind them 3 to 6 layers of streaks on cylinders around the way of the rain, so they tilt towards a fast car as real rain does |
+| 6 Drips | large slow drops below dense crowns, and from the edges of the car |
+| 7 Glass and car | the windscreen of now takes more drops, and a running sheet lies over it that the blade wipes away; the paint gets beads and runs (`wet_car.wgsl`) |
+| 8 Spray | fewer needles, more mist |
+| 9 Lamps | light the drops, stand as a glow in front of the car, and the wet road mirrors them in broken, upright streaks |
+| 10 Sound | roof, glass, road and wood follow the amount, on top of the sound of now |
+
+* **Try it:** F10 → *Weather* → *Rain*, or `downpour=50` in the address. Pictures and films: `node tools/rain.mjs pics|video|cost|parts`.
+* **Settings:** *Quality* → *New rain*, five levels (drops, splashes, layers).
+* **Cost at High** (1080p, RTX 3060 Laptop), more than the rain of now: pouring 1.7 ms from outside and 1.7 from the seat, cloudburst 1.8 and 2.2. A third of it is the wet road, a third the drops and streaks in the air, from the seat another third the water on the windscreen. Small drops on the glass are the most expensive thing there: 2.6 instead of 1.7 as the number for the strongest rain (`glass` in `pour.ts`) cost .5 to 1.3 ms more. Ultra was only looked at, its cost was not measured.
+* **Marks of the judges** (two agents that saw sheets out of films, three rounds, 0 to 10): from outside pouring 5.5 → 7 → 7.5, cloudburst 4.5 → 5.5 → 5.5, dusk 4 → 4.5 → 5, driving in pouring rain 5 → 6 → 7, at dusk 4 → 5 → 6. From the seat pouring 5.5 → 7 → 7.5, cloudburst 4.5 → 5 → 6, dusk 3.5 → 5.5 → 7, driving in a cloudburst 5 → 5.5 → 6.5, at dusk 4 → 5 → 6. What they said last was put right afterwards and not judged again: patches of foam, specks on the road, streaks right in front of the camera, water that runs on the glass, broken light of the lamps in the road.
+* **Beside the target**, both measured by `node tools/rain.mjs pics` in the same places of the picture (`behind`; pouring, cloudburst, dusk). **Met:** the sky (.56, .36, .16; painted .54, .37, .17), and by day the near trees. **Not met:** the road is darker (middle .05, .05, .01; painted .12, .19, .04), because flecks bright enough for it looked like gravel; the far hill has a little less contrast by day (1.5 : 1 and 1.2 : 1; painted 1.7 and 1.5); the painted air is a touch bluer by day (colour .10 and .14, ours .05 and .04). These numbers leave out the darkest and the brightest tenth, the table [below](#the-target) only a twentieth, so the two cannot be compared. Helmet and cabin stay dry, no brook runs beside the road; both as decided above.
+* **Sound in the seat**, the rain alone: now -39 dB, drizzle -48, rain -44, heavy -36, pouring -30, cloudburst -26. Measured, not listened to. How loud it is from outside is not known: there the engine cannot be taken away.
+* **With *Now*** the fixed cameras and today's rain (`node tools/rain.mjs pics levels=now`) differ from before by no more than two runs of the same code differ from each other. Compare only pictures of the same quality: `pics` takes Ultra when nothing else is said. Not tried: Firefox, stages other than Granlia, Low to Medium.
+* **Still to do some day:** the marker stones at the edge (`stones.wgsl`) get no light from the headlamps, in the rain of now neither, so they stand black in lit grass.
+* **Traps:** `pow()` of a negative number is no number on the graphics card, it made black dots in the heads of the drops. The windscreen may bend the light only as far as the world is drawn: behind the frame it is black. And a comment in the middle of one of our long lines swallows the rest of it without any error.
 
 ### What we have, and why it cannot pour
 
@@ -241,7 +267,7 @@ Left out on purpose, though a search finds them: *4K Rain on Forest Road* (rain 
 | 9 | Light | beams of the lamps in the rain, streaks and crowns lit by them | much in the dark |
 | 10 | Sound | a loud, dense rush outside, drumming on the roof that follows the amount | much |
 
-The code of today is not touched: the new rain gets files of its own (`src/fx/downpour.wgsl`, `splash.wgsl`), and `Style: now` runs the old ones.
+The code of today is not touched: the new rain has files of its own ([what was built](#what-was-built-1)), and `Style: now` runs the old ones.
 
 **The picture book of the crowns:** 4 x 4 pictures of a drop that hits water. Best made in Blender (a small liquid simulation gives picture *and* normals); its script goes into `pipeline/`, like everything else that makes data. A generated picture has no matching normals.
 
@@ -280,9 +306,37 @@ node tools/look.mjs places out=shots/rain/storm s=520 "views=chase,walk:-20:-5:1
 
 **Do not copy:** the trees are bent like brooms, all the same way. Real ones lean less, and they swing ([spruces in a storm](#videos-of-real-wind)). In `behind` and `cockpit` the generator took away the hill behind the road to show more sky, so these two cannot be laid over the game. In our woods one often sees little sky: the storm has to live from its light on road, trees and rain as well.
 
+### What was built
+
+![The valley: between two flashes, with a bolt, and the target](pictures/storm-built.jpg)
+
+**Try it:** menu, weather *Thunderstorm*; or F10 → *Weather* → *Storm*; or `storm=new` in the address. The weather *Thunderstorm* always brings the new wind (17 m/s) and the new rain (100 mm/h) with it, because it is a new weather and has no old look. Every other weather stays as it was.
+
+| Layer | How it is done | Where |
+| --- | --- | --- |
+| Clouds | Worked out, no picture was downloaded or painted: a march through two layers of cloud, with folds that hang down to 350 m. Too dear for every picture, so the whole sky is made anew every 2 s, some rows with each picture; one sees a mix of the last two, moved with the wind | `storm_make.wgsl`, `storm_sky.ts`, `dome.wgsl` |
+| Torn clouds, far rain, the gap | worked out for every pixel over it | `storm.wgsl` |
+| Flash | two or three beats, then a glow. It lights the clouds around it, wood, road, drops, car and cabin, from its own direction. The exposure stands still meanwhile | `storm.ts`, `storm.wgsl` |
+| Bolt | a crooked line with branches, another one each time; every second flash shows one, the others stay inside the clouds | `storm_make.wgsl` |
+| Wet road | a trail of light under the bolt | `flash_streak` in `storm.wgsl` |
+| Thunder | made while it is heard: one clap for every 40 m of the bolt, each as late as it is far away. Near a crack, far a rumble of up to 19 s | `src/audio/thunder.ts` |
+| In the air | leaves, twigs, and water that gusts tear off the road | `src/render/flying.ts`, `src/fx/flying.wgsl` |
+
+* **When it flashes** follows from the clock of the drive alone. So a replay shows the same flashes in the same places (`test/storm.test.ts`). In a countdown or in F10 this clock stands still, there other flashes follow the clock of the pictures. For the sake of the eyes a flash that would begin less than a second after another one is left out; so right after the start, or after a jump in a replay, one flash can be missing.
+* **Settings → Effects → Lightning:** *Full*, *Soft* (a slow glow, no bolt, no beats), *Off* (no light at all, only thunder). In *Full* there are never more than three beats in one second. The test checks all three.
+* **The light below it** is an estimate, as planned: the light of the sky is made darker and colder, and what is baked goes down with it. In the cabin only the cabin is made darker; when the whole picture was, one could not see the road any more.
+* **Beside the target**, middle brightness in the moment of a bolt, `node tools/storm.mjs pics`: whole picture `valley` .046 (painted .029), `open` .036 (.029); sky upper left in `valley` .032 (.022); trees in `behind` .024 (.016). So the game is a little brighter than the painting. That was chosen: one has to see where one drives.
+* **Not met:** the painted clouds have sharper lobes than ours. In `behind` and `cockpit` one sees far less sky, because the hill and the wood are really there.
+* **Marks of the judges** (agents that saw pictures and films, two rounds, 0 to 10): `valley` 6 → 6.5, `open` 4 → 5.5, `behind` 3 → 6, `cockpit` 3 → 5; films of a drive from behind 7 and 8, from the seat 6.5 and 5.5. After the second round clouds, bolt, road and flying water were changed once more; nobody has judged that state yet.
+* **Cost at High** (1920 × 1080, RTX 3060 Laptop), on top of the new wind and the new rain: from behind 2.4 ms between flashes and 2.9 ms with a near bolt (9.4 → 11.8 and 12.2 ms), from the seat 1.7 and 2.4 ms (12.7 → 14.4 and 15.1 ms). The sound takes 6 to 7 % of one processor core. Nothing of it is made before the first storm is chosen.
+* **With *Now*** the fixed cameras differ from before by no more than two runs of the same code differ from each other.
+* **Sound:** measured, not listened to. Thunder at 600 m is 3 to 4 dB louder than the car for a moment, then engine, road and rain step back for it.
+* **Lessons:** a pattern of clouds on a flat ceiling is squeezed to streaks at the horizon, it has to hang in a round vault. Drops and mud that fly near the camera must not take the full light of a flash, or they become white dashes. The line of a bolt has to go out between two beats, or it hangs there like a neon sign.
+* **Films:** `node tools/storm.mjs video only=drive from=97.6 seconds=7` begins one second before a near bolt.
+
 ### Building the sky
 
-Ideas, nothing of it has been tried. The storm gets a sky of its own, drawn in `sky_color` (`src/render/wgsl/ambient.wgsl`). Mirrors read the same function, so the wet road shows clouds and flashes too.
+These were the ideas before it was built. What became of them: [What was built](#what-was-built-2). The storm gets a sky of its own, drawn in `sky_color` (`src/render/wgsl/ambient.wgsl`). Mirrors read the same function, so the wet road shows clouds and flashes too.
 
 | | Layer | How |
 | --- | --- | --- |
@@ -306,6 +360,8 @@ The pictures of the generator are a target only. They know no true brightness an
 * **Safety:** flashing light can cause seizures. Never more than three beats in one second, and a row in the settings: *Lightning: full, soft, off*. Soft is one slow glow without beats.
 
 ### What else it needs
+
+The list from before, all of it is built now; thunder is made by the game itself, so no recordings were needed.
 
 | | What | Where | State |
 | --- | --- | --- | --- |
@@ -339,7 +395,7 @@ Chosen like the others: by title and still pictures, not seen in motion. Most ar
 * In Firefox on the graphics chip of an AMD processor the small plants were missing and a giant bundle of bark stood beside the road (Granlia, by day). In Chrome on the RTX it does not happen. Whether the new wind has to do with it is not known.
 * All numbers of today's rain are read from the code. How many near drops and splashes a picture can carry has not been tried.
 * About the Blade Runner scene we know its captions and pictures, not its code.
-* The sky of the storm, its light and the lightning are ideas. The code was read for them, nothing was tried, and their cost is unknown.
+* The storm was judged in pictures and films of Granlia, in the evening. By day, and on the second stage (`climb`), there is one picture each. What nobody has done yet: driven through it for long, a race in it, Firefox, other graphics cards.
 
 ## Prompt to start with
 

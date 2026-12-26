@@ -7,6 +7,7 @@ import type { Grade, Models } from './post/tuned';
 import type { ScatterView } from './scatter';
 import type { Air } from './weather/wind';
 import type { Shower } from './weather/pour';
+import type { Tempest } from './weather/storm';
 import type { CarEvent, CarState } from '../types';
 import type { DamageNow } from '../damage/types';
 import type { Loader } from '../core/loader';
@@ -27,7 +28,7 @@ export interface FrameInput {
   /** which models stones, logs, leaves and ferns are drawn with (nearby.ts); a new object when it has changed */
   models?: Models;
   /** strength of the haze in front of the sun: .8 in the cockpit shot of the film, .45 at its end */
-  haze?: number; wind: Vec3; /** its mean, without the gusts: what stays in the air for a while drifts with it, m/s */ breeze?: Vec3; /** the new wind (weather/wind.ts); null = the one of now, `wind` is all there is of it */ air?: Air | null; /** the new rain (weather/pour.ts); null = the one of now, or it does not rain */ pour?: Shower | null;
+  haze?: number; wind: Vec3; /** its mean, without the gusts: what stays in the air for a while drifts with it, m/s */ breeze?: Vec3; /** the new wind (weather/wind.ts); null = the one of now, `wind` is all there is of it */ air?: Air | null; /** the new rain (weather/pour.ts); null = the one of now, or it does not rain */ pour?: Shower | null; /** the thunderstorm (weather/storm.ts); null = none */ storm?: Tempest | null;
   /** car space to world, speed in m/s, place on the stage */
   car: Mat4; speed: number; sd: [number, number];
   /** the stage that is seen: height of the ground, for what falls on it and flies over it */
